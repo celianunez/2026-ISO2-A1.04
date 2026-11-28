@@ -87,6 +87,7 @@ Checked by review:
 - Permissions on the server with `@PreAuthorize`; `/api/**` requires login by default (D-09, HU-18).
 - Every read or change of clinical data calls `IAuditService.record` (D-10); audit records are never edited or deleted.
 - Direct Java calls between modules through their `api` (D-12). Contracts are written first, by the architect (D-26).
+- Every pull request is reviewed by Carlos, Pablo or David, never by its author (D-36).
 - Fictitious data only.
 
 ## 5. Definition of Done of a use case part

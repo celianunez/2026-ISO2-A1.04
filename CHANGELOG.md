@@ -58,6 +58,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### Documentation
 - `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
+- `DECISIONS.md` v0.7: D-36, the reviewers of pull requests and specifications are Carlos, Pablo and David, never the author (replaces who reviews in D-26 and D-29); `AGENTS.md`, `CONTEXT.md`, `CONTRIBUTING.md`, `static/README.md` and the three plans (v1.2) aligned.
 
 ## [0.1.0] - 2026-11-10 — CFG-00 · functional baseline
 
