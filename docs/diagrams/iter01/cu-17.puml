@@ -1,0 +1,137 @@
+@startuml cu-17-analysis
+title CU-17 - Analysis classes for system parameter configuration
+actor Administrator as Admin
+boundary "System parameters page" as Page
+control "Configuration controller" as Controller
+control "Configuration service" as Service
+entity "System parameter version" as Parameter
+entity "Audit entry" as Audit
+
+Admin --> Page : views and edits parameters
+Page --> Controller : requests values and sends confirmed changes
+Controller --> Service : delegates permitted requests
+Service --> Parameter : retrieves effective values and saves new versions
+Service --> Audit : records the new value, actor and date
+
+note bottom of Page
+  Main flow: view the configuration, edit a value and
+  confirm its effective date. Save and audit the change.
+  Alternative: cancel the edit without sending a write.
+  Exceptions: invalid values or dates and writes by
+  non-administrators leave the configuration unchanged.
+end note
+
+note right of Parameter
+  The configurable values are room schedules,
+  appointment policy, priority levels and reminder lead time.
+  The version applies from its effective date without a restart.
+  A dated lookup can still retrieve the earlier room schedule.
+  Existing appointments are not changed by this use case.
+end note
+@enduml
+
+@startuml cu-17-sequence
+title CU-17 - View and update system parameters
+actor Administrator as Admin
+boundary "System parameters page (CU-17-C)" as Page
+participant "Spring Security" as Security
+control ConfigurationController as Controller
+control ConfigurationService as Service
+database SystemParameterRepository as Repository
+participant IAuditService as Audit
+
+Admin -> Page : Open System parameters
+Page -> Security : GET /api/config/... for selected parameter
+alt No authenticated session
+    Security --> Page : 401
+    Page --> Admin : Show sign-in
+else Authenticated session
+    Security -> Controller : Dispatch read
+    Controller -> Service : Read selected parameter
+    Service -> Repository : Find latest version effective on requested date
+    Repository --> Service : Effective version, if present
+    Service --> Controller : Effective value or not-found error
+    Controller --> Page : 200 or 404
+    Page --> Admin : Display the value or show the lookup error
+    opt Value displayed
+        Admin -> Page : Edit value and choose effective date
+        alt Cancel
+            Page --> Admin : Discard edits
+        else Save
+            Page -> Page : Check input format
+            alt Invalid input format
+                Page --> Admin : Show validation error
+            else Format accepted
+                Page -> Security : PUT /api/config/... with value and validFrom
+                alt Session expired or role is not ADMINISTRATOR
+                    Security --> Page : 401 or 403
+                else Administrator authorized
+                    Security -> Controller : Dispatch update
+                    Controller -> Service : Update selected parameter
+                    Service -> Service : Validate value, date and audit length
+                    alt Invalid update
+                        Service --> Controller : InvalidParameterException
+                        Controller --> Page : 400 via API error handler
+                    else Valid update
+                        Service -> Repository : Save new SystemParameter version
+                        Service -> Audit : record(UPDATE, parameter/new value@validFrom)
+                        Audit --> Service : Entry recorded
+                        Service --> Controller : Update completed
+                        Controller --> Page : 204
+                        Page --> Admin : Confirm change and effective date
+                    end
+                end
+            end
+        end
+    end
+end
+@enduml
+
+@startuml cu-17-classes
+title CU-17 - Design classes and interfaces
+
+package "radio-configuration" {
+    class ConfigurationController <<web>>
+    interface IConfigurationService <<api>> {
+        +getRoomSchedule(room, date): List<OpeningHoursDto>
+        +getAppointmentPolicy(): AppointmentPolicyDto
+        +getPriorityLevels(): List<PriorityLevelDto>
+        +getReminderLeadTime(): Duration
+        +updateRoomSchedule(room, schedule, validFrom): void
+        +updateAppointmentPolicy(policy, validFrom): void
+        +updatePriorityLevels(levels, validFrom): void
+        +updateReminderLeadTime(leadTime, validFrom): void
+    }
+    class ConfigurationService <<application>>
+    interface SystemParameterRepository <<infrastructure>> {
+        +save(parameter): SystemParameter
+        +existsByParameterGroupAndParameterKey(group, key): boolean
+        +findTopByParameterGroupAndParameterKeyAndValidFromLessThanEqualOrderByValidFromDescIdDesc(group, key, date)
+    }
+    class SystemParameter <<entity>> {
+        -id: Long
+        -parameterGroup: Group
+        -parameterKey: String
+        -validFrom: LocalDate
+        -value: String
+    }
+}
+
+package "radio-audit" {
+    interface IAuditService <<api>> {
+        +record(user, action, resource, result): void
+    }
+}
+
+ConfigurationController --> IConfigurationService
+ConfigurationService ..|> IConfigurationService
+ConfigurationService --> SystemParameterRepository
+ConfigurationService --> IAuditService : records the full new value
+SystemParameterRepository --> SystemParameter : stores and retrieves versions
+
+note right of SystemParameterRepository
+  Lookups match parameter group and key, then select
+  the latest version with validFrom on or before the
+  requested date. The ID breaks ties on the same date.
+end note
+@enduml
