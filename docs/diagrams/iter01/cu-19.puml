@@ -50,13 +50,13 @@ Page --> Admin : table: date, user, role, action, resource, result
 == Main flow: filter by user, patient, dates and action ==
 Admin -> Page : fill the filters and Search
 Page -> Page : readFilters() + validate(filters) -> no problems
-Page -> Page : toQuery(filters): patient -> resource patient/<id>,\ndays -> instants of the browser's time zone (end day included),\naction in upper case
-Page -> Api : request(GET /api/audit?user=&from=&to=&resource=&action=)
+Page -> Page : toQuery(filters): only the filled filters,\ndays -> instants of the browser's time zone (end day included),\naction in upper case
+Page -> Api : request(GET /api/audit?user=&from=&to=&resource=&action=&patient=)
 Api -> Security : GET with the session cookie
-Security -> Controller : list(user, from, to, resource, action)
+Security -> Controller : list(user, from, to, resource, action, patient)
 Controller -> Service : query(AuditQuery)
-Service -> Service : from <= to, blank filters ignored,\nresource as an escaped LIKE prefix, action upper case
-Service -> Repository : search(userId, from, to, resourcePattern, action)
+Service -> Service : from <= to, blank filters ignored,\nresource as an escaped LIKE prefix, action upper case,\npatient as patient/<id> or patient/<id>/... (whole id)
+Service -> Repository : search(userId, from, to, resourcePattern, action,\npatientResource, patientChildren)
 Repository --> Service : matching entries, newest first
 Service --> Controller : AuditEntryDto list
 Controller -> Service : record(admin, READ, audit/log)
@@ -154,7 +154,7 @@ package radio-audit {
     class AuditController <<RestController>> {
         ~READ_ACTION = "READ"
         ~AUDIT_LOG_RESOURCE = "audit/log"
-        +list(user, from, to, resource, action): List<AuditEntryDto>
+        +list(user, from, to, resource, action, patient): List<AuditEntryDto>
     }
     interface IAuditService <<api>> {
         +ANONYMOUS_USER_ID = "anonymous"
@@ -168,6 +168,7 @@ package radio-audit {
         +to: Instant
         +resource: String
         +action: String
+        +patientId: String
         +all(): AuditQuery
     }
     class AuditEntryDto <<record>> {
@@ -190,6 +191,7 @@ package radio-audit {
         +record(user, action, resource, result): void
         +query(filters): List<AuditEntryDto>
         ~likePrefix(prefix): String
+        ~patientResource(patientId): String
     }
     class AuditEntry <<entity, @Immutable>> {
         -id: Long
@@ -203,7 +205,7 @@ package radio-audit {
     }
     interface AuditRepository <<infrastructure>> {
         +save(entry): AuditEntry
-        +search(userId, from, to, resourcePattern, action): List<AuditEntry>
+        +search(userId, from, to, resourcePattern, action, patientResource, patientChildren): List<AuditEntry>
     }
 }
 
@@ -236,6 +238,8 @@ note bottom of AuditRepository
   Extends the marker Repository, not CrudRepository:
   there is no update and no delete (D-10, AppendOnlyTest).
   The resource filter is a LIKE prefix with the wildcards escaped.
+  The patient filter is the exact resource patient/<id> or the
+  escaped prefix patient/<id>/, so P-01 never matches P-010.
 end note
 
 note bottom of AuditService
@@ -245,7 +249,7 @@ note bottom of AuditService
 end note
 
 note right of PageJs
-  The patient filter is sent as the resource patient/<id>.
+  The patient filter is sent as patient=<id>; the server matches the whole id.
   The dates are whole days of the browser's time zone.
   No business logic: the server filters and checks the role.
 end note

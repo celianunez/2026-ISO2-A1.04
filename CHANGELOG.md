@@ -8,7 +8,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ## [Unreleased]
 ### radio-audit
 - `IAuditService` contract (record with result, query; append-only), `AuditEntryDto`, `AuditQuery`, `AuditResult` (F-2, #39).
-- Document CU-19 in `docs/diagrams/iter01/cu-19.puml`: analysis (robustness, D-33), sequence (record, query with filters, A1, client and server checks, E1, E2) and design classes of the page and `radio-audit` (#29).
+- Document CU-19 in `docs/diagrams/iter01/cu-19.puml`: analysis (robustness, D-33), sequence (record, query with filters, A1, client and server checks, E1, E2) and design classes of the page and `radio-audit`, with the patient filter matched by whole id (#29, #79).
 - Added append-only audit log: `AuditService` implements `IAuditService` with an immutable `AuditEntry`, a repository without update or delete, and `GET /api/audit?user=&from=&to=&resource=` for administrators only (CU-19-S, #31).
 
 ### radio-sso-adapter
