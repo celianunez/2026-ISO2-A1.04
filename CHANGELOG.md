@@ -53,6 +53,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### Documentation
 - Re-plan after the slippage of Elaboration: decisions D-25 to D-29 (*proposed*: compressed calendar, contracts first, resolution of P-01 to P-13, agent descriptors, team of 7 with module owners); `project-plan.md` v1.1 and `scm-plan.md` v1.1 with the new dates.
+- `DECISIONS.md` v0.6 (#77): D-25 to D-29 accepted asynchronously and P-01 to P-13 resolved by D-27; new D-30 (audit of configuration changes with the new value), D-31 (initial configuration values), D-32 (cancellation until 24 h before), D-33 (robustness diagram as the analysis model of every use case), D-34 (CU-21-C is the integration status page) and D-35 (decisions and specification reviews without meetings).
 
 ### Documentation
 - `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
