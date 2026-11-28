@@ -16,6 +16,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-auth
 - Document the CU-18 sequence, design classes and role permissions in `docs/diagrams/iter01/cu-18.puml` (#26).
+- Add the CU-18 analysis diagram with boundary, control and entity classes (#26).
 - Record the CU-18 client and server acceptance evidence and proposed wiki traceability updates (#26, #27).
 - `IAuthenticationService` and `IAuthorizationService` contracts, `AuthenticatedUserDto`, `AuthenticationFailedException` (F-2, #39).
 - CU-18-S tests: `UserRoleControllerTest` (administrator only on every `/api/users` endpoint, 401 anonymous, 404 unknown user, 400 unknown role) and `AuthorizationServiceContractTest` (H2 + real audit log: stored and audited role changes, no-op changes not audited, search, permissions, next-session rule); `pom.xml` declares the web, JPA and security starters it uses (#28).
