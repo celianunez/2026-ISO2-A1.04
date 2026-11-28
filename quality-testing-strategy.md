@@ -28,6 +28,8 @@ We use the product quality model of ISO/IEC 25010
 
 - Tests run automatically with mvn -B verify locally and in GitHub Actions on every pull request.
 
+- The JavaScript client tests (radio-app/src/test/js/*.test.mjs) also run in GitHub Actions on every pull request, with node --test (Node 22 LTS, no npm, no libraries), right after the Maven build. Locally: node --test radio-app/src/test/js/*.test.mjs.
+
 - No new testing dependency is added unless it is justified in DECISIONS.md.
 
 **How each characteristic is verified**
@@ -46,7 +48,7 @@ We use the product quality model of ISO/IEC 25010
 
 Proposed gates for every pull request into develop:
 
-1.  CI is green: mvn -B verify compiles and all tests pass. A red build is never merged.
+1.  CI is green: mvn -B verify compiles and all tests pass, and the JavaScript client tests (node --test) pass. A red build is never merged.
 
 2.  Each use case in the iteration has acceptance tests for its main flow and for each documented alternative flow and exception.
 

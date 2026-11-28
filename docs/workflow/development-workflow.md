@@ -153,7 +153,7 @@ repo/
 
 ### 4.4 Continuous integration
 
-A GitHub Actions workflow builds and tests every PR into `develop` and `main` with `mvn -B verify`, and publishes the Surefire and JaCoCo reports (`quality-testing-strategy.md` §3). It becomes a required status check once it has run once. Implemented in `.github/workflows/ci.yml` (§5.1). `mvn -B verify` also runs the enforcer, the architecture rules and the coverage check, whose thresholds grow per release (`sqa-plan.md` §5.2.1, D-17); *the required check is enabled by the admin.*
+A GitHub Actions workflow builds and tests every PR into `develop` and `main` with `mvn -B verify`, then runs the JavaScript client tests with `node --test radio-app/src/test/js/*.test.mjs` (Node 22 LTS), and publishes the Surefire and JaCoCo reports (`quality-testing-strategy.md` §3). It becomes a required status check once it has run once. Implemented in `.github/workflows/ci.yml` (§5.1). `mvn -B verify` also runs the enforcer, the architecture rules and the coverage check, whose thresholds grow per release (`sqa-plan.md` §5.2.1, D-17); *the required check is enabled by the admin.*
 
 ## 5. Small configuration test
 

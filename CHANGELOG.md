@@ -45,6 +45,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `ArchitectureTest` (D-14) moved from `module-b` to `radio-app`, unchanged: this module depends on every other one, so it sees all the classes.
 - Skeletons of `radio-auth`, `radio-sso-adapter`, `radio-audit`, `radio-configuration` and `radio-catalogue`: `pom.xml` and one `package-info.java` per package, no classes (the contracts are F-2, the code belongs to each owner).
 - Surefire also runs the `*IT` integration tests, so `mvn -B verify` and the CI cover them.
+- CI runs the JavaScript client tests (`node --test radio-app/src/test/js/*.test.mjs`, Node 22 LTS) after the Maven build, so a pull request that breaks the client fails CI (#75).
 
 ### Removed
 - `module-a` and `module-b`, the configuration test of Iteration 0, replaced by the first real modules (CFG-01).
