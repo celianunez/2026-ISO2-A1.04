@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 /** Implementation of {@link IAuditService}: append-only, timestamps from the injected {@link Clock}. */
 @Service
@@ -80,7 +81,8 @@ public class AuditService implements IAuditService {
         if (from.isAfter(to)) {
             throw new InvalidAuditQueryException("'from' must not be after 'to'");
         }
-        return repository.search(blankToNull(query.userId()), from, to, likePrefix(query.resource()))
+        return repository.search(blankToNull(query.userId()), from, to, likePrefix(query.resource()),
+                        upperCase(blankToNull(query.action())))
                 .stream()
                 .map(AuditService::toDto)
                 .toList();
@@ -88,6 +90,10 @@ public class AuditService implements IAuditService {
 
     private static String blankToNull(String text) {
         return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    private static String upperCase(String text) {
+        return text == null ? null : text.toUpperCase(Locale.ROOT);
     }
 
     /**

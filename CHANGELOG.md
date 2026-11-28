@@ -9,6 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-audit
 - `IAuditService` contract (record with result, query; append-only), `AuditEntryDto`, `AuditQuery`, `AuditResult` (F-2, #39).
 - Added append-only audit log: `AuditService` implements `IAuditService` with an immutable `AuditEntry`, a repository without update or delete, and `GET /api/audit?user=&from=&to=&resource=` for administrators only (CU-19-S, #31).
+- The audit log can also be filtered by action: `GET /api/audit?action=READ` (whole action, any case), `AuditQuery.action`; the four-argument constructor of `AuditQuery` is kept, so the callers do not change (CU-19, #30).
 
 ### radio-sso-adapter
 - `ISsoGateway` contract (authenticate, getCorporateIdentity), `CorporateIdentityDto`, `SsoUnavailableException`, `InvalidSsoTokenException` (F-2, #39).

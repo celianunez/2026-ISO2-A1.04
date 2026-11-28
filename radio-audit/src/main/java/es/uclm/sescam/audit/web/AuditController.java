@@ -48,6 +48,7 @@ public class AuditController {
      * @param from     ISO-8601 instant, for example {@code 2026-11-25T00:00:00Z} (inclusive)
      * @param to       ISO-8601 instant (inclusive)
      * @param resource prefix of the resource, for example {@code patient/P-0001}
+     * @param action   exact action, for example {@code READ} (upper or lower case)
      * @return matching entries
      */
     @GetMapping
@@ -56,8 +57,9 @@ public class AuditController {
             @RequestParam(name = "user", required = false) String user,
             @RequestParam(name = "from", required = false) Instant from,
             @RequestParam(name = "to", required = false) Instant to,
-            @RequestParam(name = "resource", required = false) String resource) {
-        List<AuditEntryDto> entries = auditService.query(new AuditQuery(user, from, to, resource));
+            @RequestParam(name = "resource", required = false) String resource,
+            @RequestParam(name = "action", required = false) String action) {
+        List<AuditEntryDto> entries = auditService.query(new AuditQuery(user, from, to, resource, action));
         String adminId = CurrentUser.requireUserId();
         auditService.record(new UserRef(adminId, adminId, Role.ADMINISTRATOR), READ_ACTION, AUDIT_LOG_RESOURCE);
         return entries;
