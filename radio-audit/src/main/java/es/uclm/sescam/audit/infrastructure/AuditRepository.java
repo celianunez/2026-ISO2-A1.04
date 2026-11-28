@@ -32,6 +32,9 @@ public interface AuditRepository extends Repository<AuditEntry, Long> {
      * @param resourcePattern LIKE pattern for the resource, already escaped with {@code !} and ending in
      *                        {@code %}; {@code %} matches everything
      * @param action          exact action, already in upper case, or {@code null}
+     * @param patientResource exact resource of a patient ({@code patient/<id>}), or {@code null}
+     * @param patientChildren LIKE pattern for the resources under that patient ({@code patient/<id>/%}, escaped with
+     *                        {@code !}); used only when {@code patientResource} is not {@code null}
      * @return matching entries, newest first
      */
     @Query("""
@@ -41,11 +44,16 @@ public interface AuditRepository extends Repository<AuditEntry, Long> {
               and e.timestamp <= :to
               and e.resource like :resourcePattern escape '!'
               and (:action is null or e.action = :action)
+              and (:patientResource is null
+                   or e.resource = :patientResource
+                   or e.resource like :patientChildren escape '!')
             order by e.timestamp desc, e.id desc
             """)
     List<AuditEntry> search(@Param("userId") String userId,
             @Param("from") Instant from,
             @Param("to") Instant to,
             @Param("resourcePattern") String resourcePattern,
-            @Param("action") String action);
+            @Param("action") String action,
+            @Param("patientResource") String patientResource,
+            @Param("patientChildren") String patientChildren);
 }

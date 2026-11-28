@@ -99,13 +99,13 @@ class AuditServiceTest {
 
     @Test
     void queryWithoutFiltersSearchesEverything() {
-        when(repository.search(isNull(), eq(AuditService.EARLIEST), eq(AuditService.LATEST), eq("%"), isNull()))
-                .thenReturn(List.of());
+        when(repository.search(isNull(), eq(AuditService.EARLIEST), eq(AuditService.LATEST), eq("%"), isNull(),
+                isNull(), isNull())).thenReturn(List.of());
 
         assertThat(service.query(AuditQuery.all())).isEmpty();
         assertThat(service.query(null)).isEmpty();
         assertThat(service.query(new AuditQuery(" ", null, null, " "))).isEmpty();
-        assertThat(service.query(new AuditQuery(" ", null, null, " ", " "))).isEmpty();
+        assertThat(service.query(new AuditQuery(" ", null, null, " ", " ", " "))).isEmpty();
     }
 
     @Test
@@ -114,10 +114,11 @@ class AuditServiceTest {
         Instant to = Instant.parse("2026-11-30T00:00:00Z");
         AuditEntry storedEntry = stored(AuditEntry.create(NOW, "u-phys-01", Role.PHYSICIAN, "READ",
                 "patient/P-0001", AuditResult.SUCCESS), 42L);
-        when(repository.search("u-phys-01", from, to, "patient/P-0001%", "READ")).thenReturn(List.of(storedEntry));
+        when(repository.search("u-phys-01", from, to, "patient/%", "READ", "patient/P-0001", "patient/P-0001/%"))
+                .thenReturn(List.of(storedEntry));
 
         List<AuditEntryDto> result = service.query(
-                new AuditQuery(" u-phys-01 ", from, to, "patient/P-0001", " read "));
+                new AuditQuery(" u-phys-01 ", from, to, "patient/", " read ", " P-0001 "));
 
         assertThat(result).singleElement().satisfies(e -> {
             assertThat(e.id()).isEqualTo(42L);
@@ -125,6 +126,16 @@ class AuditServiceTest {
             assertThat(e.role()).contains(Role.PHYSICIAN);
             assertThat(e.action()).isEqualTo("READ");
         });
+    }
+
+    @Test
+    void patientFilterIsTheWholeIdOrASubresourceAndEscapesWildcards() {
+        when(repository.search(isNull(), eq(AuditService.EARLIEST), eq(AuditService.LATEST), eq("%"), isNull(),
+                eq("patient/P_1%"), eq("patient/P!_1!%/%"))).thenReturn(List.of());
+
+        assertThat(service.query(new AuditQuery(null, null, null, null, null, "P_1%"))).isEmpty();
+        assertThat(AuditService.patientResource(" P-01 ")).isEqualTo("patient/P-01");
+        assertThat(AuditService.patientResource(" ")).isNull();
     }
 
     @Test

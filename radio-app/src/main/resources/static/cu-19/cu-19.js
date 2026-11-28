@@ -10,7 +10,7 @@
 
 const BASE = '/api/audit';
 
-/** Resources of a patient are written `patient/<id>` by every module (`IAuditService`). */
+/** Resources of a patient are written `patient/<id>` or `patient/<id>/…` by every module (`IAuditService`). */
 const PATIENT_PREFIX = 'patient/';
 
 const RESULT_LABELS = Object.freeze({SUCCESS: 'Success', FAILURE: 'Failure'});
@@ -60,8 +60,9 @@ export function validate(filters) {
 }
 
 /**
- * The query string of `GET /api/audit` for some valid filters: only the filled ones, the patient as the resource
- * `patient/<id>`, the dates as instants and the action in upper case.
+ * The query string of `GET /api/audit` for some valid filters: only the filled ones, the dates as instants and the
+ * action in upper case. The patient goes as `patient`, which the server matches as a whole id (`P-0001` never finds
+ * `patient/P-00010`); `resource` is a prefix.
  *
  * @param {object} filters the same object as {@link validate}
  * @returns {string} `''` or `?user=…&…`
@@ -71,9 +72,9 @@ export function toQuery(filters) {
     if (filters.user) params.set('user', filters.user);
     if (filters.from) params.set('from', startOfDay(filters.from));
     if (filters.to) params.set('to', endOfDay(filters.to));
-    const resource = filters.patient ? PATIENT_PREFIX + filters.patient : filters.resource;
-    if (resource) params.set('resource', resource);
+    if (filters.resource) params.set('resource', filters.resource);
     if (filters.action) params.set('action', filters.action.toUpperCase());
+    if (filters.patient) params.set('patient', filters.patient);
     const query = params.toString();
     return query ? '?' + query : '';
 }
@@ -233,7 +234,7 @@ export function createDemoRequest(sessionRole = 'ADMINISTRATOR') {
         {timestamp: '2026-11-25T12:30:00Z', userId: 'u-adm-01', role: 'ADMISSIONS', action: 'UPDATE',
             resource: 'patient/P-0001', result: 'SUCCESS'},
         {timestamp: '2026-11-26T12:00:00Z', userId: 'u-phys-01', role: 'PHYSICIAN', action: 'READ',
-            resource: 'patient/P-0002', result: 'SUCCESS'},
+            resource: 'patient/P-00010', result: 'SUCCESS'},
         {timestamp: '2026-11-27T12:00:00Z', userId: 'u-admin-01', role: 'ADMINISTRATOR', action: 'CREATE',
             resource: 'catalogue/MRI-BRAIN', result: 'SUCCESS'},
     ].map((entry, index) => ({id: index + 1, ...entry}));
@@ -258,6 +259,9 @@ export function createDemoRequest(sessionRole = 'ADMINISTRATOR') {
         const user = filter('user');
         const resource = filter('resource');
         const action = filter('action')?.toUpperCase() ?? null;
+        const patient = filter('patient');
+        const onPatient = resource => patient === null || resource === PATIENT_PREFIX + patient
+            || resource.startsWith(PATIENT_PREFIX + patient + '/');
         const from = instant(filter('from'), 'from') ?? -Infinity;
         const to = instant(filter('to'), 'to') ?? Infinity;
         if (from > to) throw failure(400, "'from' must not be after 'to'");
@@ -265,7 +269,8 @@ export function createDemoRequest(sessionRole = 'ADMINISTRATOR') {
             .filter(entry => (user === null || entry.userId === user)
                 && Date.parse(entry.timestamp) >= from && Date.parse(entry.timestamp) <= to
                 && (resource === null || entry.resource.startsWith(resource))
-                && (action === null || entry.action === action))
+                && (action === null || entry.action === action)
+                && onPatient(entry.resource))
             .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp) || b.id - a.id);
         entries.push({id: entries.length + 1, timestamp: new Date().toISOString(), userId: sessionId,
             role: 'ADMINISTRATOR', action: 'READ', resource: 'audit/log', result: 'SUCCESS'});

@@ -118,7 +118,7 @@ test('filtering by user and dates shows only the matching entries (acceptance cr
     assert.equal(page.status.attributes.role, 'status');
 });
 
-test('the patient becomes the resource patient/<id> and the action is sent in upper case', async () => {
+test('the patient is sent as patient=<id> and the action in upper case', async () => {
     const page = fixture();
     const { request, requests } = recording(createDemoRequest());
     await startAuditPage(page.document, request);
@@ -126,9 +126,26 @@ test('the patient becomes the resource patient/<id> and the action is sent in up
     page.fill({patient: 'P-0001', action: 'update'});
     await page.submit();
 
-    assert.equal(requests.at(-1), 'GET /api/audit?resource=patient%2FP-0001&action=UPDATE');
+    assert.equal(requests.at(-1), 'GET /api/audit?action=UPDATE&patient=P-0001');
     assert.deepEqual(page.rows(),
         [['2026-11-25T12:30:00Z', 'u-adm-01', 'ADMISSIONS', 'UPDATE', 'patient/P-0001', 'Success']]);
+});
+
+test('the patient filter matches the whole id: P-0001 does not show the entries of P-00010', async () => {
+    const page = fixture();
+    const { request, requests } = recording(createDemoRequest());
+    await startAuditPage(page.document, request);
+
+    page.fill({patient: 'P-0001'});
+    await page.submit();
+
+    assert.equal(requests.at(-1), 'GET /api/audit?patient=P-0001');
+    assert.deepEqual(page.rows().map(row => row[4]), ['patient/P-0001', 'patient/P-0001']);
+
+    page.fill({patient: 'P-00010'});
+    await page.submit();
+
+    assert.deepEqual(page.rows().map(row => row[4]), ['patient/P-00010']);
 });
 
 test('A1: when no entry matches, the page says so and the table is empty', async () => {
@@ -234,7 +251,7 @@ test('clear filters empties every field and shows the whole log again', async ()
     const page = fixture();
     const { request, requests } = recording(createDemoRequest());
     await startAuditPage(page.document, request);
-    page.fill({user: 'u-phys-01', patient: 'P-0002', action: 'READ', from: '2026-11-26', to: '2026-11-26'});
+    page.fill({user: 'u-phys-01', patient: 'P-00010', action: 'READ', from: '2026-11-26', to: '2026-11-26'});
     await page.submit();
     assert.equal(page.rows().length, 1);
 
@@ -266,5 +283,6 @@ test('validate and toQuery only send the filled filters', () => {
     assert.deepEqual(validate({from: '2026-11-25', to: '2026-11-25'}), []);
     assert.equal(toQuery({user: '', patient: '', resource: '', action: '', from: '', to: ''}), '');
     assert.equal(toQuery({resource: 'catalogue/', action: 'create'}), '?resource=catalogue%2F&action=CREATE');
+    assert.equal(toQuery({patient: 'P-0001'}), '?patient=P-0001');
     assert.ok(Date.parse(endOfDay('2026-11-25')) - Date.parse(startOfDay('2026-11-25')) === 86_399_999);
 });

@@ -32,6 +32,9 @@ public class AuditService implements IAuditService {
 
     private static final char LIKE_ESCAPE = '!';
 
+    /** Every module writes the resources of a patient as {@code patient/<id>} or {@code patient/<id>/...}. */
+    private static final String PATIENT_RESOURCE_PREFIX = "patient/";
+
     private final AuditRepository repository;
     private final Clock clock;
 
@@ -81,8 +84,10 @@ public class AuditService implements IAuditService {
         if (from.isAfter(to)) {
             throw new InvalidAuditQueryException("'from' must not be after 'to'");
         }
+        String patientResource = patientResource(query.patientId());
+        String patientChildren = patientResource == null ? null : likePrefix(patientResource + "/");
         return repository.search(blankToNull(query.userId()), from, to, likePrefix(query.resource()),
-                        upperCase(blankToNull(query.action())))
+                        upperCase(blankToNull(query.action())), patientResource, patientChildren)
                 .stream()
                 .map(AuditService::toDto)
                 .toList();
@@ -94,6 +99,14 @@ public class AuditService implements IAuditService {
 
     private static String upperCase(String text) {
         return text == null ? null : text.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * The resource of a patient, {@code patient/<id>}, or {@code null} when there is no patient filter.
+     */
+    static String patientResource(String patientId) {
+        String clean = blankToNull(patientId);
+        return clean == null ? null : PATIENT_RESOURCE_PREFIX + clean;
     }
 
     /**

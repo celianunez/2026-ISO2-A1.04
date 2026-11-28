@@ -132,7 +132,7 @@ class AuditServiceContractTest {
         recordAt("2026-11-17T08:02:00Z", ADMISSIONS, "READ", "request/Q-5002");
         recordAt("2026-11-17T08:03:00Z", PHYSICIAN, "READ_ALL", "patient/P-5003");
 
-        List<AuditEntryDto> found = auditService.query(new AuditQuery(null, null, null, null, "read"));
+        List<AuditEntryDto> found = auditService.query(new AuditQuery(null, null, null, null, "read", null));
 
         assertThat(found).extracting(AuditEntryDto::resource).containsExactly("request/Q-5002", "patient/P-5001");
     }
@@ -143,12 +143,44 @@ class AuditServiceContractTest {
         recordAt("2026-11-18T08:01:00Z", ADMISSIONS, "UPDATE", "patient/P-6001");
         recordAt("2026-11-18T08:02:00Z", PHYSICIAN, "READ", "patient/P-6002");
 
-        List<AuditEntryDto> found = auditService.query(new AuditQuery(null, null, null, "patient/P-6001", "UPDATE"));
+        List<AuditEntryDto> found = auditService.query(new AuditQuery(null, null, null, null, "UPDATE", "P-6001"));
 
         assertThat(found).singleElement().satisfies(entry -> {
             assertThat(entry.userId()).isEqualTo(ADMISSIONS.id());
             assertThat(entry.action()).isEqualTo("UPDATE");
         });
+    }
+
+    @Test
+    void filterByPatientMatchesTheWholeIdNotAPrefix() {
+        recordAt("2026-11-19T08:00:00Z", PHYSICIAN, "READ", "patient/P-01");
+        recordAt("2026-11-19T08:01:00Z", PHYSICIAN, "READ", "patient/P-010");
+        recordAt("2026-11-19T08:02:00Z", ADMISSIONS, "UPDATE", "patient/P-01/history");
+        recordAt("2026-11-19T08:03:00Z", ADMISSIONS, "UPDATE", "patient/P-010/history");
+
+        List<AuditEntryDto> found = auditService.query(new AuditQuery(null, null, null, null, null, "P-01"));
+
+        assertThat(found).extracting(AuditEntryDto::resource)
+                .containsExactly("patient/P-01/history", "patient/P-01");
+    }
+
+    @Test
+    void resourceFilterStillMatchesByPrefix() {
+        recordAt("2026-11-19T09:00:00Z", PHYSICIAN, "READ", "patient/P-01");
+        recordAt("2026-11-19T09:01:00Z", PHYSICIAN, "READ", "patient/P-010");
+
+        List<AuditEntryDto> found = auditService.query(new AuditQuery(null, null, null, "patient/P-01"));
+
+        assertThat(found).extracting(AuditEntryDto::resource).containsExactly("patient/P-010", "patient/P-01");
+    }
+
+    @Test
+    void wildcardsInPatientFilterAreTakenLiterally() {
+        recordAt("2026-11-19T10:00:00Z", PHYSICIAN, "READ", "patient/P-01");
+        recordAt("2026-11-19T10:01:00Z", PHYSICIAN, "READ", "patient/P-01/history");
+
+        assertThat(auditService.query(new AuditQuery(null, null, null, null, null, "P-0_"))).isEmpty();
+        assertThat(auditService.query(new AuditQuery(null, null, null, null, null, "%"))).isEmpty();
     }
 
     @Test
