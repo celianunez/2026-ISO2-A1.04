@@ -100,6 +100,24 @@ else Confirm
     Page --> Admin : Test type deactivated, card removed from the list
 end
 
+== Deactivation is logical: the type cannot be requested ==
+Requester -> Service : isRequestable(code) through the api package
+Service -> Repository : findById(normalized)
+Repository --> Service : TestType with active = false
+Service --> Requester : false: not requestable, kept for old requests
+@enduml
+
+@startuml cu-23-sequence-errors
+title CU-23 - Exception flows
+actor Administrator as Admin
+actor Physician as Physician
+boundary "CU-23 page\nindex.html + cu-23.js" as Page
+participant "js/api.js" as Api
+participant "Spring Security" as Security
+control CatalogueController as Controller
+control CatalogueService as Service
+database TestTypeRepository as Repository
+
 == E1: a mandatory field is empty ==
 Admin -> Page : Submit with an empty name
 Page -> Page : validate(data) -> Mandatory field missing: name
@@ -130,7 +148,7 @@ Page -> Api : requireUser(['ADMINISTRATOR'])
 Api -> Security : GET /api/auth/me
 Security --> Api : 200, roles without ADMINISTRATOR
 Api --> Page : ApiError 403 forbidden
-Page --> Admin : Hide the editor, clear the list, show the message
+Page --> Physician : Hide the editor, clear the list, show the message
 opt A write endpoint is called directly, bypassing the page
     Api -> Security : POST or PUT /api/catalogue/test-types/{code}
     Security -> Controller : Dispatch
@@ -140,12 +158,6 @@ end
 note over Page, Controller
   A finished session answers 401 and api.js sends the browser to the login page.
 end note
-
-== Deactivation is logical: the type cannot be requested ==
-Requester -> Service : isRequestable(code) through the api package
-Service -> Repository : findById(normalized)
-Repository --> Service : TestType with active = false
-Service --> Requester : false: not requestable, kept for old requests
 @enduml
 
 @startuml cu-23-classes
@@ -301,5 +313,35 @@ note bottom of CatalogueService
   An audit entry is recorded after every create, update and
   effective deactivation, even if the transaction later rolls
   back: IAuditService.record runs in its own transaction.
+end note
+@enduml
+
+@startuml cu-23-analysis
+title CU-23 - Analysis classes for the catalogue of test types
+actor Administrator as Admin
+actor Physician as Physician
+boundary "Catalogue of test types page" as Page
+control "Catalogue controller" as Controller
+control "Catalogue service" as Service
+entity "Test type" as TestType
+entity Modality as Modality
+entity "Audit entry" as Audit
+
+Admin --> Page : lists, creates, edits and deactivates
+Page --> Controller : sends the forms and the confirmation
+Controller --> Service : authorizes writes and delegates every operation
+Service --> TestType : validates, stores and deactivates logically
+TestType "1" --> "1" Modality : has one modality
+Service --> Audit : records create, update and deactivate
+Physician --> Service : requests through the api package (isRequestable)
+
+note bottom of Page
+  Main flow: list the active types and create one with the
+  mandatory fields checked on the client.
+  A1: edit an existing type; its code never changes.
+  A2: deactivate after confirmation; it stays in the history.
+  E1: an empty mandatory field stops the form without a request.
+  E2: a repeated code is rejected by the server with 400.
+  E3: a session without ADMINISTRATOR gets 403.
 end note
 @enduml
