@@ -1,0 +1,347 @@
+@startuml cu-23-sequence
+title CU-23 - Manage the catalogue of test types
+actor Administrator as Admin
+actor Physician as Physician
+participant "CU-06 (radio-request)" as Requester
+boundary "CU-23 page\nindex.html + cu-23.js" as Page
+participant "js/api.js" as Api
+participant "Spring Security" as Security
+control CatalogueController as Controller
+control CatalogueService as Service
+database TestTypeRepository as Repository
+participant "IAuditService" as Audit
+
+== Open the catalogue ==
+Admin -> Page : Open Catalogue of test types
+Page -> Api : requireUser(['ADMINISTRATOR'])
+Api -> Security : GET /api/auth/me
+Security --> Api : 200, session with ADMINISTRATOR role
+Api --> Page : user
+Page -> Api : request(GET /api/catalogue/test-types)
+Api -> Security : GET with the session cookie
+Security -> Controller : Dispatch to list()
+Controller -> Service : listActiveTestTypes()
+Service -> Repository : findByActiveTrueOrderByName()
+Repository --> Service : Active test types
+Service --> Controller : TestTypeDto list
+Controller --> Api : 200, active test types
+Api --> Page : items
+Page -> Page : load(): wrap every card in one li element
+Page --> Admin : List of active test types
+
+== Main flow: create a test type ==
+Admin -> Page : New, fill the form, submit
+Page -> Page : readForm() + validate(data) -> no problems
+Page -> Page : attributesOf(data): code and active are not sent
+Page -> Api : POST /api/catalogue/test-types/{code} with TestTypeData
+Api -> Security : POST with the X-XSRF-TOKEN header
+Security -> Controller : create(code, data)
+Controller -> Controller : @PreAuthorize hasRole('ADMINISTRATOR')
+Controller -> Service : create(code, data)
+Service -> Service : TestType.requireCode(code), currentUser()
+Service -> Repository : findById(normalized): duplicate check
+Repository --> Service : Empty
+Service -> Service : TestType.create(normalized, data): business rules
+Service -> Repository : save(new TestType)
+Repository --> Service : Stored TestType
+Service -> Audit : record(user, CREATE, catalogue/{code})
+Service --> Controller : Created TestTypeDto
+Controller --> Api : 201 Created
+Api --> Page : Created item
+Page -> Api : request(GET /api/catalogue/test-types)
+Api --> Page : Refreshed list
+Page --> Admin : Test type created, new card in the list
+
+== A1: edit a test type ==
+Admin -> Page : Edit a card
+Page -> Page : openForm(item): code is read-only
+Admin -> Page : Change attributes and submit
+Page -> Page : validate(data) + attributesOf(data)
+Page -> Api : PUT /api/catalogue/test-types/{code} with TestTypeData
+Api -> Security : PUT with the X-XSRF-TOKEN header
+Security -> Controller : update(code, data)
+Controller -> Service : update(code, data)
+Service -> Repository : findById(normalized)
+Repository --> Service : Stored TestType
+Service -> Service : changeAttributes(data): code and active unchanged
+Service -> Repository : save(testType)
+Service -> Audit : record(user, UPDATE, catalogue/{code})
+Service --> Controller : Updated TestTypeDto
+Controller --> Api : 200 OK
+Api --> Page : Updated item
+Page -> Api : request(GET /api/catalogue/test-types)
+Page --> Admin : Test type updated, card refreshed
+
+== A2: deactivate with confirmation ==
+Admin -> Page : Deactivate a card
+Page -> Admin : Confirm "Physicians will not be able to request it any more"
+alt Cancel
+    Admin -> Page : Cancel
+    Page -> Page : No request is sent
+else Confirm
+    Admin -> Page : Confirm
+    Page -> Api : POST /api/catalogue/test-types/{code}/deactivate
+    Api -> Security : POST with the X-XSRF-TOKEN header
+    Security -> Controller : deactivate(code)
+    Controller -> Service : deactivate(code)
+    Service -> Repository : findById(normalized)
+    alt Already inactive
+        Repository --> Service : TestType with active = false
+        Service -> Service : No change and no second audit entry
+    else Active
+        Repository --> Service : TestType with active = true
+        Service -> Service : testType.deactivate()
+        Service -> Repository : save(testType)
+        Service -> Audit : record(user, DEACTIVATE, catalogue/{code})
+    end
+    Controller --> Api : 204 No Content
+    Api --> Page : Deactivated
+    Page -> Api : request(GET /api/catalogue/test-types)
+    Page --> Admin : Test type deactivated, card removed from the list
+end
+
+== Deactivation is logical: the type cannot be requested ==
+Requester -> Service : isRequestable(code) through the api package
+Service -> Repository : findById(normalized)
+Repository --> Service : TestType with active = false
+Service --> Requester : false: not requestable, kept for old requests
+@enduml
+
+@startuml cu-23-sequence-errors
+title CU-23 - Exception flows
+actor Administrator as Admin
+actor Physician as Physician
+boundary "CU-23 page\nindex.html + cu-23.js" as Page
+participant "js/api.js" as Api
+participant "Spring Security" as Security
+control CatalogueController as Controller
+control CatalogueService as Service
+database TestTypeRepository as Repository
+
+== E1: a mandatory field is empty ==
+Admin -> Page : Submit with an empty name
+Page -> Page : validate(data) -> Mandatory field missing: name
+Page --> Admin : Show the message with role=alert, keep the form open
+note right of Page
+  No request is sent. The client also checks the code
+  format and that the duration is a whole number of minutes.
+  The server repeats every rule when a request arrives.
+end note
+
+== E2: repeated code ==
+Admin -> Page : Create a test type with an existing code
+Page -> Page : validate(data) -> no problems (stored codes are not known here)
+Page -> Api : POST /api/catalogue/test-types/{code}
+Api -> Security : POST with the X-XSRF-TOKEN header
+Security -> Controller : create(code, data)
+Controller -> Service : create(code, data)
+Service -> Repository : findById(normalized)
+Repository --> Service : Existing TestType
+Service --> Controller : DuplicateTestTypeException
+Controller --> Api : 400 with error and message
+Api --> Page : ApiError 400
+Page --> Admin : Show the message with role=alert, list unchanged
+
+== E3: session without the administrator role ==
+Physician -> Page : Open the catalogue
+Page -> Api : requireUser(['ADMINISTRATOR'])
+Api -> Security : GET /api/auth/me
+Security --> Api : 200, roles without ADMINISTRATOR
+Api --> Page : ApiError 403 forbidden
+Page --> Physician : Hide the editor, clear the list, show the message
+opt A write endpoint is called directly, bypassing the page
+    Api -> Security : POST or PUT /api/catalogue/test-types/{code}
+    Security -> Controller : Dispatch
+    Controller -> Controller : @PreAuthorize hasRole('ADMINISTRATOR')
+    Controller --> Api : 403 forbidden
+end
+note over Page, Controller
+  A finished session answers 401 and api.js sends the browser to the login page.
+end note
+@enduml
+
+@startuml cu-23-classes
+title CU-23 - Design classes and interfaces
+hide empty members
+
+package "radio-app/src/main/resources/static" {
+    class "cu-23/index.html + cu-23.js" as PageJs <<module>> {
+        +startCataloguePage(document, request, options)
+        +validate(data): string[]
+        +createDemoRequest(sessionRole)
+        -load()
+        -openForm(item)
+        -readForm(): data
+        -attributesOf(data)
+        -renderItem(item)
+        -confirmDeactivate(item)
+        -show(message, isError)
+        -showError(error)
+    }
+    class "js/api.js" as ApiJs <<module>> {
+        +request(path, options)
+        +currentUser(options)
+        +requireUser(roles)
+        +hasAnyRole(user, roles)
+    }
+    class ApiError {
+        +status: number
+        +error: string
+        +message: string
+    }
+    class "js/menu.js" as MenuJs <<module>> {
+        +entriesFor(roles, menu)
+    }
+}
+
+package radio-common {
+    enum Role {
+        PATIENT
+        PHYSICIAN
+        ADMISSIONS
+        ADMINISTRATOR
+    }
+    class UserRef <<record>>
+}
+
+package radio-catalogue {
+    class CatalogueController <<RestController>> {
+        +list(): List<TestTypeDto>
+        +get(code): TestTypeDto
+        +guides(code): List<ClinicalGuideDto>
+        +create(code, data): TestTypeDto
+        +update(code, data): TestTypeDto
+        +deactivate(code): void
+    }
+    interface ICatalogueService <<api>> {
+        +findTestType(code): Optional<TestTypeDto>
+        +listActiveTestTypes(): List<TestTypeDto>
+        +isRequestable(code): boolean
+        +getGuides(testTypeCode): List<ClinicalGuideDto>
+        +create(code, data): TestTypeDto
+        +update(code, data): TestTypeDto
+        +deactivate(code): void
+    }
+    class CatalogueService <<application>> {
+        -repository: TestTypeRepository
+        -audit: IAuditService
+        -CREATE_ACTION: String
+        -UPDATE_ACTION: String
+        -DEACTIVATE_ACTION: String
+    }
+    class TestType <<entity>> {
+        -code: String
+        -name: String
+        -modality: Modality
+        -room: String
+        -durationMinutes: int
+        -active: boolean
+        +create(code, data): TestType
+        +changeAttributes(data): void
+        +deactivate(): void
+        +requireCode(code): String
+        +normalize(code): String
+        +toDto(): TestTypeDto
+    }
+    interface TestTypeRepository <<infrastructure>> {
+        +findById(code): Optional<TestType>
+        +findByActiveTrueOrderByName(): List<TestType>
+        +save(testType): TestType
+    }
+    class CatalogueSeedData <<infrastructure>> {
+        +XRAY, ULTRASOUND, MAMMOGRAPHY, CT, MRI
+    }
+    class TestTypeData <<record>> {
+        +name, modality, room, durationMinutes
+        +preparationInstructions, needsContrast, needsConsent
+        +restrictions, suitableForFollowUp
+    }
+    class TestTypeDto <<record>> {
+        +code, name, modality, room, durationMinutes
+        +preparationInstructions, needsContrast, needsConsent
+        +restrictions, suitableForFollowUp, active
+    }
+    enum Modality {
+        XRAY
+        ULTRASOUND
+        MAMMOGRAPHY
+        CT
+        MRI
+    }
+    class DuplicateTestTypeException <<api exception>>
+    class InvalidTestTypeException <<api exception>>
+}
+
+package radio-audit {
+    interface IAuditService <<api>> {
+        +record(actor, action, resource): void
+    }
+}
+
+PageJs ..> ApiJs : requireUser, request
+MenuJs ..> ApiJs : entries for ADMINISTRATOR
+ApiJs ..> ApiError : throws
+ApiJs ..> CatalogueController : HTTP / JSON, session and XSRF
+CatalogueController --> ICatalogueService
+CatalogueService ..|> ICatalogueService
+CatalogueService ..> TestTypeData : input
+CatalogueService ..> TestTypeDto : returns
+CatalogueService --> TestTypeRepository
+CatalogueService --> IAuditService : CREATE / UPDATE / DEACTIVATE
+CatalogueService ..> UserRef : audit actor
+TestTypeRepository ..> TestType
+CatalogueSeedData ..> TestType : fictitious seed data
+TestType ..> TestTypeData : validates
+TestType ..> TestTypeDto : toDto()
+TestType "1" --> "1" Modality
+ICatalogueService ..> DuplicateTestTypeException
+ICatalogueService ..> InvalidTestTypeException
+
+note right of CatalogueController
+  Spring Security requires a session for /api/** and
+  @PreAuthorize hasRole('ADMINISTRATOR') for POST and PUT.
+  Reads are open to every authenticated user.
+end note
+
+note bottom of TestType
+  All the business rules live here: mandatory fields,
+  code format and positive duration. The code and the active
+  flag never change on update; deactivation is logical.
+end note
+
+note bottom of CatalogueService
+  An audit entry is recorded after every create, update and
+  effective deactivation, even if the transaction later rolls
+  back: IAuditService.record runs in its own transaction.
+end note
+@enduml
+
+@startuml cu-23-analysis
+title CU-23 - Analysis classes for the catalogue of test types
+actor Administrator as Admin
+actor Physician as Physician
+boundary "Catalogue of test types page" as Page
+control "Catalogue controller" as Controller
+control "Catalogue service" as Service
+entity "Test type" as TestType
+entity Modality as Modality
+entity "Audit entry" as Audit
+
+Admin --> Page : lists, creates, edits and deactivates
+Page --> Controller : sends the forms and the confirmation
+Controller --> Service : authorizes writes and delegates every operation
+Service --> TestType : validates, stores and deactivates logically
+TestType "1" --> "1" Modality : has one modality
+Service --> Audit : records create, update and deactivate
+Physician --> Service : requests through the api package (isRequestable)
+
+note bottom of Page
+  Main flow: list the active types and create one with the
+  mandatory fields checked on the client.
+  A1: edit an existing type; its code never changes.
+  A2: deactivate after confirmation; it stays in the history.
+  E1: an empty mandatory field stops the form without a request.
+  E2: a repeated code is rejected by the server with 400.
+  E3: a session without ADMINISTRATOR gets 403.
+end note
+@enduml
