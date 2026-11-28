@@ -4,7 +4,7 @@
 |---|---|
 | **Group** | ISO II – 3A1.04 (team of 7 since 24/11/2026, D-29) |
 | **Owner** | David Villanueva (configuration manager) |
-| **Status** | v1.1 – target dates of the configurations after the re-plan (D-25), *proposed*; v1.0 approved by the team on 13/11/2026 |
+| **Status** | v1.2 – reviewers of D-36; v1.1 – target dates of the configurations after the re-plan (D-25), *proposed*; v1.0 approved by the team on 13/11/2026 |
 | **Date** | 24/11/2026 |
 | **Structure** | IEEE 828 (Software Configuration Management Plans), as presented in the theory lectures |
 | **Related** | [`development-workflow.md`](../workflow/development-workflow.md) (reasons behind the workflow), [`CONTRIBUTING.md`](../../CONTRIBUTING.md) (day-to-day rules), [`project-plan.md`](project-plan.md), [`sqa-plan.md`](sqa-plan.md), `DECISIONS.md` |
@@ -17,6 +17,7 @@
 | v0.2 | 10/11/2026 | D. Villanueva | Adds the map of minimum configurations per iteration (§3.1.4, D-15), the alpha/beta/release-candidate/final labels with exit criteria (§4.2, D-16), separate procedures for internal and milestone configurations (§4.3) and environments, deployment and rollback (§4.5, D-18). Configuration items aligned with the real state of the repository. |
 | v1.0 | 13/11/2026 | Whole team | Final version, approved by the team and submitted as Theoretical Assignment 1 (D-22). |
 | v1.1 | 24/11/2026 | D. Villanueva | Target date of every configuration in §3.1.4 after the compressed calendar (D-25); `radio-common` added to CFG-01 (D-27). Procedures unchanged. Proposed, to be confirmed at the next meeting. |
+| v1.2 | 28/11/2026 | D. Villanueva | §2.1: the reviewers are Carlos, Pablo or David, never the author (D-36). Procedures unchanged. |
 
 ---
 
@@ -55,7 +56,7 @@ IEEE 828 · Semantic Versioning 2.0.0 · Conventional Commits 1.0.0 · Git Flow 
 | **Repository administrator** | Repository owner + a second administrator (to be named, risk R-04 of the project plan) | Branch protection, merge settings, labels, milestones, collaborators. |
 | **CCB chair** | Coordinator (Carlos) | Puts change requests on the meeting agenda and records the decision in the minutes. |
 | **Author** | Any member | Works on a feature branch, opens the PR, links the issue. |
-| **Reviewer** | Any member except the author | Reviews the PR against the checklist; merges it. |
+| **Reviewer** | Carlos, Pablo or David, never the author (D-36) | Reviews the PR against the checklist; merges it. |
 | **Quality lead** | George | Defines the quality gates the CI enforces ([`sqa-plan.md`](sqa-plan.md)). |
 
 ### 2.2 Change Control Board

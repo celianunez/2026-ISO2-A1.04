@@ -4,7 +4,7 @@
 |---|---|
 | **Group** | ISO II – 3A1.04 (team of 7 since 24/11/2026, D-29) |
 | **Owner** | Coordinator (David since 24/11/2026; Carlos until then), with the whole team |
-| **Status** | v1.1 – compressed calendar (D-25) and team of 7 (D-29), *proposed*; v1.0 approved by the team on 13/11/2026 |
+| **Status** | v1.2 – reviewers of D-36; v1.1 – compressed calendar (D-25) and team of 7 (D-29), *proposed*; v1.0 approved by the team on 13/11/2026 |
 | **Date** | 24/11/2026 |
 | **Related** | [`scm-plan.md`](scm-plan.md), [`sqa-plan.md`](sqa-plan.md), [`development-workflow.md`](../workflow/development-workflow.md), [`architecture-proposal.md`](../architecture/architecture-proposal.md), [`DECISIONS.md`](../../DECISIONS.md), `user_stories.xlsx` (repository root), wiki pages 03, 04 and 07 |
 
@@ -16,6 +16,7 @@
 | v0.2 | 10/11/2026 | D. Villanueva | Milestones linked to the configurations and release labels of the SCM plan (alpha 1, alpha 2, beta, release candidate, final; D-15, D-16) and to the quality gates per release of the SQA plan (D-17). The 8 iterations are recorded as decision D-21. |
 | v1.0 | 13/11/2026 | Whole team | Final version, approved by the team and submitted as Theoretical Assignment 1 (D-22). |
 | v1.1 | 24/11/2026 | D. Villanueva | Re-plan after the slippage of Elaboration: compressed calendar (§4, §5.1, D-25), contracts first (D-26), team of 7 with module owners and the assignment of every use case (§3, §5.4, D-29). Blocks, stories, estimates and gates unchanged. Proposed, to be confirmed at the next meeting. |
+| v1.2 | 28/11/2026 | D. Villanueva | §3: pull requests are reviewed by Carlos, Pablo or David (D-36) instead of the owner of the module. |
 
 ---
 
@@ -61,7 +62,7 @@ Engineers own requirements, analysis, interface design, test design and reviews.
 | George | Quality and test lead | Quality strategy, SQA plan, quality gates | `radio-audit`, `radio-execution`, `radio-feedback` |
 | Orhan | Developer (joined 24/11/2026) | Client conventions | the client: `radio-app/src/main/resources/static/` |
 
-Because the team is small, everybody also programs and tests: each member owns the modules above and the use cases of §5.4. The owner of a module reviews every pull request that touches it. Roles are recorded in the minutes and in the wiki home page.
+Because the team is small, everybody also programs and tests: each member owns the modules above and the use cases of §5.4. Every pull request is reviewed by Carlos, Pablo or David, never by its author (D-36). Roles are recorded in the minutes and in the wiki home page.
 
 ## 4. Phases and milestones
 

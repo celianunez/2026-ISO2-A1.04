@@ -91,7 +91,7 @@ A breaking change to an interface adds `!` after the type (`feat(request)!: ...`
 
 **Reviewing**
 
-- At least **1 approval** from a member who is not the author.
+- At least **1 approval** from a member who is not the author. The reviewers are Carlos, Pablo and David (D-36).
 - The reviewer uses the checklist in the template (from section 4 of `quality-testing-strategy.md`). AI-generated code is reviewed with the same rigour as human code.
 - All review comments are resolved before merge.
 
