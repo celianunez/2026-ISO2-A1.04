@@ -1,0 +1,282 @@
+@startuml cu-19-sequence
+title CU-19 - Audit activity and access to clinical data
+actor Physician as Physician
+actor Administrator as Admin
+participant "Any server part\n(CU-18, CU-20, CU-23…)" as Module
+boundary "CU-19 page\nindex.html + cu-19.js" as Page
+participant "js/api.js" as Api
+participant "Spring Security" as Security
+control AuditController as Controller
+control AuditService as Service
+database AuditRepository as Repository
+
+== Record: every access to clinical data leaves an entry ==
+Physician -> Module : reads or changes clinical data
+Module -> Service : record(user, action, resource[, result])\nthrough IAuditService (api package)
+note right of Service
+  Own transaction (REQUIRES_NEW): the entry is kept
+  even if the caller's transaction rolls back.
+end note
+Service -> Service : Instant.now(clock), AuditEntry.create(...)\nuserId "anonymous" when nobody is logged in
+Service -> Repository : save(entry): insert only
+alt E2: writing the entry fails
+    Repository --> Service : exception
+    Service --> Module : exception
+    Module --> Physician : the operation fails with an error,\nit never continues silently
+else Stored
+    Repository --> Service : stored entry
+    Service --> Module : done
+end
+
+== Open the audit log ==
+Admin -> Page : Open Audit log
+Page -> Api : requireUser(['ADMINISTRATOR'])
+Api -> Security : GET /api/auth/me
+Security --> Api : 200, session with ADMINISTRATOR role
+Api --> Page : user
+Page -> Api : request(GET /api/audit)
+Api -> Security : GET with the session cookie
+Security -> Controller : list(no filters)
+Controller -> Controller : @PreAuthorize hasRole('ADMINISTRATOR')
+Controller -> Service : query(AuditQuery.all())
+Service -> Repository : search(null, EARLIEST, LATEST, "%", null)
+Repository --> Service : entries, newest first
+Service --> Controller : AuditEntryDto list
+Controller -> Service : record(admin, READ, audit/log)
+Controller --> Api : 200, entries
+Api --> Page : entries
+Page --> Admin : table: date, user, role, action, resource, result
+
+== Main flow: filter by user, patient, dates and action ==
+Admin -> Page : fill the filters and Search
+Page -> Page : readFilters() + validate(filters) -> no problems
+Page -> Page : toQuery(filters): patient -> resource patient/<id>,\ndays -> instants of the browser's time zone (end day included),\naction in upper case
+Page -> Api : request(GET /api/audit?user=&from=&to=&resource=&action=)
+Api -> Security : GET with the session cookie
+Security -> Controller : list(user, from, to, resource, action)
+Controller -> Service : query(AuditQuery)
+Service -> Service : from <= to, blank filters ignored,\nresource as an escaped LIKE prefix, action upper case
+Service -> Repository : search(userId, from, to, resourcePattern, action)
+Repository --> Service : matching entries, newest first
+Service --> Controller : AuditEntryDto list
+Controller -> Service : record(admin, READ, audit/log)
+Controller --> Api : 200, entries
+Api --> Page : entries
+alt A1: no entry matches
+    Page --> Admin : "No entries match the filters."
+else Entries found
+    Page --> Admin : the matching entries, newest first
+end
+
+== Exceptions of the query ==
+group The client checks the filters
+    Admin -> Page : start date after end date, or patient and resource together
+    Page -> Page : validate(filters) -> problems
+    Page --> Admin : message with role=alert, no request is sent
+end
+group The server repeats the check
+    Api -> Controller : GET /api/audit?from=... after to=...
+    Controller -> Service : query(AuditQuery)
+    Service --> Controller : InvalidAuditQueryException
+    Controller --> Api : 400 with error and message
+    Api --> Page : ApiError 400
+    Page --> Admin : the server's message with role=alert
+end
+group E1: the caller is not an administrator
+    Physician -> Page : Open Audit log
+    Page -> Api : requireUser(['ADMINISTRATOR'])
+    Api --> Page : ApiError 403 forbidden
+    Page --> Physician : hide the filters and the table, show the message
+    opt GET /api/audit is called directly
+        Api -> Security : GET /api/audit
+        Security -> Controller : Dispatch
+        Controller -> Controller : @PreAuthorize hasRole('ADMINISTRATOR')
+        Controller --> Api : 403 forbidden, nothing is read or recorded
+    end
+end
+note over Page, Repository
+  A finished session answers 401 and api.js sends the browser to the login page.
+  POST, PUT, PATCH and DELETE on /api/audit answer 405: the log is append-only (D-10).
+end note
+@enduml
+
+@startuml cu-19-classes
+title CU-19 - Design classes and interfaces
+hide empty members
+
+package "radio-app/src/main/resources/static" {
+    class "cu-19/index.html + cu-19.js" as PageJs <<module>> {
+        +startAuditPage(document, request, options)
+        +validate(filters): string[]
+        +toQuery(filters): string
+        +startOfDay(day): string
+        +endOfDay(day): string
+        +createDemoRequest(sessionRole)
+        -readFilters(): filters
+        -load(query)
+        -renderEntry(entry)
+        -show(message, isError)
+        -showError(error)
+    }
+    class "js/api.js" as ApiJs <<module>> {
+        +request(path, options)
+        +requireUser(roles)
+    }
+    class ApiError {
+        +status: number
+        +error: string
+        +message: string
+    }
+    class "js/menu.js" as MenuJs <<module>> {
+        +entriesFor(roles, menu)
+    }
+}
+
+package radio-common {
+    enum Role {
+        PATIENT
+        PHYSICIAN
+        ADMISSIONS
+        ADMINISTRATOR
+    }
+    class UserRef <<record>> {
+        +id: String
+        +displayName: String
+        +role: Role
+    }
+    class CurrentUser {
+        +requireUserId(): String
+    }
+    class DomainException
+}
+
+package radio-audit {
+    class AuditController <<RestController>> {
+        ~READ_ACTION = "READ"
+        ~AUDIT_LOG_RESOURCE = "audit/log"
+        +list(user, from, to, resource, action): List<AuditEntryDto>
+    }
+    interface IAuditService <<api>> {
+        +ANONYMOUS_USER_ID = "anonymous"
+        +record(user, action, resource): void
+        +record(user, action, resource, result): void
+        +query(filters: AuditQuery): List<AuditEntryDto>
+    }
+    class AuditQuery <<record>> {
+        +userId: String
+        +from: Instant
+        +to: Instant
+        +resource: String
+        +action: String
+        +all(): AuditQuery
+    }
+    class AuditEntryDto <<record>> {
+        +id: long
+        +timestamp: Instant
+        +userId: String
+        +role: Optional<Role>
+        +action: String
+        +resource: String
+        +result: AuditResult
+    }
+    enum AuditResult {
+        SUCCESS
+        FAILURE
+    }
+    class InvalidAuditQueryException <<api exception>>
+    class AuditService <<application>> {
+        -repository: AuditRepository
+        -clock: Clock
+        +record(user, action, resource, result): void
+        +query(filters): List<AuditEntryDto>
+        ~likePrefix(prefix): String
+    }
+    class AuditEntry <<entity, @Immutable>> {
+        -id: Long
+        -timestamp: Instant
+        -userId: String
+        -role: Role
+        -action: String
+        -resource: String
+        -result: AuditResult
+        +create(timestamp, userId, role, action, resource, result): AuditEntry
+    }
+    interface AuditRepository <<infrastructure>> {
+        +save(entry): AuditEntry
+        +search(userId, from, to, resourcePattern, action): List<AuditEntry>
+    }
+}
+
+PageJs ..> ApiJs : requireUser, request (GET only)
+MenuJs ..> PageJs : Audit log, ADMINISTRATOR
+ApiJs ..> ApiError : throws
+ApiJs ..> AuditController : HTTP / JSON, session cookie
+AuditController --> IAuditService
+AuditController ..> CurrentUser : administrator id
+AuditService ..|> IAuditService
+IAuditService ..> AuditQuery : input
+IAuditService ..> AuditEntryDto : returns
+IAuditService ..> UserRef : actor
+IAuditService ..> InvalidAuditQueryException
+InvalidAuditQueryException --|> DomainException
+AuditService --> AuditRepository
+AuditService ..> AuditEntry : creates
+AuditRepository ..> AuditEntry
+AuditEntry --> AuditResult
+AuditEntry --> Role
+AuditEntryDto --> AuditResult
+
+note right of AuditController
+  GET /api/audit only (POST, PUT, PATCH, DELETE -> 405).
+  @PreAuthorize hasRole('ADMINISTRATOR').
+  Consulting the log is itself recorded (READ audit/log).
+end note
+
+note bottom of AuditRepository
+  Extends the marker Repository, not CrudRepository:
+  there is no update and no delete (D-10, AppendOnlyTest).
+  The resource filter is a LIKE prefix with the wildcards escaped.
+end note
+
+note bottom of AuditService
+  Timestamps come from the injected Clock, never from the caller.
+  record runs in its own transaction (REQUIRES_NEW).
+  query rejects from after to (400) and ignores blank filters.
+end note
+
+note right of PageJs
+  The patient filter is sent as the resource patient/<id>.
+  The dates are whole days of the browser's time zone.
+  No business logic: the server filters and checks the role.
+end note
+@enduml
+
+@startuml cu-19-analysis
+title CU-19 - Analysis classes for the audit log
+actor Administrator as Admin
+actor "Any user" as User
+boundary "Audit log page" as Page
+boundary "Pages and APIs of the other use cases" as Others
+control "Audit log controller" as Controller
+control "Audit service" as Service
+entity "Audit entry" as Entry
+entity Role as Role
+
+Admin --> Page : sets the filters and reads the entries
+User --> Others : reads or changes clinical data
+Page --> Controller : sends the filters
+Controller --> Service : checks the administrator role and queries
+Others --> Service : records who did what on which resource
+Service --> Entry : appends and searches, never changes or deletes
+Entry "0..*" --> "0..1" Role : role of the user
+
+note bottom of Page
+  Main flow: filter by user, patient, dates and action;
+  the entries are shown newest first.
+  A1: no entry matches; the page says so.
+  E1: a caller without the administrator role gets 403.
+  E2: if an entry cannot be written, the operation that
+  triggered it fails instead of continuing silently.
+  Consulting the log is itself an audited access.
+end note
+@enduml
