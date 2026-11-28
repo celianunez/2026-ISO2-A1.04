@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>System parameters · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        form { display: grid; gap: .9rem; padding: 1rem; background: var(--surface);
+            border: 1px solid var(--border); border-radius: .4rem; margin-block: 1rem; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; }
+        .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+        fieldset { min-width: 0; padding: .75rem; border: 1px solid var(--border); border-radius: .3rem; }
+        fieldset > .actions { margin-top: .6rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>System parameters</h1>
+        <p id="cu-17-status" class="status" role="status" aria-live="polite">Checking your session…</p>
+        <section id="cu-17-admin" aria-label="System parameters editor" hidden>
+            <form id="cu-17-lookup">
+                <div class="fields">
+                    <div>
+                        <label for="cu-17-group">Parameter group</label>
+                        <select id="cu-17-group" name="group">
+                            <option value="room-schedules">Room schedules</option>
+                            <option value="appointment-policy">Appointment policy</option>
+                            <option value="priority-levels">Priority levels</option>
+                            <option value="reminder-lead-time">Reminder lead time</option>
+                        </select>
+                    </div>
+                    <div id="cu-17-room-fields" class="fields">
+                        <div>
+                            <label for="cu-17-room">Room code</label>
+                            <input id="cu-17-room" name="room" placeholder="RX-1" maxlength="255" required>
+                        </div>
+                        <div>
+                            <label for="cu-17-date">Schedule on date</label>
+                            <input id="cu-17-date" name="date" type="date" required>
+                        </div>
+                    </div>
+                </div>
+                <div><button type="submit">Load current value</button></div>
+            </form>
+            <form id="cu-17-editor" hidden>
+                <h2 id="cu-17-heading"></h2>
+                <div id="cu-17-fields" class="fields"></div>
+                <div>
+                    <button id="cu-17-add" type="button" class="secondary" hidden>Add priority level</button>
+                </div>
+                <div>
+                    <label for="cu-17-valid-from">Effective date</label>
+                    <input id="cu-17-valid-from" type="date" required>
+                </div>
+                <div class="actions">
+                    <button type="submit">Save</button>
+                    <button id="cu-17-cancel" class="secondary" type="button">Cancel</button>
+                </div>
+            </form>
+        </section>
+    </main>
+    <script type="module" src="./cu-17.js"></script>
+</body>
+</html>
