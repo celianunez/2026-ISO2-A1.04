@@ -151,3 +151,33 @@ note bottom of AuthorizationService
   the resource checks its ownership.
 end note
 @enduml
+
+@startuml cu-18-analysis
+title CU-18 - Analysis classes for role management
+actor Administrator
+boundary "Roles and permissions page" as Page
+control "Role management controller" as Controller
+control "Authorization service" as Authorization
+entity "User account" as Account
+entity Role
+entity "User session" as Session
+entity "Audit entry" as Audit
+
+Administrator --> Page : searches and confirms
+Page --> Controller : submits searches and role changes
+Controller --> Authorization : checks access and handles requests
+Authorization --> Account : finds accounts and changes roles
+Authorization --> Session : checks current session roles
+Authorization --> Audit : records reads and effective changes
+Account "0..*" -- "0..*" Role : assigned roles
+Account "1" -- "0..*" Session : opens
+Session "0..*" -- "1..*" Role : roles at sign-in
+
+note bottom of Page
+  Main flow: search, display roles, confirm assignment.
+  A1: withdraw a role. A2: cancel without a change.
+  E1: no matching user or account missing at save.
+  E2: the server rejects a caller without admin access.
+  Saved role changes apply from the next session (CU-20).
+end note
+@enduml
