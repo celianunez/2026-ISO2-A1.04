@@ -27,7 +27,7 @@ Closes #
 
 **Author**
 
-- [ ] CI is green: `mvn -B verify` compiles and all tests pass.
+- [ ] CI is green: `mvn -B verify` compiles and all tests pass, and the JavaScript client tests (`node --test`) pass.
 - [ ] Each use case flow in scope (main, alternative, exception) has acceptance tests.
 - [ ] Surefire and JaCoCo results are attached or linked.
 - [ ] Documentation, `CHANGELOG.md` and `DECISIONS.md` are updated when the change affects them.

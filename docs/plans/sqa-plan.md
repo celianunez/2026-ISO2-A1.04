@@ -171,7 +171,7 @@ Each characteristic is turned into metrics with a target. A metric without a tar
 
 Every PR into `develop` is inspected by a member who is not the author, with this checklist (the same one in `.github/pull_request_template.md`):
 
-- ☐ CI is green (`mvn -B verify`).
+- ☐ CI is green (`mvn -B verify` and the JavaScript client tests, `node --test`).
 - ☐ The PR matches its issue (`Closes #…`) and only that issue.
 - ☐ Every flow of every use case touched has an acceptance test.
 - ☐ Permissions are checked on the server; there is a test with a forbidden role.
@@ -204,7 +204,7 @@ Gates on **every change**:
 
 | Gate | Where | Rule |
 |---|---|---|
-| G1 – Build and tests | CI on every PR | `mvn -B verify` must pass (tests, enforcer, `ArchitectureTest`, JaCoCo `check`); a red build cannot be merged (required check) |
+| G1 – Build and tests | CI on every PR | `mvn -B verify` must pass (tests, enforcer, `ArchitectureTest`, JaCoCo `check`) and so must the JavaScript client tests (`node --test radio-app/src/test/js/*.test.mjs`); a red build cannot be merged (required check) |
 | G2 – Review | Branch protection | 1 approval by someone other than the author |
 | G3 – Coverage | CI (`jacoco:check`) | Below the threshold of the current release gate (table below) the build fails |
 | G4 – Definition of Done | End of iteration | All items of the DoD (`CONTRIBUTING.md` §4) met for every issue of the iteration |

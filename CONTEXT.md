@@ -96,7 +96,7 @@ Checked by review:
 - A contract test for every public `api` interface provided; adapters also tested with the simulator failing.
 - Clinical data access audited (verified in a test).
 - Javadoc on every public type in `api`.
-- `mvn -B verify` green locally and in CI; PR reviewed by someone else; issue closed; *Requirements Traceability Matrix* updated; real hours recorded.
+- `mvn -B verify` and the client tests (`node --test radio-app/src/test/js/*.test.mjs`) green locally and in CI; PR reviewed by someone else; issue closed; *Requirements Traceability Matrix* updated; real hours recorded.
 - Sequence and design class diagrams of the use case (PlantUML) linked from the wiki page of the iteration.
 
 ## 6. Conventions
