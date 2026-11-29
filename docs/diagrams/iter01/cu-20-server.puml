@@ -37,7 +37,7 @@ Service --> Security : clears the context
 note bottom of Service
   Main flow: identity from the SSO, roles from CU-18,
   session opened by the web layer.
-  A1: an existing SSO session is reused (getCorporateIdentity).
+  A1: the application session is still open -> GET /api/auth/me returns the user (login.js:37).
   E1: SSO down -> audited failure, 503 sso_unavailable.
   E2: identity without roles -> audited failure, 403 no_role.
   E3: invalid or expired token -> audited failure, 401 invalid_token.
@@ -100,6 +100,16 @@ package "radio-sso-adapter" {
     }
 }
 
+package "Spring Security" {
+    interface SecurityContextRepository <<framework>> {
+        +saveContext(context, request, response)
+    }
+    interface CsrfTokenRepository <<framework>> {
+        +loadToken(request)
+        +saveToken(token, request, response)
+    }
+}
+
 package "radio-auth" {
     class AuthController <<RestController>> {
         +login(body, request, response): AuthenticatedUserDto
@@ -151,7 +161,10 @@ package "radio-auth" {
 
 AuthController --> IAuthenticationService
 AuthController ..> LoginRequest : request body
-AuthController --> SecurityConfig : session and CSRF beans
+AuthController --> SecurityContextRepository : saves the context on login
+AuthController --> CsrfTokenRepository : renews on login, clears on logout
+SecurityConfig ..> SecurityContextRepository : provides the bean
+SecurityConfig ..> CsrfTokenRepository : provides the bean
 AuthController ..> AuthenticatedUserDto : JSON { id, displayName, roles }
 AuthController ..> AuthenticationFailedException : 401 / 403
 AuthController ..> SsoUnavailableException : 503
@@ -162,6 +175,7 @@ AuthenticationService --> IAuditService : LOGIN / LOGOUT
 AuthenticationService ..> CorporateIdentityDto
 AuthenticationService ..> AuthenticatedUserDto
 AuthenticationService ..> AuthenticationFailedException
+AuthenticationFailedException *-- Reason : nested enum
 AuthenticationService ..> UserRef : audit actor
 AuthenticationService ..> AuditResult
 AuthenticationService ..> CurrentUser : currentUser()
@@ -176,10 +190,11 @@ UserRef --> Role
 CurrentUser ..> Role
 
 note bottom of AuthController
-  POST /api/auth/login is the only POST without a CSRF
-  header and the only public /api/** route. The session id
-  and the CSRF token are renewed on login; the CSRF cookie
-  is cleared on logout. Security answers 401/403 as JSON.
+  POST /api/auth/login is the only public /api/** route
+  and the only login POST without a CSRF header: SecurityConfig
+  also ignores /h2-console/** (dev profile only). The session
+  id and CSRF token are renewed on login; the CSRF cookie is
+  cleared on logout. Security answers 401/403 as JSON.
 end note
 
 note bottom of AuthenticationService
