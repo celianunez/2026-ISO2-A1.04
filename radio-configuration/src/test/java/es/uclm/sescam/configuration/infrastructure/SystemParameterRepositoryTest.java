@@ -28,6 +28,9 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.transaction.TestTransaction;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -64,19 +67,21 @@ class SystemParameterRepositoryTest {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void keepsTheOldScheduleBeforeTheChangeAndAuditsTheNewValue() {
         authenticate(Role.ADMINISTRATOR);
+        String room = ROOM + "-COMMIT";
         var effectiveDate = LocalDate.of(2026, 12, 4);
         var original = new OpeningHoursDto(DayOfWeek.MONDAY, LocalTime.of(8, 0), LocalTime.of(15, 0));
         var updated = new OpeningHoursDto(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(15, 0));
-        service.updateRoomSchedule(ROOM, List.of(original), LocalDate.of(2026, 11, 28));
+        service.updateRoomSchedule(room, List.of(original), LocalDate.of(2026, 11, 28));
 
-        service.updateRoomSchedule(ROOM, List.of(updated), effectiveDate);
+        service.updateRoomSchedule(room, List.of(updated), effectiveDate);
 
-        assertEquals(List.of(original), service.getRoomSchedule(ROOM, effectiveDate.minusDays(1)));
-        assertEquals(List.of(updated), service.getRoomSchedule(ROOM, effectiveDate));
+        assertEquals(List.of(original), service.getRoomSchedule(room, effectiveDate.minusDays(1)));
+        assertEquals(List.of(updated), service.getRoomSchedule(room, effectiveDate));
 
-        String resource = "config/room-schedule/" + ROOM + "/MON 09:00-15:00@2026-12-04";
+        String resource = "config/room-schedule/" + room + "/MON 09:00-15:00@2026-12-04";
         var entries = audit.query(new AuditQuery("test-user", null, null, resource));
         assertEquals(1, entries.size());
         var entry = entries.get(0);
@@ -85,6 +90,24 @@ class SystemParameterRepositoryTest {
         assertEquals(Instant.parse("2026-11-28T12:00:00Z"), entry.timestamp());
         assertEquals("UPDATE", entry.action());
         assertEquals(AuditResult.SUCCESS, entry.result());
+    }
+
+    @Test
+    void doesNotAuditAScheduleUpdateWhenItsTransactionRollsBack() {
+        authenticate(Role.ADMINISTRATOR);
+        String room = ROOM + "-ROLLBACK";
+        var effectiveDate = LocalDate.of(2026, 12, 4);
+        var schedule = List.of(new OpeningHoursDto(DayOfWeek.MONDAY, LocalTime.of(9, 0), LocalTime.of(15, 0)));
+
+        service.updateRoomSchedule(room, schedule, effectiveDate);
+        assertEquals(schedule, service.getRoomSchedule(room, effectiveDate));
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        assertFalse(repository.existsByParameterGroupAndParameterKey(Group.ROOM_SCHEDULE, room));
+        assertTrue(audit.query(new AuditQuery("test-user", null, null, "config/room-schedule/" + room + "/"))
+                .isEmpty(), "A rolled-back parameter version must not leave a success audit entry");
     }
 
     @Test

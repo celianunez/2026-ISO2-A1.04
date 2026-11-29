@@ -21,6 +21,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -136,8 +138,15 @@ public class ConfigurationService implements IConfigurationService {
                     + IAuditService.MAX_RESOURCE_LENGTH + "-character audit limit");
         }
         String userId = CurrentUser.requireUserId();
+        UserRef user = new UserRef(userId, userId, Role.ADMINISTRATOR);
         repository.save(new SystemParameter(group, key, validFrom, encode(value)));
-        audit.record(new UserRef(userId, userId, Role.ADMINISTRATOR), "UPDATE", resource, AuditResult.SUCCESS);
+        // Audit writes commit independently, so record success only after the configuration commits.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                audit.record(user, "UPDATE", resource, AuditResult.SUCCESS);
+            }
+        });
     }
 
     private String encode(Object value) {
