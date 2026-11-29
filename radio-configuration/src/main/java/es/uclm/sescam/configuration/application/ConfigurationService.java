@@ -33,8 +33,6 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class ConfigurationService implements IConfigurationService {
 
-    // Replace with IAuditService.MAX_RESOURCE_LENGTH once #82 is merged.
-    private static final int MAX_AUDIT_RESOURCE_LENGTH = 200;
     private static final String GLOBAL = "global";
     private static final TypeReference<List<OpeningHoursDto>> SCHEDULE_TYPE = new TypeReference<>() {};
     private static final TypeReference<List<PriorityLevelDto>> PRIORITIES_TYPE = new TypeReference<>() {};
@@ -133,9 +131,9 @@ public class ConfigurationService implements IConfigurationService {
     private void save(Group group, String key, Object value, String auditDetail, LocalDate validFrom) {
         SystemParameter.validateValidityDate(validFrom, LocalDate.now(clock));
         String resource = "config/" + auditDetail + "@" + validFrom;
-        if (resource.length() > MAX_AUDIT_RESOURCE_LENGTH) {
+        if (resource.length() > IAuditService.MAX_RESOURCE_LENGTH) {
             throw new InvalidParameterException("The complete parameter value exceeds the "
-                    + MAX_AUDIT_RESOURCE_LENGTH + "-character audit limit");
+                    + IAuditService.MAX_RESOURCE_LENGTH + "-character audit limit");
         }
         String userId = CurrentUser.requireUserId();
         repository.save(new SystemParameter(group, key, validFrom, encode(value)));

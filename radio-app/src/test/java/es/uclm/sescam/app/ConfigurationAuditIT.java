@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import es.uclm.sescam.audit.api.IAuditService;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,7 +51,7 @@ class ConfigurationAuditIT {
     void savesAndAuditsAtTheLimitAndRejectsOneMoreCharacter() throws Exception {
         LocalDate validFrom = LocalDate.now(CLOCK);
         int overhead = auditResource("", validFrom).length();
-        String accepted = "x".repeat(200 - overhead);
+        String accepted = "x".repeat(IAuditService.MAX_RESOURCE_LENGTH - overhead);
         Cookie csrf = mvc.perform(get("/index.html"))
                 .andExpect(status().isOk())
                 .andExpect(cookie().exists("XSRF-TOKEN"))

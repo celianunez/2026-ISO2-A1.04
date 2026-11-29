@@ -91,7 +91,7 @@ class SystemParameterRepositoryTest {
     void rejectsAnOversizedAuditValueWithoutSavingTheChange() {
         authenticate(Role.ADMINISTRATOR);
         var today = LocalDate.of(2026, 11, 28);
-        var oversized = new PriorityLevelDto("URGENT", "x".repeat(200), 1);
+        var oversized = new PriorityLevelDto("URGENT", "x".repeat(IAuditService.MAX_RESOURCE_LENGTH), 1);
 
         assertThrows(InvalidParameterException.class, () -> service.updatePriorityLevels(List.of(oversized), today));
         assertTrue(audit.query(new AuditQuery("test-user", null, null, "config/priority-levels/")).isEmpty());

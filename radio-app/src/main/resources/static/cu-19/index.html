@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Audit log · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .audit { display: grid; gap: 1rem; }
+        fieldset { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
+        .fields > div { margin: 0; }
+        .hint { margin: .25rem 0 0; font-size: .85rem; }
+        .form-actions { display: flex; gap: .5rem; margin-top: 1rem; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
+        caption { text-align: left; padding: .4rem 0; color: var(--muted); }
+        th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+        td.resource { word-break: break-all; }
+        .failure { color: var(--error); font-weight: 600; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Audit log</h1>
+        <p class="muted">Who did what and when on clinical data. Entries cannot be changed or deleted.</p>
+        <p id="cu-19-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <section id="cu-19-admin" class="audit" aria-label="Audit log" hidden>
+            <form id="cu-19-form" novalidate>
+                <fieldset>
+                    <legend>Filters</legend>
+                    <div class="fields">
+                        <div>
+                            <label for="cu-19-user">User id</label>
+                            <input id="cu-19-user" name="user" type="text" autocomplete="off" placeholder="u-phys-01">
+                        </div>
+                        <div>
+                            <label for="cu-19-patient">Patient id</label>
+                            <input id="cu-19-patient" name="patient" type="text" autocomplete="off" placeholder="P-0001"
+                                   aria-describedby="cu-19-patient-hint">
+                            <p id="cu-19-patient-hint" class="hint muted">The whole id: entries on
+                                <code>patient/&lt;id&gt;</code> and <code>patient/&lt;id&gt;/…</code>.</p>
+                        </div>
+                        <div>
+                            <label for="cu-19-resource">Other resource</label>
+                            <input id="cu-19-resource" name="resource" type="text" autocomplete="off"
+                                   placeholder="catalogue/" aria-describedby="cu-19-resource-hint">
+                            <p id="cu-19-resource-hint" class="hint muted">Start of the resource. Not with a patient.</p>
+                        </div>
+                        <div>
+                            <label for="cu-19-action">Action</label>
+                            <input id="cu-19-action" name="action" type="text" autocomplete="off" list="cu-19-actions"
+                                   placeholder="Any">
+                            <datalist id="cu-19-actions">
+                                <option value="READ"></option>
+                                <option value="CREATE"></option>
+                                <option value="UPDATE"></option>
+                                <option value="DEACTIVATE"></option>
+                                <option value="LOGIN"></option>
+                                <option value="LOGOUT"></option>
+                                <option value="ASSIGN_ROLE"></option>
+                                <option value="REMOVE_ROLE"></option>
+                            </datalist>
+                        </div>
+                        <div>
+                            <label for="cu-19-from">From (date)</label>
+                            <input id="cu-19-from" name="from" type="date">
+                        </div>
+                        <div>
+                            <label for="cu-19-to">To (date, included)</label>
+                            <input id="cu-19-to" name="to" type="date">
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button id="cu-19-search" type="submit">Search</button>
+                        <button id="cu-19-clear" type="button" class="secondary">Clear filters</button>
+                    </div>
+                </fieldset>
+            </form>
+            <div class="table-wrap">
+                <table id="cu-19-table">
+                    <caption>Matching entries, newest first</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">User</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Action</th>
+                            <th scope="col">Resource</th>
+                            <th scope="col">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cu-19-rows"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <script type="module" src="./cu-19.js"></script>
+</body>
+</html>
