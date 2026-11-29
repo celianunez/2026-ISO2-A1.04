@@ -32,6 +32,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Document the CU-17 analysis classes, update sequence and design classes in `docs/diagrams/iter01/cu-17.puml` (#23).
 - `IConfigurationService` contract with validity dates, `OpeningHoursDto`, `AppointmentPolicyDto`, `PriorityLevelDto`, `InvalidParameterException` (F-2, #39).
 - Added versioned system parameter storage, input validation and initial domain tests for CU-17-S (#25).
+- Added the dated configuration service, REST endpoints, audited parameter values and dev/demo defaults (CU-17-S, #25).
 
 ### radio-catalogue
 - `ICatalogueService` contract, `TestTypeDto`, `TestTypeData`, `Modality`, `ClinicalGuideDto`, `DuplicateTestTypeException`, `InvalidTestTypeException` (F-2, #39).
