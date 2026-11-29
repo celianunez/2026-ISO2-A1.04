@@ -16,6 +16,22 @@ const { MENU, entriesFor } = await load('js/menu.js');
 let calls;
 let answers;
 let visited;
+let storage;
+
+/** Fake browser storage for the simulated SSO session. */
+function fakeStorage(entries = {}) {
+    const map = new Map(Object.entries(entries));
+    return {
+        map,
+        getItem: key => (map.has(key) ? map.get(key) : null),
+        setItem: (key, value) => map.set(key, String(value)),
+        removeItem: key => map.delete(key),
+    };
+}
+
+function useStorage(value) {
+    Object.defineProperty(globalThis, 'localStorage', { value, configurable: true, writable: true });
+}
 
 function answer(status, body, { raw } = {}) {
     return { status, body, raw };
@@ -25,6 +41,8 @@ beforeEach(() => {
     calls = [];
     answers = [];
     visited = [];
+    storage = fakeStorage();
+    useStorage(storage);
     globalThis.document = { cookie: '' };
     globalThis.window = { location: { assign: url => visited.push(url) } };
     globalThis.fetch = async (path, options) => {
@@ -178,6 +196,85 @@ test('a failed logout stays on the page and reports the error', async () => {
 
     await assert.rejects(api.logout(), { status: 403 });
     assert.deepEqual(visited, []);
+});
+
+// Simulated corporate SSO session (CU-20 A1)
+
+test('a successful login remembers the SSO session', async () => {
+    answers.push(answer(200, { id: 'admin01', displayName: 'Demo Administrator', roles: ['ADMINISTRATOR'] }));
+
+    await api.login('token-admin01');
+
+    assert.equal(api.ssoSessionToken(), 'token-admin01');
+    assert.equal(storage.getItem(api.SSO_SESSION_KEY), 'token-admin01');
+});
+
+test('a rejected token (401) ends the SSO session', async () => {
+    storage.setItem(api.SSO_SESSION_KEY, 'token-expired');
+    answers.push(answer(401, { error: 'invalid_token', message: 'The corporate login was not accepted' }));
+
+    await assert.rejects(api.login('token-expired'), { status: 401, error: 'invalid_token' });
+
+    assert.equal(api.ssoSessionToken(), null);
+    assert.deepEqual(visited, [], 'the login page stays: it shows the message');
+});
+
+for (const [status, error] of [[403, 'no_role'], [503, 'sso_unavailable']]) {
+    test(`a login refused with ${status} does not remember the token`, async () => {
+        answers.push(answer(status, { error, message: 'refused' }));
+
+        await assert.rejects(api.login('token-norole01'), { status });
+
+        assert.equal(api.ssoSessionToken(), null);
+    });
+}
+
+test('logout ends the SSO session too (single logout)', async () => {
+    storage.setItem(api.SSO_SESSION_KEY, 'token-admin01');
+    answers.push(answer(204));
+
+    await api.logout();
+
+    assert.equal(api.ssoSessionToken(), null);
+    assert.deepEqual(visited, ['/index.html']);
+});
+
+test('logout with an expired session (401) ends the SSO session too', async () => {
+    storage.setItem(api.SSO_SESSION_KEY, 'token-admin01');
+    answers.push(answer(401, { error: 'unauthenticated', message: 'Login required' }));
+
+    await api.logout();
+
+    assert.equal(api.ssoSessionToken(), null);
+    assert.deepEqual(visited, ['/index.html?ended=1']);
+});
+
+test('a failed logout keeps the SSO session: the user is still logged in', async () => {
+    storage.setItem(api.SSO_SESSION_KEY, 'token-admin01');
+    answers.push(answer(403, { error: 'forbidden', message: 'You are not allowed to do this' }));
+
+    await assert.rejects(api.logout(), { status: 403 });
+
+    assert.equal(api.ssoSessionToken(), 'token-admin01');
+});
+
+test('without browser storage there is no SSO session and the login still works', async () => {
+    useStorage(undefined);
+    answers.push(answer(200, { id: 'admin01', displayName: 'Demo Administrator', roles: ['ADMINISTRATOR'] }));
+
+    await api.login('token-admin01');
+
+    assert.equal(api.ssoSessionToken(), null);
+    api.endSsoSession();
+});
+
+test('blocked browser storage behaves as no SSO session', async () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true, get() { throw new Error('SecurityError'); },
+    });
+
+    assert.equal(api.ssoSessionToken(), null);
+    api.endSsoSession();
 });
 
 test('requireUser gives the user when they have one of the roles', async () => {

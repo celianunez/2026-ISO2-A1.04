@@ -7,7 +7,8 @@ export const SSO_TOKEN_PREFIX = 'token-';
  * Wires the login page.
  *
  * @param {Document} document
- * @param {object}   api       `js/api.js` (or a fake in the tests): `login`, `currentUser`, `MENU_PAGE`
+ * @param {object}   api       `js/api.js` (or a fake in the tests): `login`, `currentUser`, `ssoSessionToken`,
+ *                             `MENU_PAGE`
  * @param {Location} location  where to go after the login
  */
 export async function startLoginPage(document, api, location) {
@@ -38,8 +39,23 @@ export async function startLoginPage(document, api, location) {
     try {
         await api.currentUser({redirectOn401: false});
         location.replace(api.MENU_PAGE);
+        return;
     } catch {
-        // No session: stay on the login page.
+        // No session of the application: try the session of the corporate SSO.
+    }
+
+    // A1: the user is still authenticated in the corporate SSO, so they enter without identifying again. The token
+    // goes through the same login as the form: the server validates it, maps the roles and audits the login.
+    const ssoToken = api.ssoSessionToken();
+    if (!ssoToken) return;
+    submit.disabled = true;
+    status.textContent = 'Signing in with your corporate session…';
+    try {
+        await api.login(ssoToken);
+        location.replace(api.MENU_PAGE);
+    } catch (error) {
+        status.textContent = error.message || 'The login could not be completed.';
+        submit.disabled = false;
     }
 }
 

@@ -37,7 +37,9 @@ Service --> Security : clears the context
 note bottom of Service
   Main flow: identity from the SSO, roles from CU-18,
   session opened by the web layer.
-  A1: the application session is still open -> GET /api/auth/me returns the user (login.js:37).
+  A1: the user is still authenticated in the SSO -> the client sends that
+  token to the same login, without the form (simulated SSO session);
+  an open session of the application goes straight to the menu (GET /api/auth/me).
   E1: SSO down -> audited failure, 503 sso_unavailable.
   E2: identity without roles -> audited failure, 403 no_role.
   E3: invalid or expired token -> audited failure, 401 invalid_token.
