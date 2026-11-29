@@ -1,0 +1,212 @@
+@startuml cu-20-server-analysis
+title CU-20-S - Analysis classes (server)
+actor "CU-20-C client" as Client
+actor "Corporate SSO" as SSO
+boundary "AuthController\nlogin, me and logout endpoints" as Web
+boundary "ISsoGateway\n(external system adapter)" as Gateway
+control "AuthenticationService" as Service
+control "IAuthorizationService\n(CU-18)" as Roles
+control "Spring Security\nsession and CSRF" as Security
+entity "Corporate identity" as Identity
+entity "User roles" as UserRoles
+entity "Authenticated user" as User
+entity "Audit entry" as Audit
+
+Client --> Web : SSO token
+Web --> Service : loginWithSso(token)
+Service --> Gateway : authenticate(token)
+Gateway --> SSO : validates the token
+SSO --> Gateway : identity / unavailable
+Gateway --> Identity : creates
+Gateway --> Service : CorporateIdentityDto
+Service --> Roles : getRoles(userId)
+Roles --> UserRoles : reads the roles of CU-18
+UserRoles --> Service : roles (empty = no role)
+Service --> User : creates
+Service --> Audit : every attempt: LOGIN success or failure
+Service --> Web : AuthenticatedUserDto
+Web --> Security : saves the context, renews session id and CSRF token
+Security --> User : session with the roles
+Client --> Web : GET /api/auth/me with the session cookie
+Web --> Security : reads the context
+Client --> Web : POST /api/auth/logout
+Web --> Service : logout()
+Service --> Audit : LOGOUT success
+Service --> Security : clears the context
+
+note bottom of Service
+  Main flow: identity from the SSO, roles from CU-18,
+  session opened by the web layer.
+  A1: the application session is still open -> GET /api/auth/me returns the user (login.js:37).
+  E1: SSO down -> audited failure, 503 sso_unavailable.
+  E2: identity without roles -> audited failure, 403 no_role.
+  E3: invalid or expired token -> audited failure, 401 invalid_token.
+  E4: session expired -> 401, the client starts again.
+end note
+
+note bottom of Gateway
+  The corporate SSO is always reached through the adapter
+  (D-08). The simulator has fictitious users and a failure
+  mode; the rest of the application keeps working.
+end note
+@enduml
+
+@startuml cu-20-server-classes
+title CU-20-S - Design classes and interfaces (server)
+hide empty members
+left to right direction
+
+package "radio-common" {
+    enum Role {
+        PATIENT
+        PHYSICIAN
+        ADMISSIONS
+        ADMINISTRATOR
+    }
+    class UserRef <<record>> {
+        +id, displayName, role
+    }
+    class CurrentUser <<utility>> {
+        +findUserId(): Optional<String>
+        +findRoles(): Set<Role>
+    }
+}
+
+package "radio-audit" {
+    interface IAuditService <<api>> {
+        +record(actor, action, resource, result): void
+    }
+    enum AuditResult {
+        SUCCESS
+        FAILURE
+    }
+}
+
+package "radio-sso-adapter" {
+    interface ISsoGateway <<api>> {
+        +authenticate(token): CorporateIdentityDto
+        +getCorporateIdentity(token): Optional<CorporateIdentityDto>
+    }
+    class CorporateIdentityDto <<record>> {
+        +userId, displayName
+    }
+    class InvalidSsoTokenException <<api exception>>
+    class SsoUnavailableException <<api exception>>
+    class SimulatedSsoGateway <<infrastructure>> {
+        -down: boolean
+        -identitiesByToken: Map<String, CorporateIdentityDto>
+        +authenticate(token): CorporateIdentityDto
+        +getCorporateIdentity(token): Optional<CorporateIdentityDto>
+    }
+}
+
+package "Spring Security" {
+    interface SecurityContextRepository <<framework>> {
+        +saveContext(context, request, response)
+    }
+    interface CsrfTokenRepository <<framework>> {
+        +loadToken(request)
+        +saveToken(token, request, response)
+    }
+}
+
+package "radio-auth" {
+    class AuthController <<RestController>> {
+        +login(body, request, response): AuthenticatedUserDto
+        +me(): AuthenticatedUserDto
+        +logout(request, response): void
+        +loginRejected(exception): ResponseEntity
+        +ssoUnavailable(exception): ResponseEntity
+        +badRequest(exception): ResponseEntity
+    }
+    class LoginRequest <<record>> {
+        +token: String
+    }
+    interface IAuthenticationService <<api>> {
+        +loginWithSso(token): AuthenticatedUserDto
+        +currentUser(): Optional<AuthenticatedUserDto>
+        +logout(): void
+    }
+    interface IAuthorizationService <<api>> {
+        +getRoles(userId): Set<Role>
+        +assignRole(userId, role): void
+        +removeRole(userId, role): void
+        +hasPermission(userId, permission): boolean
+    }
+    class AuthenticationService <<application>> {
+        -sso: ISsoGateway
+        -authorization: IAuthorizationService
+        -audit: IAuditService
+        +loginWithSso(token): AuthenticatedUserDto
+        +currentUser(): Optional<AuthenticatedUserDto>
+        +logout(): void
+        +authenticationFor(user): Authentication
+    }
+    class AuthenticatedUserDto <<record>> {
+        +id, displayName, roles
+    }
+    class AuthenticationFailedException <<api exception>> {
+        +reason: Reason
+    }
+    enum Reason {
+        INVALID_TOKEN
+        NO_ROLE
+    }
+    class SecurityConfig <<infrastructure>> {
+        +securityContextRepository(): SecurityContextRepository
+        +csrfTokenRepository(): CsrfTokenRepository
+        +securityFilterChain(http, ...): SecurityFilterChain
+    }
+}
+
+AuthController --> IAuthenticationService
+AuthController ..> LoginRequest : request body
+AuthController --> SecurityContextRepository : saves the context on login
+AuthController --> CsrfTokenRepository : renews on login, clears on logout
+SecurityConfig ..> SecurityContextRepository : provides the bean
+SecurityConfig ..> CsrfTokenRepository : provides the bean
+AuthController ..> AuthenticatedUserDto : JSON { id, displayName, roles }
+AuthController ..> AuthenticationFailedException : 401 / 403
+AuthController ..> SsoUnavailableException : 503
+AuthenticationService ..|> IAuthenticationService
+AuthenticationService --> ISsoGateway : through the api package
+AuthenticationService --> IAuthorizationService : through the api package
+AuthenticationService --> IAuditService : LOGIN / LOGOUT
+AuthenticationService ..> CorporateIdentityDto
+AuthenticationService ..> AuthenticatedUserDto
+AuthenticationService ..> AuthenticationFailedException
+AuthenticationFailedException *-- Reason : nested enum
+AuthenticationService ..> UserRef : audit actor
+AuthenticationService ..> AuditResult
+AuthenticationService ..> CurrentUser : currentUser()
+SimulatedSsoGateway ..|> ISsoGateway
+SimulatedSsoGateway ..> CorporateIdentityDto
+SimulatedSsoGateway ..> InvalidSsoTokenException
+SimulatedSsoGateway ..> SsoUnavailableException
+ISsoGateway ..> InvalidSsoTokenException
+ISsoGateway ..> SsoUnavailableException
+AuthenticatedUserDto "1" --> "*" Role
+UserRef --> Role
+CurrentUser ..> Role
+
+note bottom of AuthController
+  POST /api/auth/login is the only public /api/** route
+  and the only login POST without a CSRF header: SecurityConfig
+  also ignores /h2-console/** (dev profile only). The session
+  id and CSRF token are renewed on login; the CSRF cookie is
+  cleared on logout. Security answers 401/403 as JSON.
+end note
+
+note bottom of AuthenticationService
+  Every login attempt is audited: SUCCESS with the user,
+  FAILURE without a user for invalid token / SSO down, and
+  with the identity for a user without roles. The roles
+  come from CU-18 and apply from the next session.
+end note
+
+note bottom of SimulatedSsoGateway
+  Fictitious users: token-<userId>; token-expired is
+  rejected; radio.sso.simulator.down=true simulates an
+  unreachable SSO (D-08, D-27).
+end note
+@enduml
