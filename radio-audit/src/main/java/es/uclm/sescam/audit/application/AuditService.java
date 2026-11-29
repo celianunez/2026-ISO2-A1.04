@@ -70,6 +70,16 @@ public class AuditService implements IAuditService {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(UserRef user, String action, String resource, AuditResult result) {
+        saveEntry(user, action, resource, result);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordInCurrentTransaction(UserRef user, String action, String resource) {
+        saveEntry(user, action, resource, AuditResult.SUCCESS);
+    }
+
+    private void saveEntry(UserRef user, String action, String resource, AuditResult result) {
         String userId = user == null || user.id() == null || user.id().isBlank() ? ANONYMOUS_USER_ID : user.id();
         Role role = user == null ? null : user.role();
         repository.save(AuditEntry.create(Instant.now(clock), userId, role, action, resource, result));

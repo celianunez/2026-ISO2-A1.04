@@ -4,22 +4,44 @@ actor User
 boundary "Login page\nindex.html + login.js" as Login
 boundary "Menu page\napp.html + app.js" as Menu
 participant "api.js" as Api
+database "Simulated SSO session\n(localStorage)" as SsoSession
 participant "Spring Security" as Security
 control AuthController as Controller
 
-== Open the application (A1: a session is already open) ==
+== Open the application ==
 User -> Login : Open /
 Login -> Api : currentUser({redirectOn401: false})
 Api -> Security : GET /api/auth/me
-alt Session open
+alt The session of the application is open
     Security -> Controller : me()
     Controller --> Api : 200 { id, displayName, roles }
     Api --> Login : user
     Login -> Menu : location.replace(app.html)
-else No session
+else No session of the application
     Security --> Api : 401 unauthenticated
     Api --> Login : ApiError 401 (no redirect)
-    Login --> User : Show the simulated SSO user list
+    Login -> Api : ssoSessionToken()
+    Api -> SsoSession : getItem
+    alt A1: the user is still authenticated in the SSO
+        SsoSession --> Api : "token-" + userId
+        Login -> Login : Disable the button, "Signing in with your corporate session…"
+        Login -> Api : login(token)
+        Api -> Security : POST /api/auth/login { token }
+        Security -> Controller : login(body): validated, roles mapped, audited
+        alt Identity with roles
+            Controller --> Api : 200 user, new session id and CSRF token
+            Api --> Login : user
+            Login -> Menu : location.replace(app.html), no form
+        else Token rejected (401), E1 (503), E2 (403)
+            Controller --> Api : error
+            Api -> SsoSession : removeItem (only on 401: the SSO no longer accepts it)
+            Api --> Login : ApiError
+            Login --> User : Show the message, enable the button
+        end
+    else No SSO session
+        SsoSession --> Api : null
+        Login --> User : Show the simulated SSO user list
+    end
 end
 
 == Main flow: log in with the simulated SSO ==
@@ -30,6 +52,7 @@ Api -> Security : POST /api/auth/login { token }
 Security -> Controller : login(body)
 alt Identity with roles
     Controller --> Api : 200 { id, displayName, roles }\nnew session id and CSRF token
+    Api -> SsoSession : setItem(token): the SSO session starts
     Api --> Login : user
     Login -> Menu : location.assign(app.html)
 else E1: SSO unavailable
@@ -42,6 +65,7 @@ else E2: identity without a role
     Login --> User : Show "no access to this application"
 else Token not recognised or expired
     Controller --> Api : 401 invalid_token
+    Api -> SsoSession : removeItem
     Api --> Login : ApiError 401 (no redirect on the login page)
     Login --> User : Show "The corporate login was not accepted"
 end
@@ -58,7 +82,7 @@ alt Session open
 else E3: session expired
     Security --> Api : 401
     Api -> Login : location.assign(index.html?ended=1)
-    Login --> User : "Your session has ended. Log in again."
+    Login --> User : "Your session has ended. Log in again."\n(with an SSO session left, A1 lets the user in again)
 end
 
 == Log out ==
@@ -68,10 +92,14 @@ Api -> Security : POST /api/auth/logout (X-XSRF-TOKEN)
 alt Session open
     Security -> Controller : logout()
     Controller --> Api : 204, session and CSRF cookie cleared
+    Api -> SsoSession : removeItem (single logout)
     Api -> Login : location.assign(index.html)
 else Session had already ended
     Security --> Api : 401
+    Api -> SsoSession : removeItem (single logout)
     Api -> Login : location.assign(index.html?ended=1)
+else Any other error
+    Api --> Menu : ApiError, both sessions kept
 end
 User -> Menu : Browser back button
 Menu -> Menu : pageshow (persisted) -> reload
@@ -99,9 +127,12 @@ package "radio-app/src/main/resources/static" {
         +LOGIN_PAGE
         +MENU_PAGE
         +request(path, options)
+        +SSO_SESSION_KEY
         +login(token)
         +currentUser(options)
         +logout()
+        +ssoSessionToken()
+        +endSsoSession()
         +requireUser(roles)
         +hasAnyRole(user, roles)
     }
@@ -125,10 +156,16 @@ package "radio-auth (CU-20-S)" {
     }
 }
 
-LoginJs ..> ApiJs : login, currentUser
+LoginJs ..> ApiJs : login, currentUser, ssoSessionToken
 AppJs ..> ApiJs : currentUser, logout
 AppJs ..> MenuJs : entriesFor
 ApiJs ..> ApiError : throws
 ApiJs ..> AuthController : HTTP / JSON
 AuthController --> IAuthenticationService
+
+note bottom of ApiJs
+  A1: the simulated corporate SSO keeps its session in localStorage
+  (SSO_SESSION_KEY), like the cookie of a real SSO. A successful login
+  starts it; a rejected token (401) and the logout end it.
+end note
 @enduml
