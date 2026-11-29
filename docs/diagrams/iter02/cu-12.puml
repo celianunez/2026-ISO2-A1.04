@@ -1,5 +1,6 @@
 @startuml cu-12-analysis
 title CU-12 - Analysis classes for patient demographic data
+allowmixing
 left to right direction
 skinparam classAttributeIconSize 0
 
