@@ -4,7 +4,7 @@
 |---|---|
 | **Group** | ISO II – 3A1.04 (team of 6) |
 | **Owner** | George (quality and test lead), with the whole team |
-| **Status** | Final v1.0 – approved by the team |
+| **Status** | v1.2 – reviewers of D-36; v1.0 approved by the team on 13/11/2026 |
 | **Date** | 13/11/2026 |
 | **Structure** | IEEE 730 (Software Quality Assurance), product quality model ISO/IEC 25010 |
 | **Related** | [`quality-testing-strategy.md`](../../quality-testing-strategy.md) (test strategy), [`project-plan.md`](project-plan.md), [`scm-plan.md`](scm-plan.md), [`CONTRIBUTING.md`](../../CONTRIBUTING.md), `DECISIONS.md` |
@@ -17,6 +17,7 @@
 | v0.2 | 10/11/2026 | D. Villanueva | Adds the impact of the quality characteristics on each component (§3.3) and on each user story (§3.4), quality gates that grow with each release (§5.2.1, D-17) and the automatic architecture checks (ArchUnit and enforcer, D-14). |
 | v1.0 | 13/11/2026 | Whole team | Final version, approved by the team and submitted as Theoretical Assignment 1 (D-22). |
 | v1.1 | 23/11/2026 | D. Villanueva | Use case references renumbered to one use case per FR (D-23): CU-38 → CU-19-S, CU-42 → integration-failure flow of CU-21/CU-24. No change in targets or procedures. |
+| v1.2 | 28/11/2026 | D. Villanueva | §2.1 and §10: the reviewers are Carlos, Pablo or David, never the author (D-36). Targets and procedures unchanged. |
 
 ---
 
@@ -41,7 +42,7 @@ ISO/IEC 25010 (product quality model) · IEEE 730 · Regulation (EU) 2016/679 (G
 | Role | Who | Responsibilities |
 |---|---|---|
 | **Quality lead** | George | Owns this plan and the metrics; chairs the quality review at the end of each iteration; proposes corrective actions. |
-| **Reviewer** | Any member except the author | Inspects every PR with the checklist (§5.1.1). |
+| **Reviewer** | Carlos, Pablo or David, never the author (D-36) | Inspects every PR with the checklist (§5.1.1). |
 | **Iteration owner** | Assigned per iteration | Ensures the Definition of Done of the iteration is met. |
 | **Configuration manager** | David | Runs the configuration audits at each release ([`scm-plan.md` §3.4](scm-plan.md)). |
 | **Architect** | Alejandro | Leads the design and contract inspections (§5.1.2). |
@@ -323,4 +324,4 @@ All records stay in GitHub until the end of the course: they are the evidence of
 | Time pressure near 13/11 and 15/12 | Gates skipped | Gates enforced by branch protection, not by goodwill; descope (project plan §8) instead of lowering quality |
 | Simulators too simple | Reliability and compatibility over-estimated | Fault-injection tests; contracts based on FHIR/DICOM structures |
 | Coverage target pursued for its own sake | Tests that do not check behaviour | Coverage is a minimum, not the goal; reviewers check that tests assert the acceptance criteria |
-| Reviews concentrated on one person | Bottleneck and lower attention | Rotating reviewers; at most two open reviews per person |
+| Reviews concentrated on one person | Bottleneck and lower attention | Rotating reviewers among the three of D-36; the owner of the module can still comment |

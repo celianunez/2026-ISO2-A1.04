@@ -16,6 +16,13 @@ public interface IAuditService {
     String ANONYMOUS_USER_ID = "anonymous";
 
     /**
+     * Longest {@code resource} that an entry can store, in characters (after stripping the surrounding blanks).
+     * A module whose resource may be longer, such as a configuration change with its new value (D-30), checks it
+     * before changing anything, because {@link #record(UserRef, String, String, AuditResult)} rejects a longer one.
+     */
+    int MAX_RESOURCE_LENGTH = 200;
+
+    /**
      * Records a successful action. Same as {@code record(user, action, resource, AuditResult.SUCCESS)}.
      *
      * @param user     the user who performs the action, or {@code null} when nobody is authenticated
@@ -23,7 +30,8 @@ public interface IAuditService {
      *                 {@code CREATE}, {@code UPDATE}, {@code DEACTIVATE}, {@code ASSIGN_ROLE}, {@code REMOVE_ROLE}…
      * @param resource what it was done on, as {@code type/id}: {@code patient/P-0001}, {@code catalogue/RX-THORAX},
      *                 {@code auth/login}…
-     * @throws IllegalArgumentException if {@code action} or {@code resource} is null or blank
+     * @throws IllegalArgumentException if {@code action} or {@code resource} is null or blank, or {@code resource} is
+     *                                  longer than {@link #MAX_RESOURCE_LENGTH}
      */
     default void record(UserRef user, String action, String resource) {
         record(user, action, resource, AuditResult.SUCCESS);
@@ -38,8 +46,8 @@ public interface IAuditService {
      * @param action   what was done (same format as in {@link #record(UserRef, String, String)})
      * @param resource what it was done on (same format as in {@link #record(UserRef, String, String)})
      * @param result   whether the action succeeded or failed; must not be null
-     * @throws IllegalArgumentException if {@code action} or {@code resource} is null or blank, or {@code result} is
-     *                                  null
+     * @throws IllegalArgumentException if {@code action} or {@code resource} is null or blank, {@code resource} is
+     *                                  longer than {@link #MAX_RESOURCE_LENGTH}, or {@code result} is null
      */
     void record(UserRef user, String action, String resource, AuditResult result);
 
