@@ -145,6 +145,20 @@ class AuditServiceContractTest {
         assertThatThrownBy(() -> auditService.query(invalid)).isInstanceOf(InvalidAuditQueryException.class);
     }
 
+    @Test
+    void resourceUpToThePublishedLimitIsStoredAndALongerOneIsRejected() {
+        String prefix = "config/priority-levels/";
+        String longest = prefix + "x".repeat(IAuditService.MAX_RESOURCE_LENGTH - prefix.length());
+        recordAt("2026-11-19T08:00:00Z", PHYSICIAN, "UPDATE", longest);
+
+        assertThat(auditService.query(new AuditQuery(null, null, null, prefix)))
+                .singleElement().extracting(AuditEntryDto::resource).isEqualTo(longest);
+        assertThatThrownBy(() -> auditService.record(PHYSICIAN, "UPDATE", longest + "x"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(String.valueOf(IAuditService.MAX_RESOURCE_LENGTH));
+        assertThat(auditService.query(new AuditQuery(null, null, null, prefix))).hasSize(1);
+    }
+
     /** Clock whose time the test can set. */
     static final class MovableClock extends Clock {
 
