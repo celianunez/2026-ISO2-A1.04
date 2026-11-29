@@ -1,7 +1,7 @@
 # Web client (static HTML/JS)
 
 The client of SESCAM Radiodiagnostics (D-27, P-05): plain HTML, JavaScript (ES modules) and CSS served by
-`radio-app`. No framework and no build step. Owner and reviewer of every page: Orhan (D-29).
+`radio-app`. No framework and no build step. Owner of every page: Orhan (D-29); reviewers: Carlos, Pablo or David (D-36).
 
 | File | What it is |
 |---|---|
