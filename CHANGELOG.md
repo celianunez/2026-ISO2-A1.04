@@ -7,6 +7,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 ### radio-audit
+- `IAuditService.MAX_RESOURCE_LENGTH` (200) in the api, so a module that writes long resources (CU-17, D-30) checks the limit before changing anything; `AuditEntry.MAX_RESOURCE_LENGTH` takes its value from it (#81, D-37).
 - `IAuditService` contract (record with result, query; append-only), `AuditEntryDto`, `AuditQuery`, `AuditResult` (F-2, #39).
 - Added append-only audit log: `AuditService` implements `IAuditService` with an immutable `AuditEntry`, a repository without update or delete, and `GET /api/audit?user=&from=&to=&resource=` for administrators only (CU-19-S, #31).
 - The audit log can also be filtered by action and by patient: `GET /api/audit?action=READ` (whole action, any case) and `GET /api/audit?patient=P-0001` (the whole patient id: resources `patient/P-0001` and `patient/P-0001/…`, never `patient/P-00010`; `resource` stays a prefix), `AuditQuery.action` and `AuditQuery.patientId`; the four-argument constructor of `AuditQuery` is kept, so the callers do not change (CU-19, #30, D-38).

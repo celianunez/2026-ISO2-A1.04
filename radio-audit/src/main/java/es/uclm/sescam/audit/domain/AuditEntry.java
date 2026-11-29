@@ -1,6 +1,7 @@
 package es.uclm.sescam.audit.domain;
 
 import es.uclm.sescam.audit.api.AuditResult;
+import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,8 +32,8 @@ public class AuditEntry {
     /** Longest action text that is stored. */
     public static final int MAX_ACTION_LENGTH = 32;
 
-    /** Longest resource text that is stored. */
-    public static final int MAX_RESOURCE_LENGTH = 200;
+    /** Longest resource text that is stored: the limit published in the api, {@link IAuditService#MAX_RESOURCE_LENGTH}. */
+    public static final int MAX_RESOURCE_LENGTH = IAuditService.MAX_RESOURCE_LENGTH;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
