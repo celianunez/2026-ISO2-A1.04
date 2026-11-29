@@ -3,7 +3,6 @@ package es.uclm.sescam.configuration.application;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import es.uclm.sescam.audit.api.AuditResult;
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.CurrentUser;
 import es.uclm.sescam.common.api.NotFoundException;
@@ -21,8 +20,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -140,13 +137,7 @@ public class ConfigurationService implements IConfigurationService {
         String userId = CurrentUser.requireUserId();
         UserRef user = new UserRef(userId, userId, Role.ADMINISTRATOR);
         repository.save(new SystemParameter(group, key, validFrom, encode(value)));
-        // Audit writes commit independently, so record success only after the configuration commits.
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                audit.record(user, "UPDATE", resource, AuditResult.SUCCESS);
-            }
-        });
+        audit.recordInCurrentTransaction(user, "UPDATE", resource);
     }
 
     private String encode(Object value) {
