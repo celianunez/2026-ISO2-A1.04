@@ -49,18 +49,20 @@ class AuditControllerTest {
 
     @Test
     @WithMockUser(username = "u-admin-01", roles = "ADMINISTRATOR")
-    void administratorFiltersByUserDatesAndResource() throws Exception {
+    void administratorFiltersByUserDatesResourceActionAndPatient() throws Exception {
         AuditEntryDto entry = new AuditEntryDto(7L, Instant.parse("2026-11-12T08:00:00Z"), "u-phys-01",
                 Optional.of(Role.PHYSICIAN), "READ", "patient/P-2001", AuditResult.SUCCESS);
         AuditQuery expected = new AuditQuery("u-phys-01", Instant.parse("2026-11-11T00:00:00Z"),
-                Instant.parse("2026-11-14T00:00:00Z"), "patient/");
+                Instant.parse("2026-11-14T00:00:00Z"), "patient/", "READ", "P-2001");
         when(auditService.query(expected)).thenReturn(List.of(entry));
 
         mvc.perform(get("/api/audit")
                         .param("user", "u-phys-01")
                         .param("from", "2026-11-11T00:00:00Z")
                         .param("to", "2026-11-14T00:00:00Z")
-                        .param("resource", "patient/"))
+                        .param("resource", "patient/")
+                        .param("action", "READ")
+                        .param("patient", "P-2001"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].userId").value("u-phys-01"))
@@ -69,6 +71,18 @@ class AuditControllerTest {
                 .andExpect(jsonPath("$[0].resource").value("patient/P-2001"));
 
         verify(auditService).query(expected);
+    }
+
+    @Test
+    @WithMockUser(username = "u-admin-01", roles = "ADMINISTRATOR")
+    void withoutParametersTheQueryHasNoFilters() throws Exception {
+        when(auditService.query(AuditQuery.all())).thenReturn(List.of());
+
+        mvc.perform(get("/api/audit"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        verify(auditService).query(AuditQuery.all());
     }
 
     @Test
