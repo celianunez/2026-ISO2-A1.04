@@ -61,7 +61,7 @@ const submitEvent = () => ({ preventDefault() {} });
 
 // ---------------------------------------------------------------- login page
 
-function loginPage({ search = '', login, session = NO_SESSION } = {}) {
+function loginPage({ search = '', login, session = NO_SESSION, ssoToken = null } = {}) {
     const page = fakeDocument(['login-form', 'login-user', 'login-submit', 'login-status']);
     const location = fakeLocation(search);
     const sent = [];
@@ -76,6 +76,7 @@ function loginPage({ search = '', login, session = NO_SESSION } = {}) {
             if (session instanceof Error) throw session;
             return session;
         },
+        ssoSessionToken: () => ssoToken,
     };
     return { ...page, location, sent, api, start: () => startLoginPage(page.document, api, location) };
 }
@@ -146,10 +147,11 @@ test('after an expired session the login page says so', async () => {
     assert.deepEqual(page.location.replaced, []);
 });
 
-test('without the notice the status is empty', async () => {
+test('without the notice the status is empty, and without an SSO session nothing is sent', async () => {
     const page = loginPage();
     await page.start();
     assert.equal(page.elements['login-status'].textContent, '');
+    assert.deepEqual(page.sent, []);
 });
 
 test('a user who already has a session goes straight to the menu without logging in again', async () => {
@@ -158,6 +160,64 @@ test('a user who already has a session goes straight to the menu without logging
     assert.deepEqual(page.location.replaced, ['/app.html']);
     assert.deepEqual(page.sent, []);
 });
+
+// A1: the user is still authenticated in the corporate SSO (simulated SSO session), but has no session of the
+// application, for example after closing the browser or when the session of the application expired.
+
+test('A1: a user authenticated in the SSO enters without identifying again', async () => {
+    const page = loginPage({ ssoToken: 'token-physician01',
+        login: async () => ({ id: 'physician01', displayName: 'Demo Physician One', roles: ['PHYSICIAN'] }) });
+    await page.start();
+
+    assert.deepEqual(page.sent, ['token-physician01'], 'the SSO token goes through the normal login, no form');
+    assert.deepEqual(page.location.replaced, ['/app.html']);
+    assert.deepEqual(page.location.assigned, []);
+});
+
+test('A1: after an expired session of the application the SSO session still lets the user in', async () => {
+    const page = loginPage({ search: '?ended=1', ssoToken: 'token-admin01',
+        login: async () => ({ id: 'admin01', displayName: 'Demo Administrator', roles: ['ADMINISTRATOR'] }) });
+    await page.start();
+
+    assert.deepEqual(page.sent, ['token-admin01']);
+    assert.deepEqual(page.location.replaced, ['/app.html']);
+});
+
+test('A1: the open session of the application goes first, the SSO session is not used', async () => {
+    const page = loginPage({ ssoToken: 'token-admin01',
+        session: { id: 'admin01', displayName: 'Demo Administrator', roles: ['ADMINISTRATOR'] } });
+    await page.start();
+
+    assert.deepEqual(page.sent, []);
+    assert.deepEqual(page.location.replaced, ['/app.html']);
+});
+
+test('A1: the form is disabled while the SSO session is being used', async () => {
+    let finish;
+    const page = loginPage({ ssoToken: 'token-admin01', login: () => new Promise(resolve => { finish = resolve; }) });
+    const started = page.start();
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(page.elements['login-submit'].disabled, true);
+    assert.equal(page.elements['login-status'].textContent, 'Signing in with your corporate session…');
+    await page.elements['login-form'].events.submit(submitEvent());
+    finish({ id: 'admin01', roles: ['ADMINISTRATOR'] });
+    await started;
+
+    assert.deepEqual(page.sent, ['token-admin01'], 'a click while the SSO login runs sends nothing more');
+});
+
+for (const [name, error] of rejections.slice(0, 3)) {
+    test(`A1 with ${name}: the message is shown and the user can log in with the form`, async () => {
+        const page = loginPage({ ssoToken: 'token-norole01', login: async () => { throw error; } });
+        await page.start();
+
+        assert.deepEqual(page.sent, ['token-norole01']);
+        assert.equal(page.elements['login-status'].textContent, error.message);
+        assert.deepEqual(page.location.replaced, []);
+        assert.equal(page.elements['login-submit'].disabled, false);
+    });
+}
 
 // ----------------------------------------------------------------- menu page
 

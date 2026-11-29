@@ -52,6 +52,20 @@ public interface IAuditService {
     void record(UserRef user, String action, String resource, AuditResult result);
 
     /**
+     * Records a successful action in the caller's active write transaction. The entry and the caller's changes
+     * commit or roll back together. Use the independent {@code record} operation for attempts that must be logged
+     * even if the caller rolls back.
+     *
+     * @param user     the actor, or {@code null} when there is no authenticated user
+     * @param action   the action, using the same format as {@link #record(UserRef, String, String)}
+     * @param resource the resource, using the same format and length limit as {@link #record(UserRef, String, String)}
+     * @throws IllegalArgumentException if {@code action} or {@code resource} is null or blank, or {@code resource}
+     *                                  exceeds {@link #MAX_RESOURCE_LENGTH}
+     * @throws IllegalStateException if there is no active transaction
+     */
+    void recordInCurrentTransaction(UserRef user, String action, String resource);
+
+    /**
      * Returns the entries that match all the given filters, newest first. Only administrators may consult the audit
      * log; the check is done with Spring Security (D-09).
      *

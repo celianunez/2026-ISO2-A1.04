@@ -77,6 +77,22 @@ class AuditServiceTest {
         assertThat(savedEntry().getResult()).isEqualTo(AuditResult.FAILURE);
     }
 
+    /**
+     * E2 of CU-19: when the entry cannot be written, the error reaches the operation that triggered it, so that
+     * operation fails instead of continuing silently. {@code REQUIRES_NEW} only keeps a written entry when the
+     * caller's own transaction rolls back; it never hides a failed write.
+     */
+    @Test
+    void failedWriteReachesTheCallerInsteadOfContinuingSilently() {
+        IllegalStateException storeDown = new IllegalStateException("audit store unavailable");
+        when(repository.save(any(AuditEntry.class))).thenThrow(storeDown);
+
+        assertThatThrownBy(() -> service.record(PHYSICIAN, "READ", "patient/P-0001"))
+                .isSameAs(storeDown);
+        assertThatThrownBy(() -> service.record(PHYSICIAN, "READ", "patient/P-0001", AuditResult.FAILURE))
+                .isSameAs(storeDown);
+    }
+
     @Test
     void recordsActionWithoutUserAsAnonymous() {
         service.record(null, "LOGIN", "auth/login", AuditResult.FAILURE);

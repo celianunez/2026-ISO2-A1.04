@@ -7,6 +7,8 @@
  * - Errors become an {@link ApiError} with the `{ error, message }` of the server.
  * - 401: the session is over, so the browser goes to the login page (unless the caller turns it off).
  *   `logout()` also goes there on 401: the session had already ended.
+ * - The simulated corporate SSO keeps its own session (CU-20 A1): a successful login remembers the SSO token, so the
+ *   login page can enter again without asking while the SSO session lasts; logout ends both sessions.
  * - 403: the error carries the "not allowed" message, for the page to show it.
  *
  * No business logic here: pages show data and send what the user typed; the server decides.
@@ -14,6 +16,12 @@
 
 export const LOGIN_PAGE = '/index.html';
 export const MENU_PAGE = '/app.html';
+
+/**
+ * Where the simulated corporate SSO keeps its session (D-27). A real SSO keeps it in its own cookie, outside the
+ * application; the simulator has no server of its own, so it keeps the token of the fictitious user in the browser.
+ */
+export const SSO_SESSION_KEY = 'radio.simulated-sso.token';
 
 const CSRF_COOKIE = 'XSRF-TOKEN';
 const CSRF_HEADER = 'X-XSRF-TOKEN';
@@ -57,6 +65,25 @@ export function readCookie(name, cookies = globalThis.document?.cookie ?? '') {
         }
     }
     return null;
+}
+
+/** The browser storage of the simulated SSO session, or null when there is none (for example, storage blocked). */
+function ssoStorage() {
+    try {
+        return globalThis.localStorage ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** The token of the simulated corporate SSO session (CU-20 A1), or null when the SSO has no session. */
+export function ssoSessionToken() {
+    return ssoStorage()?.getItem(SSO_SESSION_KEY) ?? null;
+}
+
+/** Ends the session of the simulated corporate SSO. */
+export function endSsoSession() {
+    ssoStorage()?.removeItem(SSO_SESSION_KEY);
 }
 
 /** Sends the browser to the login page. `ended` adds the "session ended" notice. */
@@ -109,13 +136,22 @@ export async function request(path, {method = 'GET', body, redirectOn401 = true}
 }
 
 /**
- * Logs in with a token of the corporate SSO (simulated: `token-<userId>`).
+ * Logs in with a token of the corporate SSO (simulated: `token-<userId>`). On success the SSO session is remembered
+ * (CU-20 A1); a rejected token (401) ends it, because the SSO no longer accepts it.
  *
  * @returns {Promise<{id: string, displayName: string, roles: string[]}>}
  * @throws {ApiError} 401 `invalid_token`, 403 `no_role`, 503 `sso_unavailable`
  */
-export function login(token) {
-    return request('/api/auth/login', {method: 'POST', body: {token}, redirectOn401: false});
+export async function login(token) {
+    let user;
+    try {
+        user = await request('/api/auth/login', {method: 'POST', body: {token}, redirectOn401: false});
+    } catch (error) {
+        if (error.status === 401) endSsoSession();
+        throw error;
+    }
+    ssoStorage()?.setItem(SSO_SESSION_KEY, token);
+    return user;
 }
 
 /**
@@ -130,16 +166,19 @@ export function currentUser({redirectOn401 = true} = {}) {
 
 /**
  * Ends the session and goes to the login page. If the session had already ended (401), it goes to the login page too,
- * with the "session ended" notice. Any other error is thrown, so the menu stays open and shows it.
+ * with the "session ended" notice. Any other error is thrown, so the menu stays open and shows it. Logging out also
+ * ends the simulated SSO session, so the login page asks again (single logout).
  */
 export async function logout() {
     try {
         await request('/api/auth/logout', {method: 'POST', redirectOn401: false});
     } catch (error) {
         if (error.status !== 401) throw error;
+        endSsoSession();
         goToLogin();
         return;
     }
+    endSsoSession();
     goToLogin(false);
 }
 
