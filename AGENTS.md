@@ -18,7 +18,7 @@ it produces (assignment: *man in the loop*).
 ## 3. What an agent must never do
 
 - Change another member's module, the parent `pom.xml`, `ArchitectureTest`, or the `api` package of another module.
-- Change a merged `api` contract without a decision in `DECISIONS.md` approved by the architect (D-26).
+- Change a merged `api` contract without a decision in `DECISIONS.md` (D-26) approved by a reviewer (D-36).
 - Add a library, a module dependency or a module.
 - Implement other use cases, other iterations, or "everything at once": modelling and code follow the iteration plan.
 - Weaken or skip a test, a quality gate, an ArchUnit rule or a coverage threshold to make the build pass.
@@ -38,4 +38,4 @@ it produces (assignment: *man in the loop*).
 - Branch `feature/<issue>-<short-name>` from `develop`; Conventional Commits in English, `Refs #<issue>` in the footer.
 - The pull request follows the template, closes its issue (`Closes #<issue>`) and states honestly in *Use of AI* which tool was used and for what.
 - The human records in the issue the real hours with AI next to the estimate without AI.
-- The author never merges their own pull request; the owner of the module reviews it.
+- The author never merges their own pull request; Carlos, Pablo or David reviews it, never the author (D-36).
