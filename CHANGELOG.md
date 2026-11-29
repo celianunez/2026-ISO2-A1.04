@@ -12,12 +12,15 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Document CU-19 in `docs/diagrams/iter01/cu-19.puml`: analysis (robustness, D-33), sequence (record, query with filters, A1, client and server checks, E1, E2) and design classes of the page and `radio-audit`, with the patient filter matched by whole id (#29, #79).
 - Added append-only audit log: `AuditService` implements `IAuditService` with an immutable `AuditEntry`, a repository without update or delete, and `GET /api/audit?user=&from=&to=&resource=` for administrators only (CU-19-S, #31).
 - The audit log can also be filtered by action and by patient: `GET /api/audit?action=READ` (whole action, any case) and `GET /api/audit?patient=P-0001` (the whole patient id: resources `patient/P-0001` and `patient/P-0001/…`, never `patient/P-00010`; `resource` stays a prefix), `AuditQuery.action` and `AuditQuery.patientId`; the four-argument constructor of `AuditQuery` is kept, so the callers do not change (CU-19, #30, D-38).
+- Test of E2 of CU-19, `AuditServiceTest.failedWriteReachesTheCallerInsteadOfContinuingSilently`: when the entry cannot be written, the error reaches the operation that triggered it, which fails instead of continuing silently; `REQUIRES_NEW` only keeps a written entry when the caller rolls back (#29).
+- Retention of the audit records recorded as **D-39**: every entry is kept, at least 5 years; the application has no purge (#29).
 
 ### radio-sso-adapter
 - `ISsoGateway` contract (authenticate, getCorporateIdentity), `CorporateIdentityDto`, `SsoUnavailableException`, `InvalidSsoTokenException` (F-2, #39).
 - `SimulatedSsoGateway`: simulated OpenID Connect SSO (D-27) with the fictitious users agreed with CU-18 (token `token-<userId>`), `token-expired` rejected and a failure mode (`radio.sso.simulator.down=true`); contract test `SimulatedSsoGatewayTest`. `pom.xml` declares `spring-context`, which the simulator uses (CU-20-S, #34).
 
 ### radio-auth
+- Document the analysis classes and the design classes/interfaces of the server login (`radio-auth`, `radio-sso-adapter`) in `docs/diagrams/iter01/cu-20-server.puml` (CU-20-S, #32, #34).
 - Document the CU-18 sequence, design classes and role permissions in `docs/diagrams/iter01/cu-18.puml` (#26).
 - Add the CU-18 analysis diagram with boundary, control and entity classes (#26).
 - Record the CU-18 client and server acceptance evidence and proposed wiki traceability updates (#26, #27).
