@@ -20,6 +20,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `SimulatedSsoGateway`: simulated OpenID Connect SSO (D-27) with the fictitious users agreed with CU-18 (token `token-<userId>`), `token-expired` rejected and a failure mode (`radio.sso.simulator.down=true`); contract test `SimulatedSsoGatewayTest`. `pom.xml` declares `spring-context`, which the simulator uses (CU-20-S, #34).
 
 ### radio-auth
+- Document the analysis classes and the design classes/interfaces of the server login (`radio-auth`, `radio-sso-adapter`) in `docs/diagrams/iter01/cu-20-server.puml` (CU-20-S, #32, #34).
 - Document the CU-18 sequence, design classes and role permissions in `docs/diagrams/iter01/cu-18.puml` (#26).
 - Add the CU-18 analysis diagram with boundary, control and entity classes (#26).
 - Record the CU-18 client and server acceptance evidence and proposed wiki traceability updates (#26, #27).
