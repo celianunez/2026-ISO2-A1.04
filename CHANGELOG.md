@@ -13,6 +13,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Added append-only audit log: `AuditService` implements `IAuditService` with an immutable `AuditEntry`, a repository without update or delete, and `GET /api/audit?user=&from=&to=&resource=` for administrators only (CU-19-S, #31).
 - The audit log can also be filtered by action and by patient: `GET /api/audit?action=READ` (whole action, any case) and `GET /api/audit?patient=P-0001` (the whole patient id: resources `patient/P-0001` and `patient/P-0001/…`, never `patient/P-00010`; `resource` stays a prefix), `AuditQuery.action` and `AuditQuery.patientId`; the four-argument constructor of `AuditQuery` is kept, so the callers do not change (CU-19, #30, D-38).
 - Test of E2 of CU-19, `AuditServiceTest.failedWriteReachesTheCallerInsteadOfContinuingSilently`: when the entry cannot be written, the error reaches the operation that triggered it, which fails instead of continuing silently; `REQUIRES_NEW` only keeps a written entry when the caller rolls back (#29).
+- Retention of the audit records recorded as **D-39**: every entry is kept, at least 5 years; the application has no purge (#29).
 
 ### radio-sso-adapter
 - `ISsoGateway` contract (authenticate, getCorporateIdentity), `CorporateIdentityDto`, `SsoUnavailableException`, `InvalidSsoTokenException` (F-2, #39).
