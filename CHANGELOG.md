@@ -6,6 +6,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 (map in [`docs/plans/scm-plan.md`](docs/plans/scm-plan.md) §3.1.4).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
+
 ### radio-audit
 - `IAuditService.MAX_RESOURCE_LENGTH` (200) in the api, so a module that writes long resources (CU-17, D-30) checks the limit before changing anything; `AuditEntry.MAX_RESOURCE_LENGTH` takes its value from it (#81, D-37).
 - `IAuditService` contract (record with result, query; append-only), `AuditEntryDto`, `AuditQuery`, `AuditResult` (F-2, #39).
@@ -67,8 +70,6 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Record the CU-12 requirements review questions and acceptance examples (#69).
 - Re-plan after the slippage of Elaboration: decisions D-25 to D-29 (*proposed*: compressed calendar, contracts first, resolution of P-01 to P-13, agent descriptors, team of 7 with module owners); `project-plan.md` v1.1 and `scm-plan.md` v1.1 with the new dates.
 - `DECISIONS.md` v0.6 (#77): D-25 to D-29 accepted asynchronously and P-01 to P-13 resolved by D-27; new D-30 (audit of configuration changes with the new value), D-31 (initial configuration values), D-32 (cancellation until 24 h before), D-33 (robustness diagram as the analysis model of every use case), D-34 (CU-21-C is the integration status page) and D-35 (decisions and specification reviews without meetings).
-
-### Documentation
 - `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
 - `DECISIONS.md` v0.7: D-36, the reviewers of pull requests and specifications are Carlos, Pablo and David, never the author (replaces who reviews in D-26 and D-29); `AGENTS.md`, `CONTEXT.md`, `CONTRIBUTING.md`, `static/README.md` and the three plans (v1.2) aligned.
 
@@ -87,5 +88,6 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...develop
+[0.2.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...cfg-iter01
 [0.1.0]: https://github.com/celianunez/2026-ISO2-A1.04/releases/tag/v0.1.0
