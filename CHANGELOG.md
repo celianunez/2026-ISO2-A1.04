@@ -7,6 +7,72 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
+
+### radio-audit
+- `IAuditService.MAX_RESOURCE_LENGTH` (200) in the api, so a module that writes long resources (CU-17, D-30) checks the limit before changing anything; `AuditEntry.MAX_RESOURCE_LENGTH` takes its value from it (#81, D-37).
+- `IAuditService` contract (record with result, query; append-only), `AuditEntryDto`, `AuditQuery`, `AuditResult` (F-2, #39).
+- Document CU-19 in `docs/diagrams/iter01/cu-19.puml`: analysis (robustness, D-33), sequence (record, query with filters, A1, client and server checks, E1, E2) and design classes of the page and `radio-audit`, with the patient filter matched by whole id (#29, #79).
+- Added append-only audit log: `AuditService` implements `IAuditService` with an immutable `AuditEntry`, a repository without update or delete, and `GET /api/audit?user=&from=&to=&resource=` for administrators only (CU-19-S, #31).
+- The audit log can also be filtered by action and by patient: `GET /api/audit?action=READ` (whole action, any case) and `GET /api/audit?patient=P-0001` (the whole patient id: resources `patient/P-0001` and `patient/P-0001/…`, never `patient/P-00010`; `resource` stays a prefix), `AuditQuery.action` and `AuditQuery.patientId`; the four-argument constructor of `AuditQuery` is kept, so the callers do not change (CU-19, #30, D-38).
+- Test of E2 of CU-19, `AuditServiceTest.failedWriteReachesTheCallerInsteadOfContinuingSilently`: when the entry cannot be written, the error reaches the operation that triggered it, which fails instead of continuing silently; `REQUIRES_NEW` only keeps a written entry when the caller rolls back (#29).
+- Retention of the audit records recorded as **D-39**: every entry is kept, at least 5 years; the application has no purge (#29).
+
+### radio-sso-adapter
+- `ISsoGateway` contract (authenticate, getCorporateIdentity), `CorporateIdentityDto`, `SsoUnavailableException`, `InvalidSsoTokenException` (F-2, #39).
+- `SimulatedSsoGateway`: simulated OpenID Connect SSO (D-27) with the fictitious users agreed with CU-18 (token `token-<userId>`), `token-expired` rejected and a failure mode (`radio.sso.simulator.down=true`); contract test `SimulatedSsoGatewayTest`. `pom.xml` declares `spring-context`, which the simulator uses (CU-20-S, #34).
+
+### radio-auth
+- Document the analysis classes and the design classes/interfaces of the server login (`radio-auth`, `radio-sso-adapter`) in `docs/diagrams/iter01/cu-20-server.puml` (CU-20-S, #32, #34).
+- Document the CU-18 sequence, design classes and role permissions in `docs/diagrams/iter01/cu-18.puml` (#26).
+- Add the CU-18 analysis diagram with boundary, control and entity classes (#26).
+- Record the CU-18 client and server acceptance evidence and proposed wiki traceability updates (#26, #27).
+- `IAuthenticationService` and `IAuthorizationService` contracts, `AuthenticatedUserDto`, `AuthenticationFailedException` (F-2, #39).
+- CU-18-S tests: `UserRoleControllerTest` (administrator only on every `/api/users` endpoint, 401 anonymous, 404 unknown user, 400 unknown role) and `AuthorizationServiceContractTest` (H2 + real audit log: stored and audited role changes, no-op changes not audited, search, permissions, next-session rule); `pom.xml` declares the web, JPA and security starters it uses (#28).
+- Log in with the corporate SSO (CU-20-S, #34): `AuthenticationService` implements `IAuthenticationService` (identity from `ISsoGateway`, roles from `IAuthorizationService`, every attempt audited); `AuthController` with `POST /api/auth/login` (401 `invalid_token`, 403 `no_role`, 503 `sso_unavailable`), `GET /api/auth/me` and `POST /api/auth/logout`; `SecurityConfig` for the whole application: `/api/**` needs a session except the login, static client public, method security on, CSRF with the `XSRF-TOKEN` cookie and the `X-XSRF-TOKEN` header, JSON 401/403 instead of a login form, new session id and new CSRF token on login, CSRF cookie cleared on logout. Tests: `AuthenticationServiceTest`, `AuthControllerTest`, `LoginFlowIT` (simulator + roles of CU-18 on H2: physician forbidden on `/api/users`, role change effective at the next login).
+
+### radio-configuration
+- Document the CU-17 analysis classes, update sequence and design classes in `docs/diagrams/iter01/cu-17.puml` (#23).
+- `IConfigurationService` contract with validity dates, `OpeningHoursDto`, `AppointmentPolicyDto`, `PriorityLevelDto`, `InvalidParameterException` (F-2, #39).
+- Added versioned system parameter storage, input validation and initial domain tests for CU-17-S (#25).
+- Added the dated configuration service, REST endpoints, audited parameter values and dev/demo defaults (CU-17-S, #25).
+
+### radio-catalogue
+- `ICatalogueService` contract, `TestTypeDto`, `TestTypeData`, `Modality`, `ClinicalGuideDto`, `DuplicateTestTypeException`, `InvalidTestTypeException` (F-2, #39).
+- Manage the catalogue of test types: `TestType` entity with server-side validation and logical deactivation, `CatalogueService` with an audit entry per change, `CatalogueController` under `/api/catalogue/test-types` (administrators write) and fictitious seed data for `dev`/`demo` (CU-23-S, #37).
+- Document the CU-23 main and exception flows, the analysis classes and the design classes of `radio-catalogue` and the `cu-23` page, in `docs/diagrams/iter01/cu-23.puml` (#35).
+
+
+### radio-app (client)
+- Add the administrator system parameters editor for room schedules, appointment policy, priority levels and reminder lead time, with effective dates and tests against a server stub (CU-17-C, #24).
+- CU-18-C tests: show the server message for a missing account and hide the role editor when a write is forbidden (#27).
+- **F-3 client shell** (#40): login page with the simulated corporate SSO (`index.html`), menu by role with logout (`app.html`), shared API client `js/api.js` (CSRF header from the `XSRF-TOKEN` cookie on POST/PUT/PATCH/DELETE, `ApiError { status, error, message }`, 401 → login, 403 → "not allowed"; logout goes to the login page also when the session had already ended), menu registry `js/menu.js`, shared styles `css/app.css` and the page convention in `static/README.md`. The CU-18 page uses `js/api.js` and appears in the administrator menu. Test: `StaticClientIT` (client files public, scripts served as JavaScript, API still needs a session).
+- **CU-20-C** Log in with the corporate SSO, client (#33): `js/login.js` and `js/app.js` export `startLoginPage` and `startMenuPage` (the API comes as a parameter, so they are tested with a fake server); a double click on "Log in" sends one login. Tests (`node --test radio-app/src/test/js/`): `api.test.mjs` (CSRF header, `ApiError`, 401/403/503, unreachable server, `requireUser`, menu by role) and `cu-20.test.mjs` (login of each role, rejected logins, session already open, session ended, menu by role, logout, back button). Sequence and module diagrams in `docs/diagrams/iter01/cu-20-client.puml`.
+- **CU-20 A1, enter with the SSO session** (#32): the simulated corporate SSO keeps its session in the browser (`localStorage`, `api.SSO_SESSION_KEY`), like the cookie of a real SSO. A successful login starts it; a rejected token (401) and the logout end it (single logout). The login page, without a session of the application, sends that token to the same `POST /api/auth/login` without showing the form, so the server still validates it, maps the roles and audits the login. No server or contract change. Tests: `cu-20.test.mjs` (enter with the SSO session, also after an expired session; the open session goes first; the form disabled meanwhile; rejected token, no role and SSO down) and `api.test.mjs` (session started, ended on 401 and on logout, kept on a failed logout, no or blocked storage). Diagrams `cu-20-client.puml` and `cu-20-server.puml` updated.
+- **CU-23-C catalogue of test types** (#36): page `static/cu-23/` with the list of the active test types, the create/edit form (mandatory fields and code format checked before sending, `POST`/`PUT /api/catalogue/test-types/{code}`), deactivation with confirmation (`POST /{code}/deactivate`), the administrator menu entry and the server messages shown with `role="alert"`. Test: `cu-23.test.mjs` (create, missing mandatory field with no request sent, repeated code, edit keeping code and active, deactivation confirming/cancelling, 403 and 401) against a server stub; `StaticClientIT` also serves the new files.
+- **CU-19-C audit log** (#30): page `static/cu-19/` for administrators with the filters of CU-19 (user, patient sent as `patient=<id>` and matched as a whole id, or another resource as a prefix, dates of the browser's time zone with the end day included, action) on `GET /api/audit`, the entries newest first (date, user, role, action, resource, result), "No entries match the filters." (A1), the start date after the end date or patient and resource together rejected on the client with no request sent, the server messages shown with `role="alert"`, and the administrator menu entry. The page only reads: the log is append-only. Test: `cu-19.test.mjs` (main flow, filters by user and dates, patient and action, patient ids sharing a prefix, A1, client checks, server 400 and 403, E1 role, consultation audited, clear filters, 401) against a server stub; `StaticClientIT` also serves the new files.
+- Follow-ups of the review of #58 (#60): every card of the catalogue list goes inside an `<li>` (a `<ul>` only accepts `<li>` children, so screen readers keep the list) and the duration must be a whole number of minutes on the client too (`novalidate` does not apply `step="1"`).
+
+### Build
+- **F-1 foundation**: parent POM `sescam-parent` `0.2.0-SNAPSHOT` with the Spring Boot 3.5.16 BOM (D-04, latest 3.5.x on Maven Central), `spring-boot-maven-plugin`, `parameters=true` in the compiler and the module list of CFG-01 (`docs/plans/scm-plan.md` §3.1.4).
+- `radio-common`: `Role` (with `authority()`), `UserRef`, `DomainException`, `NotFoundException`, `ForbiddenOperationException` and `CurrentUser`, which reads the user id and the roles from the `SecurityContextHolder` (D-09). Unit tests for `CurrentUser` and `Role`.
+- `radio-app`: `RadioApplication` (composition root, D-19), `ApiExceptionHandler` (404 / 403 / 400 / validation → `{ "error", "message" }`), `application.yml` with the `dev`, `test` and `demo` profiles (H2 in memory, in memory and file, D-18) and `radio.adapters.mode: simulator`; `RadioApplicationIT`; `ApiExceptionHandlerTest`.
+- `ArchitectureTest` (D-14) moved from `module-b` to `radio-app`, unchanged: this module depends on every other one, so it sees all the classes.
+- Skeletons of `radio-auth`, `radio-sso-adapter`, `radio-audit`, `radio-configuration` and `radio-catalogue`: `pom.xml` and one `package-info.java` per package, no classes (the contracts are F-2, the code belongs to each owner).
+- Surefire also runs the `*IT` integration tests, so `mvn -B verify` and the CI cover them.
+- CI runs the JavaScript client tests (`node --test radio-app/src/test/js/*.test.mjs`, Node 22 LTS) after the Maven build, so a pull request that breaks the client fails CI (#75).
+
+### Removed
+- `module-a` and `module-b`, the configuration test of Iteration 0, replaced by the first real modules (CFG-01).
+
+### Documentation
+- Add the CU-12 analysis diagram for patient lookup, registration, updates and logical deactivation (#69).
+- Record the CU-12 requirements review questions and acceptance examples (#69).
+- Re-plan after the slippage of Elaboration: decisions D-25 to D-29 (*proposed*: compressed calendar, contracts first, resolution of P-01 to P-13, agent descriptors, team of 7 with module owners); `project-plan.md` v1.1 and `scm-plan.md` v1.1 with the new dates.
+- `DECISIONS.md` v0.6 (#77): D-25 to D-29 accepted asynchronously and P-01 to P-13 resolved by D-27; new D-30 (audit of configuration changes with the new value), D-31 (initial configuration values), D-32 (cancellation until 24 h before), D-33 (robustness diagram as the analysis model of every use case), D-34 (CU-21-C is the integration status page) and D-35 (decisions and specification reviews without meetings).
+- `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
+- `DECISIONS.md` v0.7: D-36, the reviewers of pull requests and specifications are Carlos, Pablo and David, never the author (replaces who reviews in D-26 and D-29); `AGENTS.md`, `CONTEXT.md`, `CONTRIBUTING.md`, `static/README.md` and the three plans (v1.2) aligned.
+
 ## [0.1.0] - 2026-11-10 — CFG-00 · functional baseline
 
 ### Build
@@ -22,5 +88,6 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...develop
+[0.2.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...cfg-iter01
 [0.1.0]: https://github.com/celianunez/2026-ISO2-A1.04/releases/tag/v0.1.0

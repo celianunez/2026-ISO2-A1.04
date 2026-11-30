@@ -21,6 +21,13 @@ jobs:
       - name: Build and test
         run: mvn -B verify
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Client tests (JavaScript)
+        run: node --test radio-app/src/test/js/*.test.mjs
+
       - name: Upload test and coverage reports
         if: always()
         uses: actions/upload-artifact@v4

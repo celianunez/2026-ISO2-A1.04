@@ -1,0 +1,37 @@
+@startuml cu-12-analysis
+title CU-12 - Analysis classes for patient demographic data
+allowmixing
+left to right direction
+skinparam classAttributeIconSize 0
+
+actor "Admissions staff" as Admissions
+class "Patients page" as Page <<boundary>>
+class "HCE / admission system" as Hce <<boundary>>
+class "Patient record management" as Manage <<control>>
+class "Patient demographic record" as Patient <<entity>>
+class "Audit entry" as Audit <<entity>>
+
+Admissions --> Page : searches and confirms changes
+Page --> Manage : lookup, register, update or deactivate
+Manage --> Hce : checks HCE after a local miss
+Manage --> Patient : reads or changes the local record
+Manage --> Audit : records reads and changes
+
+note bottom of Manage
+  Main flow: search the local record first, then HCE.
+  Prefill registration from HCE when available.
+  Validate and save only after admissions confirms.
+  A1: update the existing local record.
+  A2: confirm logical deactivation.
+  A3: if HCE is unavailable, show a warning and allow
+      manual entry; CU-21 records the integration failure.
+  E1/E2/E3: reject missing fields, duplicates or writes
+      without the admissions role; leave the data unchanged.
+end note
+
+note bottom of Patient
+  When a patient exists in HCE, HCE is the source of truth
+  for its data (D-27). Inactive records retain their history
+  and are ineligible for new appointments.
+end note
+@enduml
