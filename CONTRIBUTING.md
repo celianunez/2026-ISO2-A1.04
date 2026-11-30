@@ -120,11 +120,11 @@ A task is done when:
 ## 6. Versioning and releases
 
 - [Semantic Versioning 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH[-label.n]`. `0.y.z` until the final delivery (`1.0.0`). **One version for the whole repository** (D-15).
-- Each iteration ends with a configuration `CFG-0N`: annotated tag `cfg-iter0N` on `develop`. Milestone configurations get a release label: `0.3.0-alpha.1`, `0.4.0-alpha.2`, `0.7.0-beta.1`, `1.0.0-rc.1`, `1.0.0` (D-16). Map and exit criteria: [`docs/plans/scm-plan.md`](docs/plans/scm-plan.md) §3.1.4 and §4.2.
+- Each iteration ends with a configuration `CFG-0N`, released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (D-40). Milestone configurations get a release label: `0.3.0-alpha.1`, `0.4.0-alpha.2`, `0.7.0-beta.1`, `1.0.0-rc.1`, `1.0.0` (D-16). Map and exit criteria: [`docs/plans/scm-plan.md`](docs/plans/scm-plan.md) §3.1.4 and §4.2.
 - Each planned version is a GitHub milestone.
-- Release steps (milestone configurations; internal ones only tag `develop`, see `scm-plan.md` §4.3):
-  1. `release/x.y.z[-label.n]` from `develop`, with only stabilisation fixes; raise the coverage thresholds to the gate of the label (`docs/plans/sqa-plan.md` §5.2.1).
-  2. PR into `main` (merge commit) after the configuration audits.
-  3. Tag `vX.Y.Z[-label.n]` and `cfg-iter0N` on `main`.
-  4. Merge back into `develop`.
+- Release steps, the same for every configuration (`scm-plan.md` §4.3):
+  1. `release/x.y.z[-label.n]` from `develop`, with only stabilisation fixes; at a milestone configuration, raise the coverage thresholds to the gate of the label (`docs/plans/sqa-plan.md` §5.2.1).
+  2. PR into `main` (merge commit) after the configuration audits (only the physical one at an internal configuration).
+  3. Tag `vX.Y.Z[-label.n]` and `cfg-iter0N` on the merge commit in `main`.
+  4. Merge back into `develop`, then set the next `SNAPSHOT` version on `develop` from a branch of its own.
 - `CHANGELOG.md` is updated in every PR (section *Unreleased*) and closed in every configuration.
