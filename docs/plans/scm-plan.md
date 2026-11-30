@@ -4,8 +4,8 @@
 |---|---|
 | **Group** | ISO II – 3A1.04 (team of 7 since 24/11/2026, D-29) |
 | **Owner** | David Villanueva (configuration manager) |
-| **Status** | v1.2 – reviewers of D-36; v1.1 – target dates of the configurations after the re-plan (D-25), *proposed*; v1.0 approved by the team on 13/11/2026 |
-| **Date** | 24/11/2026 |
+| **Status** | v1.3 – every configuration released to `main` (D-40); v1.2 – reviewers of D-36; v1.1 – target dates of the configurations after the re-plan (D-25), *proposed*; v1.0 approved by the team on 13/11/2026 |
+| **Date** | 30/11/2026 |
 | **Structure** | IEEE 828 (Software Configuration Management Plans), as presented in the theory lectures |
 | **Related** | [`development-workflow.md`](../workflow/development-workflow.md) (reasons behind the workflow), [`CONTRIBUTING.md`](../../CONTRIBUTING.md) (day-to-day rules), [`project-plan.md`](project-plan.md), [`sqa-plan.md`](sqa-plan.md), `DECISIONS.md` |
 
@@ -18,6 +18,7 @@
 | v1.0 | 13/11/2026 | Whole team | Final version, approved by the team and submitted as Theoretical Assignment 1 (D-22). |
 | v1.1 | 24/11/2026 | D. Villanueva | Target date of every configuration in §3.1.4 after the compressed calendar (D-25); `radio-common` added to CFG-01 (D-27). Procedures unchanged. Proposed, to be confirmed at the next meeting. |
 | v1.2 | 28/11/2026 | D. Villanueva | §2.1: the reviewers are Carlos, Pablo or David, never the author (D-36). Procedures unchanged. |
+| v1.3 | 30/11/2026 | D. Villanueva | Every configuration is released to `main` (D-40, #102): §1.3, §3.1.2, §3.1.4 and §3.4 updated, and one release procedure for every configuration in §4.3. The labels and their exit criteria (§4.2) do not change. |
 
 ---
 
@@ -39,8 +40,8 @@ It applies to everything the team produces for the project: source code, build f
 | **Baseline** | A reviewed and approved set of CIs, tagged, that can only be changed through the change control procedure (§3.2). |
 | **Change request (CR)** | A GitHub Issue that asks for a change to one or more CIs. |
 | **CCB** | Change Control Board: the weekly team meeting (§2.2). |
-| **Configuration (CFG-0N)** | The exact set of configuration items, with their version, that Iteration N builds. Identified by the annotated tag `cfg-iter0N` on `develop` (§3.1.4). |
-| **Release** | A configuration that meets the exit criteria of a label (alpha, beta, release candidate, final) and is tagged on `main` (`vX.Y.Z[-label.n]`, §4.2). |
+| **Configuration (CFG-0N)** | The exact set of configuration items, with their version, that Iteration N builds. Identified by the annotated tag `cfg-iter0N` on its merge commit into `main` (§3.1.4, D-40). |
+| **Release** | A configuration merged into `main` and tagged `vX.Y.Z[-label.n]` (§4.3). Every configuration is a release (D-40); a *labelled* release (alpha, beta, release candidate, final) also meets the exit criteria of its label (§4.2). |
 
 ### 1.4 References
 
@@ -112,7 +113,7 @@ Small changes inside the current iteration (a fix, a test, an internal refactor)
 | Java package | `es.uclm.sescam.<component>.{api,domain,application,infrastructure}` | `es.uclm.sescam.scheduling.api` |
 | Branch | See `CONTRIBUTING.md` §1 | `feature/42-assign-appointment` |
 | Commit | Conventional Commits, English, issue in the footer | `feat(scheduling): assign appointment (#42)` |
-| Configuration tag | `cfg-iter<NN>` (annotated, on `develop`) | `cfg-iter03` |
+| Configuration tag | `cfg-iter<NN>` (annotated, on `main`, same commit as the release tag) | `cfg-iter03` |
 | Release tag | `v<MAJOR>.<MINOR>.<PATCH>[-<label>.<n>]` (on `main`) | `v0.4.0-alpha.2`, `v1.0.0` |
 | Document | Header with version, date, author and history table | `v0.2 · 05/11/2026` |
 
@@ -128,8 +129,8 @@ Small changes inside the current iteration (a fix, a test, an internal refactor)
 #### 3.1.4 Map of minimum configurations (D-15)
 
 Every iteration ends with a **minimum configuration**: the smallest set of items that builds, passes
-its gates and can be deployed. It is identified by the annotated tag `cfg-iter0N` on `develop`, on a
-commit whose version has no `SNAPSHOT`. The repository has one version (§4.1), so a configuration is
+its gates and can be deployed. It is identified by the annotated tag `cfg-iter0N` on its merge commit
+into `main`, whose version has no `SNAPSHOT` (D-40). The repository has one version (§4.1), so a configuration is
 described by that version **plus the list of modules that exist and that changed**.
 
 | CFG | It | Version | Target date (D-25) | Modules added (+) or changed (~) | Resulting configuration | Label |
@@ -145,7 +146,8 @@ described by that version **plus the list of modules that exist and that changed
 
 The stories of each iteration are in [`project-plan.md` §5.1](project-plan.md) and the module of each
 story in [`architecture-proposal.md` §3](../architecture/architecture-proposal.md). Every configuration
-between the labels is deployable to the `test` environment (§4.5), but only the labelled ones go to `main`.
+between the labels is deployable to the `test` environment (§4.5) and, like the labelled ones, is merged into `main` and tagged
+there (D-40): the label only marks the milestones.
 
 After a baseline is tagged, its CIs change only through change control (§3.2).
 
@@ -208,7 +210,7 @@ With these records, the status report of each weekly meeting is produced from Gi
 
 ### 3.4 Configuration audits and reviews
 
-At every **milestone configuration** (CFG-00, 02, 03, 06, 07), before merging `release/*` into `main`, the configuration manager and one more member run the two audits below. At every **internal configuration** (CFG-01, 04, 05) only the physical audit is run, on `develop`, before creating the `cfg-iter0N` tag.
+At every **milestone configuration** (CFG-00, 02, 03, 06, 07), before merging `release/*` into `main`, the configuration manager and one more member run the two audits below. At every **internal configuration** (CFG-01, 04, 05) only the physical audit is run, on the `release/*` branch, before merging it into `main`.
 
 **Functional configuration audit (FCA)** – does the release do what it should?
 - ☐ Every use case planned for the iteration has its issue closed and its acceptance tests passing.
@@ -284,20 +286,18 @@ Each version is a GitHub milestone. A fix to a released version produces a `PATC
 
 ### 4.3 Release procedure
 
-**Internal configuration** (CFG-01, 04, 05):
+Every configuration, internal or milestone, is released to `main` the same way (D-40). The label only
+changes the audits and the coverage gate:
 
-1. When the last PR of the iteration is merged, set the version without `SNAPSHOT` in the parent POM on `develop` (PR).
-2. Run the physical audit (§3.4) and update `CHANGELOG.md` and the version matrix.
-3. Create the annotated tag `cfg-iter0N` on that commit and push it.
-4. Set the next `SNAPSHOT` version on `develop` (PR).
+1. When the last PR of the iteration is merged, create `release/x.y.z[-label.n]` from `develop`; features are frozen.
+2. Set the version without `SNAPSHOT` in the parent POM and update `CHANGELOG.md` and the version matrix. A milestone configuration (CFG-00, 02, 03, 06, 07) also raises the coverage thresholds to the gate of its label; an internal one (CFG-01, 04, 05) keeps those of the last release.
+3. Run the audits (§3.4): both at a milestone configuration, only the physical audit at an internal one.
+4. PR into `main` (merge commit); tag `vX.Y.Z[-label.n]` and `cfg-iter0N` on that merge commit and push them; PR back into `develop` (merge commit).
+5. Set the next `SNAPSHOT` version on `develop`, in a PR from a branch of its own (the `release/*` branch is not reused).
+6. Publish the GitHub Release (marked *pre-release* for every version before `1.0.0`) with the release notes, and `DEPLOY-<version>.md` (§4.5) for a milestone configuration; close the milestone.
 
-**Milestone configuration** (CFG-00, 02, 03, 06, 07):
-
-1. Create `release/x.y.z[-label.n]` from `develop`; features are frozen.
-2. Set the version in the parent POM and raise the coverage thresholds to the gate of the label; update `CHANGELOG.md` and the version matrix.
-3. Run the configuration audits (§3.4).
-4. PR into `main` (merge commit); tag `vX.Y.Z[-label.n]` on `main` and `cfg-iter0N` on the same commit; PR back into `develop`.
-5. Publish the GitHub Release (marked *pre-release* for alpha, beta and release candidate) with the release notes and `DEPLOY-<version>.md` (§4.5); close the milestone.
+CFG-01 was tagged before D-40: `cfg-iter01` is on `d6acd9c` in `develop` and `v0.2.0` on its merge into
+`main`, with the same tree.
 
 ### 4.4 Hotfix procedure
 
