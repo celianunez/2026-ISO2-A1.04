@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### Documentation
+- Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
+
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
 
 ### radio-audit
