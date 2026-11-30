@@ -35,3 +35,120 @@ note bottom of Patient
   and are ineligible for new appointments.
 end note
 @enduml
+
+@startuml cu-12-server-sequence
+title CU-12-S - Patient lookup and registration (draft design)
+actor "Admissions staff" as Admissions
+boundary "Patients page" as Page
+control "PatientController" as Controller
+control "PatientService" as Service
+participant "PatientRepository" as Store
+participant "IHceGateway" as Hce
+participant "IAuditService" as Audit
+
+Admissions -> Page : Search by identifier
+Page -> Controller : GET /api/patients/lookup/{identifier}
+Controller -> Service : lookUp(identifier)
+Service -> Store : findById(identifier)
+alt Local record exists
+    Service -> Audit : record the patient-data read
+    Service --> Controller : LOCAL_MATCH (active or inactive)
+else Local record missing
+    Service -> Hce : findPatient(identifier)
+    alt HCE match
+        Service -> Audit : record the patient-data read
+        Service --> Controller : HCE_MATCH with prefill
+    else No HCE match
+        Service --> Controller : NOT_FOUND
+    else HCE unavailable
+        Service -> Audit : record the integration failure
+        Service --> Controller : HCE_UNAVAILABLE
+    end
+end
+Controller --> Page : 200 with lookup outcome
+
+alt Admissions confirms registration
+    Admissions -> Page : Confirm details
+    Page -> Controller : POST /api/patients
+    Controller -> Service : register(identifier, data)
+    Service -> Service : Validate permissions and mandatory fields
+    alt Valid data and unique identifier
+        group Proposed atomic write
+            Service -> Store : Insert active patient
+            Service -> Audit : recordInCurrentTransaction(CREATE)
+        end
+        Service --> Controller : Local patient
+        Controller --> Page : 201 with local patient
+    else Invalid data or duplicate identifier
+        Service --> Controller : Validation or duplicate error
+        Controller --> Page : 400; keep existing data
+    end
+else Admissions cancels
+    Page --> Admissions : Return without saving
+end
+
+note over Service, Audit
+  Proposed protections for update and deactivation:
+  check admissions, preserve the identifier and history,
+  and audit committed changes. Confirm which HCE fields
+  are editable before finalizing write behavior.
+end note
+@enduml
+
+@startuml cu-12-server-classes
+title CU-12-S - Proposed server classes
+hide empty members
+
+package radio-patient {
+    class PatientController <<web>> {
+        +lookUp(identifier)
+        +get(identifier)
+        +search(text, includeInactive)
+        +register(body)
+        +update(identifier, body)
+        +deactivate(identifier)
+    }
+    interface IPatientService <<api>> {
+        +lookUp(identifier): PatientLookupDto
+        +register(identifier, data): PatientDto
+        +update(identifier, data): PatientDto
+        +deactivate(identifier): void
+        +findById(identifier): Optional
+        +search(criteria): List
+    }
+    class PatientService <<application>>
+    interface PatientRepository <<infrastructure>>
+    class Patient <<domain>> {
+        -identifier: String
+        -active: boolean
+        -name: String
+        -birthDate: LocalDate
+        -sex: Sex
+        -address: String
+        -phone: String
+    }
+}
+package radio-hce-adapter {
+    interface IHceGateway <<api>>
+}
+package radio-audit {
+    interface IAuditService <<api>>
+}
+
+PatientController --> IPatientService : admissions HTTP access
+PatientService ..|> IPatientService
+PatientService --> PatientRepository : local records
+PatientRepository --> Patient : persists
+PatientService --> IHceGateway : consults after local miss
+PatientService --> IAuditService : audits reads and writes
+
+note right of Patient
+  The identifier is immutable and unique
+  even after logical deactivation.
+end note
+
+note bottom of IPatientService
+  Internal reads may serve other use cases under
+  their own authorization. They remain auditable.
+end note
+@enduml
