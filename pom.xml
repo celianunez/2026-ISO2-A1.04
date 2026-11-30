@@ -21,6 +21,10 @@
         <module>radio-configuration</module>
         <module>radio-catalogue</module>
         <module>radio-auth</module>
+        <!-- Iteration 2 (CFG-02): created by the iteration 2 contracts (#65). -->
+        <module>radio-hce-adapter</module>
+        <module>radio-patient</module>
+        <module>radio-request</module>
         <module>radio-app</module>
     </modules>
 
@@ -98,6 +102,21 @@
             <dependency>
                 <groupId>es.uclm.sescam</groupId>
                 <artifactId>radio-auth</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-hce-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-patient</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-request</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

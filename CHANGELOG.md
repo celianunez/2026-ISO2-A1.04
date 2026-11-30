@@ -7,6 +7,18 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-hce-adapter
+- New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
+
+### radio-patient
+- New module (iteration 2): `pom.xml` and packages. `IPatientService` contract (`lookUp` with the outcomes `LOCAL_MATCH`, `HCE_MATCH`, `NOT_FOUND`, `HCE_UNAVAILABLE`; `register`, `update`, `deactivate`, `findById`, `search`), `PatientDto`, `PatientDataDto`, `Sex`, `PatientSearchCriteria`, `PatientLookupDto`, `LookupOutcome`, `DuplicatePatientException`, `InvalidPatientException` (#65).
+
+### radio-request
+- New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
+
+### Build
+- Parent POM and `radio-app`: modules `radio-hce-adapter`, `radio-patient` and `radio-request` (#65).
+
 ### Documentation
 - Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
 
@@ -77,6 +89,8 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `DECISIONS.md` v0.6 (#77): D-25 to D-29 accepted asynchronously and P-01 to P-13 resolved by D-27; new D-30 (audit of configuration changes with the new value), D-31 (initial configuration values), D-32 (cancellation until 24 h before), D-33 (robustness diagram as the analysis model of every use case), D-34 (CU-21-C is the integration status page) and D-35 (decisions and specification reviews without meetings).
 - `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
 - `DECISIONS.md` v0.7: D-36, the reviewers of pull requests and specifications are Carlos, Pablo and David, never the author (replaces who reviews in D-26 and D-29); `AGENTS.md`, `CONTEXT.md`, `CONTRIBUTING.md`, `static/README.md` and the three plans (v1.2) aligned.
+- D-41: `radio-request` depends on `radio-configuration` (priority levels); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated, and `radio-catalogue` moved to level 1 there (it depends on `radio-audit`, P-12) (#65).
+
 
 ## [0.1.0] - 2026-11-10 — CFG-00 · functional baseline
 
