@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
 import java.time.Clock;
@@ -24,6 +25,10 @@ public class ConfigurationTestStore {
 
     public static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-30T12:00:00Z"), ZoneOffset.UTC);
     public static final LocalDate TODAY = LocalDate.now(CLOCK);
+
+    public static long countVersions(JdbcTemplate database) {
+        return database.queryForObject("select count(*) from system_parameter", Long.class);
+    }
 
     @Bean
     Clock clock() {

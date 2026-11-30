@@ -5,12 +5,12 @@ import es.uclm.sescam.audit.api.AuditQuery;
 import es.uclm.sescam.audit.api.AuditResult;
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.configuration.ConfigurationTestStore;
-import es.uclm.sescam.configuration.infrastructure.SystemParameterRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,6 +38,7 @@ import java.util.List;
 
 import static es.uclm.sescam.configuration.ConfigurationTestStore.CLOCK;
 import static es.uclm.sescam.configuration.ConfigurationTestStore.TODAY;
+import static es.uclm.sescam.configuration.ConfigurationTestStore.countVersions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -56,7 +57,7 @@ class ConfigurationControllerTest {
     private MockMvc mvc;
 
     @Autowired
-    private SystemParameterRepository repository;
+    private JdbcTemplate database;
 
     @Autowired
     private IAuditService audit;
@@ -105,10 +106,10 @@ class ConfigurationControllerTest {
     void storesAnAdministratorChangeAndItsAuditEntry() throws Exception {
         Update update = Update.ROOM_SCHEDULE;
         String resource = "config/room-schedule/TEST-WEB/MON 09:00-15:00@" + TODAY;
-        long versions = repository.count();
+        long versions = countVersions(database);
         write(update, sessionFor(AUDITED_ADMIN, "ADMINISTRATOR")).andExpect(status().isNoContent());
 
-        assertEquals(versions + 1, repository.count());
+        assertEquals(versions + 1, countVersions(database));
         mvc.perform(get(update.path).param("date", TODAY.minusDays(1).toString())
                         .session(sessionFor("ADMINISTRATOR")))
                 .andExpect(status().isOk())
@@ -127,12 +128,12 @@ class ConfigurationControllerTest {
     }
 
     private void assertForbidden(Update update, String role) throws Exception {
-        long versions = repository.count();
+        long versions = countVersions(database);
         var entries = auditEntries();
 
         write(update, sessionFor(role)).andExpect(status().isForbidden());
 
-        assertEquals(versions, repository.count());
+        assertEquals(versions, countVersions(database));
         assertEquals(entries, auditEntries());
     }
 

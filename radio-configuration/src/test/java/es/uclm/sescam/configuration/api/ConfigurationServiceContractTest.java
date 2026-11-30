@@ -6,7 +6,6 @@ import es.uclm.sescam.audit.api.AuditResult;
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.NotFoundException;
 import es.uclm.sescam.configuration.ConfigurationTestStore;
-import es.uclm.sescam.configuration.infrastructure.SystemParameterRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,6 +13,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -31,6 +31,7 @@ import java.util.stream.Stream;
 
 import static es.uclm.sescam.configuration.ConfigurationTestStore.CLOCK;
 import static es.uclm.sescam.configuration.ConfigurationTestStore.TODAY;
+import static es.uclm.sescam.configuration.ConfigurationTestStore.countVersions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,7 +56,7 @@ class ConfigurationServiceContractTest {
     private IAuditService audit;
 
     @Autowired
-    private SystemParameterRepository store;
+    private JdbcTemplate database;
 
     @AfterEach
     void clearSecurityContext() {
@@ -100,11 +101,11 @@ class ConfigurationServiceContractTest {
     @MethodSource("invalidUpdates")
     void invalidUpdatesDoNotStoreOrAudit(String description, Consumer<IConfigurationService> update) {
         authenticate("ADMINISTRATOR");
-        long versions = store.count();
+        long versions = countVersions(database);
 
         assertThrows(InvalidParameterException.class, () -> update.accept(configuration));
 
-        assertEquals(versions, store.count());
+        assertEquals(versions, countVersions(database));
         assertTrue(auditEntries().isEmpty());
     }
 
@@ -112,21 +113,21 @@ class ConfigurationServiceContractTest {
     @ValueSource(strings = {"PATIENT", "PHYSICIAN", "ADMISSIONS"})
     void everyUpdateRejectsNonAdministrators(String role) {
         authenticate(role);
-        long versions = store.count();
+        long versions = countVersions(database);
 
         assertThrows(AccessDeniedException.class, () -> configuration.updateRoomSchedule(ROOM, List.of(MONDAY), TODAY));
         assertThrows(AccessDeniedException.class, () -> configuration.updateAppointmentPolicy(POLICY, TODAY));
         assertThrows(AccessDeniedException.class, () -> configuration.updatePriorityLevels(List.of(URGENT), TODAY));
         assertThrows(AccessDeniedException.class, () -> configuration.updateReminderLeadTime(LEAD_TIME, TODAY));
 
-        assertEquals(versions, store.count());
+        assertEquals(versions, countVersions(database));
         assertTrue(auditEntries().isEmpty());
     }
 
     @Test
     void aSuccessfulUpdateRecordsOneAuditEntryInTheSameTransaction() {
         authenticate("ADMINISTRATOR");
-        long versions = store.count();
+        long versions = countVersions(database);
         configuration.updateReminderLeadTime(LEAD_TIME, TODAY);
         assertEquals(LEAD_TIME, configuration.getReminderLeadTime());
 
@@ -142,7 +143,7 @@ class ConfigurationServiceContractTest {
         TestTransaction.flagForRollback();
         TestTransaction.end();
 
-        assertEquals(versions, store.count());
+        assertEquals(versions, countVersions(database));
         assertTrue(auditEntries().isEmpty());
     }
 
