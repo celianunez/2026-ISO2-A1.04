@@ -23,8 +23,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Optional;
@@ -56,7 +58,7 @@ class CatalogueServiceContractTest {
     private TestTypeRepository repository;
 
     @Autowired
-    private org.springframework.transaction.PlatformTransactionManager txManager;
+    private PlatformTransactionManager txManager;
 
     /**
      * The test is not transactional (each change commits on its own, like in production), so the
@@ -210,8 +212,7 @@ class CatalogueServiceContractTest {
     }
 
     private void seedCatalog() {
-        org.springframework.transaction.support.TransactionTemplate tx =
-                new org.springframework.transaction.support.TransactionTemplate(txManager);
+        TransactionTemplate tx = new TransactionTemplate(txManager);
         new CatalogueSeedData(repository, tx).afterSingletonsInstantiated();
     }
 

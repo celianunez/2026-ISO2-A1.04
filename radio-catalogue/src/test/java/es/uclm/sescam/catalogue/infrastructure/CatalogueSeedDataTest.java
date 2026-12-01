@@ -5,11 +5,15 @@ import es.uclm.sescam.catalogue.domain.TestType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,16 +28,15 @@ import static org.mockito.Mockito.when;
 class CatalogueSeedDataTest {
 
     private final TestTypeRepository repository = mock(TestTypeRepository.class);
-    private final org.springframework.transaction.support.TransactionTemplate transaction =
-            mock(org.springframework.transaction.support.TransactionTemplate.class);
+    private final TransactionTemplate transaction = mock(TransactionTemplate.class);
     private final CatalogueSeedData seed = new CatalogueSeedData(repository, transaction);
 
     CatalogueSeedDataTest() {
-        org.mockito.Mockito.doAnswer(invocation -> {
-            java.util.function.Consumer<org.springframework.transaction.TransactionStatus> action = invocation.getArgument(0);
-            action.accept(mock(org.springframework.transaction.TransactionStatus.class));
+        doAnswer(invocation -> {
+            Consumer<TransactionStatus> action = invocation.getArgument(0);
+            action.accept(mock(TransactionStatus.class));
             return null;
-        }).when(transaction).executeWithoutResult(org.mockito.ArgumentMatchers.any());
+        }).when(transaction).executeWithoutResult(any());
     }
 
     @Test

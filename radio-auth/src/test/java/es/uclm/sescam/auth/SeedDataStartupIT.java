@@ -1,43 +1,53 @@
 package es.uclm.sescam.auth;
 
 import es.uclm.sescam.audit.api.IAuditService;
+import es.uclm.sescam.auth.infrastructure.UserAccountRepository;
 import es.uclm.sescam.ssoadapter.infrastructure.SimulatedSsoGateway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
+import org.springframework.context.event.EventListener;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Regression for #97: seed data must be available before the application accepts requests, so a login right after
- * startup does not fail with {@code no_role}.
+ * Regression for #97: seed data must be available before the application accepts requests. The check runs at
+ * {@link ApplicationStartedEvent}, which is published after startup and before command-line runners.
  */
 @SpringBootTest(classes = AuthTestApplication.class)
-@AutoConfigureMockMvc
-@Import(SimulatedSsoGateway.class)
+@Import({SimulatedSsoGateway.class, SeedDataStartupIT.UsersAtStartup.class})
 @ActiveProfiles("dev")
 class SeedDataStartupIT {
-
-    @Autowired
-    private MockMvc mvc;
 
     @MockitoBean
     private IAuditService audit;
 
+    @Autowired
+    private UsersAtStartup usersAtStartup;
+
     @Test
-    void loginWorksRightAfterContextStarts() throws Exception {
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"token-patient01\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value("patient01"))
-                .andExpect(jsonPath("$.roles[0]").value("PATIENT"));
+    void seedUsersExistAsSoonAsTheApplicationHasStarted() {
+        assertThat(usersAtStartup.patient01Present).isTrue();
+    }
+
+    @TestComponent
+    static class UsersAtStartup {
+
+        private final UserAccountRepository accounts;
+        private volatile boolean patient01Present;
+
+        UsersAtStartup(UserAccountRepository accounts) {
+            this.accounts = accounts;
+        }
+
+        @EventListener(ApplicationStartedEvent.class)
+        void onStarted() {
+            patient01Present = accounts.findById("patient01").isPresent();
+        }
     }
 }

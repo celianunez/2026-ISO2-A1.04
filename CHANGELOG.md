@@ -7,8 +7,15 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-auth
+- Load dev/demo seed data during singleton initialization so logins do not fail with `no_role` immediately after startup (#97).
+
+### radio-catalogue
+- Load dev/demo catalogue seed data during singleton initialization so the initial test types are available before accepting requests (#97).
+
 ### radio-configuration
 - Add HTTP authorization and audit tests for configuration updates and a persistence-backed `IConfigurationService` contract test (#99, #100).
+- Load dev/demo configuration seed data during singleton initialization so default parameters are available before accepting requests (#97).
 
 ### radio-hce-adapter
 - New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
