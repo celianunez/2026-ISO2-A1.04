@@ -24,7 +24,8 @@ note bottom of Manage
   A1: update the existing local record.
   A2: confirm logical deactivation.
   A3: if HCE is unavailable, show a warning and allow
-      manual entry; CU-21 records the integration failure.
+      manual entry. CU-21 keeps the operational failure;
+      CU-12 records the audit failure (D-08).
   E1/E2/E3: reject missing fields, duplicates or writes
       without the admissions role; leave the data unchanged.
 end note
@@ -61,7 +62,8 @@ else Local record missing
     else No HCE match
         Service --> Controller : NOT_FOUND
     else HCE unavailable
-        Service -> Audit : record the integration failure
+        note over Hce: Keep the failure for the status page (CU-21)
+        Service -> Audit : record(actor, action, resource, FAILURE)
         Service --> Controller : HCE_UNAVAILABLE
     end
 end
@@ -75,7 +77,7 @@ alt Admissions confirms registration
     alt Valid data and unique identifier
         group Proposed atomic write
             Service -> Store : Insert active patient
-            Service -> Audit : recordInCurrentTransaction(CREATE)
+            Service -> Audit : recordInCurrentTransaction(actor, CREATE, patient resource)
         end
         Service --> Controller : Local patient
         Controller --> Page : 201 with local patient
@@ -88,10 +90,10 @@ else Admissions cancels
 end
 
 note over Service, Audit
-  Proposed protections for update and deactivation:
-  check admissions, preserve the identifier and history,
-  and audit committed changes. Confirm which HCE fields
-  are editable before finalizing write behavior.
+  On update, preserve the identifier and active flag.
+  On deactivation, preserve history; an inactive record
+  stays inactive on retries. Audit writes in the same
+  transaction so data and audit roll back together.
 end note
 @enduml
 
@@ -113,8 +115,8 @@ package radio-patient {
         +register(identifier, data): PatientDto
         +update(identifier, data): PatientDto
         +deactivate(identifier): void
-        +findById(identifier): Optional
-        +search(criteria): List
+        +findById(identifier): Optional<PatientDto>
+        +search(criteria): List<PatientDto>
     }
     class PatientService <<application>>
     interface PatientRepository <<infrastructure>>
@@ -145,6 +147,9 @@ PatientService --> IAuditService : audits reads and writes
 note right of Patient
   The identifier is immutable and unique
   even after logical deactivation.
+  P-01: use HCE values where supplied; propose allowing
+  admissions to complete missing fields locally.
+  Confirm how updates to HCE-supplied values are handled.
 end note
 
 note bottom of IPatientService
