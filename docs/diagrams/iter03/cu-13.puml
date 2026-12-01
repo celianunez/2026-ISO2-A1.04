@@ -127,12 +127,14 @@ Appointment --> AppointmentStatus
 ChangeRequest "0..*" --> "1" Appointment
 note right of Slot
   Duration comes from the catalogue.
-  The interval fits the room's opening window.
+  The appointment weekday determines the opening window
+  within the schedule version selected at booking.
   Occupying reservations in one room cannot overlap.
 end note
 note right of Appointment
-  The booking date selects the schedule version.
-  The reserved interval survives later schedule changes.
+  The hospital-local date of bookedAt selects
+  the schedule version when the slot is reserved.
+  Later changes preserve the stored slot and status.
 end note
 note bottom of WaitingListEntry
   References a diagnostic request by its identifier.
