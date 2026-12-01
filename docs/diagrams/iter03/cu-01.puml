@@ -105,3 +105,67 @@ else Confirm, cancel, or request a change
     end
 end
 @enduml
+
+@startuml cu-01-server-classes
+title CU-01-S - Proposed server design classes
+hide empty members
+skinparam classAttributeIconSize 0
+
+class "PatientAppointmentsController" as Controller <<web>> {
+  +listMine()
+  +confirm(appointmentId)
+  +cancel(appointmentId)
+  +requestChange(appointmentId, reason)
+}
+
+interface "ISchedulingService" as SchedulingApi <<draft contract>> {
+  +getPatientAppointments(patientId): List<AppointmentDto>
+  +confirm(appointmentId): AppointmentDto
+  +cancel(appointmentId): AppointmentDto
+  +requestChange(appointmentId, reason): ChangeRequestDto
+}
+
+class "SchedulingService" as Scheduling <<application>>
+interface "Current patient identity" as Identity <<design boundary>>
+interface "Appointment repository" as Repository <<infrastructure>>
+class Appointment <<domain>> {
+  -id: long
+  -patientId: String
+  -requestId: long
+  -status: AppointmentStatus
+}
+class "Appointment change request" as ChangeRequest <<domain>> {
+  -id: long
+  -status: ChangeRequestStatus
+}
+class "CU-17 cancellation policy" as Policy <<external API>>
+interface "IRequestService" as Requests <<external API>>
+interface "INotificationService" as Notifications <<draft contract>>
+interface "IAuditService" as Audit <<external API>>
+
+Controller --> SchedulingApi : patient endpoints
+Controller --> Identity : resolves the list's patient ID
+Scheduling ..|> SchedulingApi
+Scheduling --> Identity : checks ownership before access
+Scheduling --> Repository : reads and updates shared CU-13 / CU-26 records
+Repository --> Appointment
+Appointment "1" -- "0..*" ChangeRequest
+Scheduling --> Policy : validates the patient cancellation deadline
+Scheduling --> Requests : returns the diagnostic request to pending
+Scheduling --> Notifications : removes reminder and records cancellation notice
+Scheduling --> Audit : audits reads and changes
+
+note right of Identity
+  This is a design responsibility, pending #116.
+  The server resolves the authenticated corporate
+  account to the CU-12 patient identifier.
+  A browser-supplied patient ID cannot establish ownership.
+end note
+
+note bottom of Scheduling
+  Reuse scheduling records shared with CU-13 and CU-26.
+  A patient action verifies ownership and appointment
+  state before saving. Cancellation side effects and
+  the success audit commit with the appointment change.
+end note
+@enduml
