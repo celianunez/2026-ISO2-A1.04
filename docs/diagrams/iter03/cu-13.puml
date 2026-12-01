@@ -1,0 +1,126 @@
+@startuml cu-13-analysis
+title CU-13 - Appointment booking analysis
+actor Admissions
+boundary "Appointments page" as Page
+boundary "Notification service" as Notifications
+control "Book appointment" as Booking
+entity "Diagnostic request" as Request
+entity "Test type" as Test
+entity "Room schedule" as Schedule
+entity Appointment
+
+Admissions --> Page : selects a pending request and a slot
+Page --> Booking : searches for slots and confirms the booking
+Booking --> Request : checks eligibility and requests a status transition
+Booking --> Test : reads room compatibility and duration
+Booking --> Schedule : checks the effective opening hours
+Booking --> Appointment : checks overlaps and records the reservation
+Booking --> Notifications : requests patient notification after commit
+
+note bottom of Booking
+  Main flow: find compatible free slots, book one,
+  and notify the patient once the booking commits.
+  Alternatives: no compatible slots or user leaves the search.
+  Exceptions: the request is no longer pending or a concurrent
+  booking occupies the slot. The reservation is rejected.
+end note
+@enduml
+
+@startuml cu-13-sequence
+title CU-13 - Assign an appointment
+hide footbox
+autonumber
+
+actor Admissions
+boundary "Appointments UI/API" as UI
+control "Scheduling service" as Agenda
+participant "Catalogue API" as Catalogue
+participant "Configuration API" as Config
+participant "Request API" as Requests
+database "Appointment store" as Store
+participant "Notification API" as Notifications
+
+Admissions -> UI: Select pending request and search dates
+UI -> Agenda: findFreeSlots(testTypeCode, from, to)
+Agenda -> Catalogue: Read compatible room and duration
+Agenda -> Config: Read schedule effective on current booking date
+Agenda -> Store: Read occupying reservations in room and date range
+Agenda --> UI: Compatible free slots
+UI --> Admissions: Show available slots
+
+Admissions -> UI: Select a slot and book
+UI -> Agenda: book(requestId, roomCode, startsAt)
+group Booking transaction
+  Agenda -> Requests: Validate pending request and read test type
+  Agenda -> Catalogue: Read room and recalculate duration
+  Agenda -> Config: Check opening window from current schedule version
+  Agenda -> Store: Recheck overlaps with concurrency protection
+  alt Request and slot are valid
+    Agenda -> Store: Save BOOKED appointment with reserved interval
+    Agenda -> Requests: Request transition to SCHEDULED
+    note over Agenda, Store
+      Commit both changes together.
+      Failure before commit rolls back the booking.
+    end note
+  else Request or slot unavailable
+    Agenda --> UI: Return booking error
+    UI --> Admissions: Show error and refresh available slots
+  end
+end
+opt Booking committed
+  Agenda ->> Notifications: Trigger patient notification after commit
+  Agenda --> UI: Return BOOKED appointment
+  UI --> Admissions: Show reservation confirmation
+end
+@enduml
+
+@startuml cu-13-classes
+title Scheduling domain - CU-13 design
+hide empty members
+skinparam classAttributeIconSize 0
+
+class Room {
+  code : String
+}
+class Slot <<value object>> {
+  startsAt : LocalDateTime
+  endsAt : LocalDateTime
+}
+class Appointment {
+  id : long
+  requestId : long
+  bookedAt : Instant
+  status : AppointmentStatus
+}
+enum AppointmentStatus {
+  BOOKED
+  CONFIRMED
+  CANCELLED
+  RESCHEDULED
+  PERFORMED
+}
+class ChangeRequest <<future use case>> {
+  id : long
+}
+class WaitingListEntry <<future use case>> {
+  id : long
+  requestId : long
+}
+
+Slot "0..*" --> "1" Room
+Appointment "0..1" *-- "1" Slot : reserved interval
+Appointment --> AppointmentStatus
+ChangeRequest "0..*" --> "1" Appointment
+note right of Slot
+  Duration comes from the catalogue.
+  The interval fits the room's opening window.
+  Occupying reservations in one room cannot overlap.
+end note
+note right of Appointment
+  The booking date selects the schedule version.
+  The reserved interval survives later schedule changes.
+end note
+note bottom of WaitingListEntry
+  References a diagnostic request by its identifier.
+end note
+@enduml
