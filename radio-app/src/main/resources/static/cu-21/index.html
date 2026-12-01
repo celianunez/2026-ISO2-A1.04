@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HCE integration status - SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .status-page { display: grid; gap: 1rem; }
+        .summary { padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .badge { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; }
+        .badge.ok { color: #155724; background: #d4edda; }
+        .badge.down { color: #721c24; background: #f8d7da; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
+        caption { text-align: left; padding: .4rem 0; color: var(--muted); }
+        th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+        td.message { word-break: break-word; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>HCE integration status</h1>
+        <p class="muted">State of the connection to the HCE / admission system and the latest integration failures. Patient lookup belongs to patient management.</p>
+        <p id="cu-21-status" class="status" role="status" aria-live="polite">Loading...</p>
+        <section id="cu-21-admin" class="status-page" aria-label="HCE integration status" hidden>
+            <div class="summary">
+                <p><strong>Connection:</strong> <span id="cu-21-availability" class="badge">Unknown</span></p>
+                <p id="cu-21-summary" class="muted"></p>
+                <p><button id="cu-21-refresh" type="button">Refresh status</button></p>
+            </div>
+            <div class="table-wrap">
+                <table id="cu-21-table">
+                    <caption>Latest integration failures, newest first</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Operation</th>
+                            <th scope="col">Message</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cu-21-rows"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <script type="module" src="./cu-21.js"></script>
+</body>
+</html>
