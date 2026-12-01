@@ -5,6 +5,7 @@ boundary "Appointments page" as Page
 boundary "Notification service" as Notifications
 control "Book appointment" as Booking
 entity "Diagnostic request" as Request
+entity "Patient" as Patient
 entity "Test type" as Test
 entity "Room schedule" as Schedule
 entity Appointment
@@ -12,18 +13,21 @@ entity Appointment
 Admissions --> Page : selects a pending request and a slot
 Page --> Booking : searches for slots and confirms the booking
 Booking --> Request : checks eligibility and requests a status transition
+Booking --> Patient : checks that the patient is active
 Booking --> Test : reads room compatibility and duration
-Booking --> Schedule : checks the effective opening hours
+Booking --> Schedule : checks opening hours and booking policy
 Booking --> Appointment : checks overlaps and records the reservation
-Booking --> Notifications : requests patient notification after commit
+Booking --> Notifications : saves the inbox message and pending reminder
 
 note bottom of Booking
-  Main flow: find compatible free slots, book one,
-  and notify the patient once the booking commits.
+  Main flow: find compatible slots and save the booking,
+  inbox message and reminder in one transaction.
+  The job handles delivery after commit.
   Alternatives: no compatible slots or user leaves the search.
-  Exceptions: the request is no longer pending or a concurrent
-  booking occupies the slot. The reservation is rejected
-  and existing records are preserved.
+  Exceptions: the request is no longer pending, the patient
+  is inactive or missing, the start violates booking policy,
+  or a concurrent booking occupies the slot.
+  The reservation is rejected and existing records are preserved.
   Only admissions staff can submit a booking.
 end note
 @enduml
@@ -34,23 +38,31 @@ hide footbox
 autonumber
 
 actor Admissions
+actor "Other authenticated role" as Other
 boundary "Appointments UI/API" as UI
 control "Scheduling service" as Agenda
+participant "Request API" as Requests
+participant "Patient API" as Patients
 participant "Catalogue API" as Catalogue
 participant "Configuration API" as Config
 participant "Clock" as Clock
-participant "Request API" as Requests
 database "Appointment store" as Store
 participant "Notification API" as Notifications
+participant "Reminder job" as Job
+
+Other -> UI: Search or book
+UI --> Other: 403 Forbidden
 
 Admissions -> UI: Select pending request and search dates
 UI -> Agenda: findFreeSlots(testTypeCode, from, to)
-Agenda -> Catalogue: Read compatible room and duration
+Agenda -> Catalogue: findTestType(testTypeCode)
 Agenda -> Clock: Read current instant
-Agenda -> Config: getRoomSchedule(roomCode, prospectiveBookingDate)
+Agenda -> Config: getRoomSchedule(room, prospectiveBookingDate)
+Agenda -> Config: getAppointmentPolicy()
 note over Agenda
-  Derive the booking date in the hospital time zone.
-  Use each candidate's weekday within that schedule version.
+  Use the hospital-local booking date for the schedule version.
+  Filter candidate starts by booking notice and horizon.
+  Check the appointment weekday in the selected version.
 end note
 Agenda -> Store: Read occupying reservations in room and date range
 Agenda --> UI: Compatible free slots
@@ -59,31 +71,45 @@ UI --> Admissions: Show available slots
 Admissions -> UI: Select a slot and book
 UI -> Agenda: book(requestId, roomCode, startsAt)
 group Booking transaction
-  Agenda -> Requests: Validate pending request and read test type
-  Agenda -> Catalogue: Read room and recalculate duration
-  Agenda -> Clock: Read bookedAt
-  Agenda -> Config: getRoomSchedule(roomCode, bookingDate)
-  note over Agenda
-    Use the appointment weekday in the selected version.
-    Recheck that the entire slot fits the opening window.
-  end note
-  Agenda -> Store: Recheck overlaps with room and request concurrency checks
-  alt Request and slot are valid
-    Agenda -> Store: Save BOOKED appointment with slot and bookedAt
-    Agenda -> Requests: markScheduled(requestId)
-    note over Agenda, Store
-      Commit both changes together.
-      Failure before commit rolls back the booking.
+  Agenda -> Requests: Resolve pending request (proposed findById)
+  Agenda -> Patients: findById(patientId)
+  alt Patient missing or inactive
+    Agenda --> UI: Reject booking before writing
+  else Patient active
+    Agenda -> Catalogue: findTestType(testTypeCode)
+    Agenda -> Clock: Read bookedAt
+    Agenda -> Config: getRoomSchedule(room, bookingDate)
+    Agenda -> Config: getAppointmentPolicy()
+    note over Agenda
+      Check roomCode against TestTypeDto.room().
+      Recheck opening hours, notice and horizon.
     end note
-  else Request or slot unavailable
-    Agenda --> UI: Return booking error
-    UI --> Admissions: Show error and refresh available slots
+    Agenda -> Store: Recheck overlaps with room and request concurrency checks
+    alt Request and slot are valid
+      Agenda -> Store: Save BOOKED appointment with patientId, slot and bookedAt
+      Agenda -> Requests: markScheduled(requestId) (proposed)
+      Agenda -> Notifications: notify(patientId, type, data)
+      Agenda -> Notifications: scheduleReminder(appointmentId, patientId, testTypeCode, startsAt)
+      note over Agenda, Notifications
+        Persist the inbox message and pending reminder.
+        Any write failure rolls back the booking transaction.
+      end note
+    else Request or slot unavailable
+      Agenda --> UI: Reject booking
+    end
   end
 end
-opt Booking committed
-  Agenda ->> Notifications: Initiate patient notification and reminder scheduling
+alt Booking committed
   Agenda --> UI: Return BOOKED appointment
   UI --> Admissions: Show reservation confirmation
+else Booking rejected or rolled back
+  UI --> Admissions: Show the booking error
+end
+opt A reminder is due after commit
+  Job -> Notifications: sendDueReminders()
+  note over Job, Notifications
+    Retry pending deliveries on the next job run.
+  end note
 end
 @enduml
 
@@ -103,6 +129,7 @@ class Slot <<value object>> {
 class Appointment {
   id : long
   requestId : long
+  patientId : String
   bookedAt : Instant
   status : AppointmentStatus
 }
@@ -135,6 +162,7 @@ note right of Appointment
   The hospital-local date of bookedAt selects
   the schedule version when the slot is reserved.
   Later changes preserve the stored slot and status.
+  patientId is retained for notifications and CU-01.
 end note
 note bottom of WaitingListEntry
   References a diagnostic request by its identifier.
