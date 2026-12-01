@@ -22,7 +22,9 @@ note bottom of Booking
   and notify the patient once the booking commits.
   Alternatives: no compatible slots or user leaves the search.
   Exceptions: the request is no longer pending or a concurrent
-  booking occupies the slot. The reservation is rejected.
+  booking occupies the slot. The reservation is rejected
+  and existing records are preserved.
+  Only admissions staff can submit a booking.
 end note
 @enduml
 
@@ -75,6 +77,7 @@ end
 @enduml
 
 @startuml cu-13-classes
+!pragma layout smetana
 title Scheduling domain - CU-13 design
 hide empty members
 skinparam classAttributeIconSize 0
