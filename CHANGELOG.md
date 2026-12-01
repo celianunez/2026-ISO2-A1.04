@@ -25,6 +25,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-patient
 - New module (iteration 2): `pom.xml` and packages. `IPatientService` contract (`lookUp` with the outcomes `LOCAL_MATCH`, `HCE_MATCH`, `NOT_FOUND`, `HCE_UNAVAILABLE`; `register`, `update`, `deactivate`, `findById`, `search`), `PatientDto`, `PatientDataDto`, `Sex`, `PatientSearchCriteria`, `PatientLookupDto`, `LookupOutcome`, `DuplicatePatientException`, `InvalidPatientException` (#65).
 - CU-12-S: patient lookup with HCE fallback, registration, updates and logical deactivation, with admissions authorization and audit entries (#71).
+- CU-12-C: patients page in `radio-app/static/cu-12/` (admissions only): lookup by identifier, registration prefilled from HCE or by hand when HCE is unavailable, editing, logical deactivation with confirmation and search of the local records, via `js/api.js`, with client tests (#70).
 
 ### radio-request
 - New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
