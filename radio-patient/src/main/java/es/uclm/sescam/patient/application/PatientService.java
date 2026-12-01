@@ -20,13 +20,17 @@ import es.uclm.sescam.patient.api.PatientSearchCriteria;
 import es.uclm.sescam.patient.api.Sex;
 import es.uclm.sescam.patient.domain.Patient;
 import es.uclm.sescam.patient.infrastructure.PatientRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -44,11 +48,19 @@ public class PatientService implements IPatientService {
     private final PatientRepository patients;
     private final IHceGateway hce;
     private final IAuditService audit;
+    private final Clock clock;
 
-    public PatientService(PatientRepository patients, IHceGateway hce, IAuditService audit) {
+    @Autowired
+    public PatientService(PatientRepository patients, IHceGateway hce, IAuditService audit,
+            ObjectProvider<Clock> clocks) {
+        this(patients, hce, audit, clocks.getIfUnique(() -> Clock.system(ZoneId.of("Europe/Madrid"))));
+    }
+
+    PatientService(PatientRepository patients, IHceGateway hce, IAuditService audit, Clock clock) {
         this.patients = patients;
         this.hce = hce;
         this.audit = audit;
+        this.clock = clock;
     }
 
     @Override
@@ -170,7 +182,7 @@ public class PatientService implements IPatientService {
         return identifier;
     }
 
-    private static PatientDataDto validateData(PatientDataDto data) {
+    private PatientDataDto validateData(PatientDataDto data) {
         if (data == null) {
             throw new InvalidPatientException("name", "The patient name is required");
         }
@@ -178,7 +190,7 @@ public class PatientService implements IPatientService {
         if (name.isEmpty()) {
             throw new InvalidPatientException("name", "The patient name is required");
         }
-        if (data.birthDate() == null || data.birthDate().isAfter(LocalDate.now())) {
+        if (data.birthDate() == null || data.birthDate().isAfter(LocalDate.now(clock))) {
             throw new InvalidPatientException("birthDate", "The birth date is required and cannot be in the future");
         }
         Sex sex = data.sex() == null ? Sex.UNKNOWN : data.sex();

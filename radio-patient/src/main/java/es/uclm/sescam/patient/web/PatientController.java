@@ -85,6 +85,12 @@ public class PatientController {
         return Map.of("error", "bad_request", "message", failure.getMessage(), "field", "identifier");
     }
 
+    @ExceptionHandler(NotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Map<String, String> patientNotFound(NotFoundException failure) {
+        return Map.of("error", "not_found", "message", failure.getMessage());
+    }
+
     public record RegistrationBody(String identifier, String name, LocalDate birthDate, Sex sex, String address,
             String phone) {
     }
