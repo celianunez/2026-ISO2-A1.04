@@ -53,6 +53,7 @@ public interface IConfigurationService {
      * @param validFrom first day on which the new schedule applies; today or later
      * @throws InvalidParameterException if a closing time is not after its opening time, a weekday is repeated or
      *                                   {@code validFrom} is in the past
+     * @throws org.springframework.security.access.AccessDeniedException if the caller is not an administrator
      */
     void updateRoomSchedule(String room, List<OpeningHoursDto> schedule, LocalDate validFrom);
 
@@ -63,6 +64,7 @@ public interface IConfigurationService {
      * @param validFrom first day on which the new policy applies; today or later
      * @throws InvalidParameterException if a value is negative, the minimum notice exceeds the maximum horizon or
      *                                   {@code validFrom} is in the past
+     * @throws org.springframework.security.access.AccessDeniedException if the caller is not an administrator
      */
     void updateAppointmentPolicy(AppointmentPolicyDto policy, LocalDate validFrom);
 
@@ -73,6 +75,7 @@ public interface IConfigurationService {
      * @param validFrom first day on which the new levels apply; today or later
      * @throws InvalidParameterException if the list is empty, a code or rank is repeated or {@code validFrom} is in
      *                                   the past
+     * @throws org.springframework.security.access.AccessDeniedException if the caller is not an administrator
      */
     void updatePriorityLevels(List<PriorityLevelDto> levels, LocalDate validFrom);
 
@@ -82,6 +85,7 @@ public interface IConfigurationService {
      * @param leadTime  new lead time; positive
      * @param validFrom first day on which the new lead time applies; today or later
      * @throws InvalidParameterException if the lead time is zero or negative or {@code validFrom} is in the past
+     * @throws org.springframework.security.access.AccessDeniedException if the caller is not an administrator
      */
     void updateReminderLeadTime(Duration leadTime, LocalDate validFrom);
 }
