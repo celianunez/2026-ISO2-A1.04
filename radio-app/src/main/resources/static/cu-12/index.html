@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Patients · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .patients { display: grid; gap: 1rem; }
+        fieldset { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .inline { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
+        .inline > div { flex: 1 1 14rem; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; }
+        .check { display: flex; align-items: center; gap: .4rem; font-weight: 400; }
+        .check input { width: auto; }
+        .card { display: grid; gap: .6rem; padding: .9rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .card h2 { margin: 0; font-size: 1.1rem; }
+        .card dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: 0; }
+        .card dt { color: var(--muted); }
+        .card dd { margin: 0; }
+        .notice { margin: 0; color: var(--muted); }
+        .actions, .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .form-actions { margin-top: 1rem; }
+        .results { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+        .results > li { display: flex; justify-content: space-between; align-items: center; gap: .6rem;
+            padding: .5rem .8rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Patients</h1>
+        <p id="cu-12-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <section id="cu-12-admin" class="patients" aria-label="Patients" hidden>
+            <form id="cu-12-lookup" novalidate>
+                <fieldset>
+                    <legend>Find a patient by identifier</legend>
+                    <div class="inline">
+                        <div>
+                            <label for="cu-12-identifier">Identifier (health card number)</label>
+                            <input id="cu-12-identifier" name="identifier" type="text" autocomplete="off" placeholder="DEMO-PATIENT-001" required>
+                        </div>
+                        <button id="cu-12-find" type="submit">Find patient</button>
+                    </div>
+                </fieldset>
+            </form>
+
+            <article id="cu-12-record" class="card" aria-labelledby="cu-12-record-title" hidden>
+                <h2 id="cu-12-record-title"></h2>
+                <p id="cu-12-record-notice" class="notice"></p>
+                <dl id="cu-12-record-details"></dl>
+                <div class="actions">
+                    <button id="cu-12-edit" type="button" class="secondary">Edit data</button>
+                    <button id="cu-12-deactivate" type="button">Deactivate patient</button>
+                </div>
+            </article>
+
+            <form id="cu-12-form" novalidate hidden>
+                <fieldset>
+                    <legend id="cu-12-legend">Register patient</legend>
+                    <p id="cu-12-form-notice" class="notice"></p>
+                    <div class="fields">
+                        <div>
+                            <label for="cu-12-form-identifier">Identifier</label>
+                            <input id="cu-12-form-identifier" name="identifier" type="text" readonly>
+                        </div>
+                        <div>
+                            <label for="cu-12-name">Full name</label>
+                            <input id="cu-12-name" name="name" type="text" autocomplete="off" required>
+                        </div>
+                        <div>
+                            <label for="cu-12-birth-date">Date of birth</label>
+                            <input id="cu-12-birth-date" name="birthDate" type="date" required>
+                        </div>
+                        <div>
+                            <label for="cu-12-sex">Sex</label>
+                            <select id="cu-12-sex" name="sex">
+                                <option value="UNKNOWN">Unknown</option>
+                                <option value="FEMALE">Female</option>
+                                <option value="MALE">Male</option>
+                                <option value="OTHER">Other</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="cu-12-address">Address</label>
+                            <input id="cu-12-address" name="address" type="text" autocomplete="off">
+                        </div>
+                        <div>
+                            <label for="cu-12-phone">Phone</label>
+                            <input id="cu-12-phone" name="phone" type="tel" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button id="cu-12-save" type="submit">Register patient</button>
+                        <button id="cu-12-cancel" type="button" class="secondary">Cancel</button>
+                    </div>
+                </fieldset>
+            </form>
+
+            <form id="cu-12-search" novalidate>
+                <fieldset>
+                    <legend>Search the local patients</legend>
+                    <div class="inline">
+                        <div>
+                            <label for="cu-12-text">Start of the identifier or part of the name</label>
+                            <input id="cu-12-text" name="text" type="search" autocomplete="off">
+                        </div>
+                        <label class="check" for="cu-12-include-inactive"><input id="cu-12-include-inactive" name="includeInactive" type="checkbox"> Include inactive patients</label>
+                        <button id="cu-12-search-button" type="submit" class="secondary">Search</button>
+                    </div>
+                </fieldset>
+            </form>
+            <ul id="cu-12-results" class="results" aria-label="Search results"></ul>
+        </section>
+    </main>
+    <script type="module" src="./cu-12.js"></script>
+</body>
+</html>
