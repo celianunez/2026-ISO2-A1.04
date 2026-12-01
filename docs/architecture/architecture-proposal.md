@@ -92,9 +92,9 @@ This table is the list of `<dependency>` entries between our modules in each `po
 |--------|------------|-----------------|
 | C1 `radio-auth` | sso-adapter, audit | `ISsoGateway`, `IAuditService` |
 | C2 `radio-configuration` | audit | `IAuditService` |
-| C3 `radio-catalogue` | – | – |
+| C3 `radio-catalogue` | audit (P-12) | `IAuditService` |
 | C4 `radio-patient` | hce-adapter, audit | `IHceGateway`, `IAuditService` |
-| C5 `radio-request` | patient, catalogue, audit | `IPatientService`, `ICatalogueService`, `IAuditService` |
+| C5 `radio-request` | patient, catalogue, configuration (D-41), audit | `IPatientService`, `ICatalogueService`, `IConfigurationService`, `IAuditService` |
 | C6 `radio-scheduling` | request, patient, catalogue, configuration, notification | `IRequestService`, `IPatientService`, `ICatalogueService`, `IConfigurationService`, `INotificationService` |
 | C7 `radio-execution` | scheduling, request | `ISchedulingService`, `IRequestService` |
 | C8 `radio-report` | request, execution, image, notification, audit | `IRequestService`, `IExecutionService`, `IImageService`, `INotificationService`, `IAuditService` |
@@ -111,8 +111,8 @@ This table is the list of `<dependency>` entries between our modules in each `po
 
 | Level | Modules |
 |:-----:|---------|
-| 0 | audit, catalogue, metrics, sso-adapter, hce-adapter, pacs-adapter |
-| 1 | auth, configuration, patient, image |
+| 0 | audit, metrics, sso-adapter, hce-adapter, pacs-adapter |
+| 1 | auth, catalogue, configuration, patient, image |
 | 2 | request, notification |
 | 3 | scheduling, jobs |
 | 4 | execution, feedback |

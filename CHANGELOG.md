@@ -7,11 +7,38 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-auth
+- Load dev/demo seed data during singleton initialization so logins do not fail with `no_role` immediately after startup (#97).
+- Contract test of `IAuthenticationService`: `AuthenticationServiceContractTest` with the SSO simulator, the roles of CU-18 and the audit log on H2 (login with roles, invalid token, no role or inactive user, SSO unreachable, current user, logout; every attempt audited) (O4 of the CFG-01 gate, #101).
+
+### radio-catalogue
+- Load dev/demo catalogue seed data during singleton initialization so the initial test types are available before accepting requests (#97).
+
+### radio-configuration
+- Add HTTP authorization and audit tests for configuration updates and a persistence-backed `IConfigurationService` contract test (#99, #100).
+- Load dev/demo configuration seed data during singleton initialization so default parameters are available before accepting requests (#97).
+
+### radio-hce-adapter
+- New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
+- CU-21-S: `SimulatedHceGateway` with fictitious patients and failure mode (`radio.hce.simulator.down`), in-memory latest failures, `GET /api/hce/status` for administrators, and contract/unit/web tests (#68).
+- CU-21-C: integration status page in `radio-app/static/cu-21/` (administrator only), showing connection state and latest failures via `js/api.js`, with client tests (#67).
+
+### radio-patient
+- New module (iteration 2): `pom.xml` and packages. `IPatientService` contract (`lookUp` with the outcomes `LOCAL_MATCH`, `HCE_MATCH`, `NOT_FOUND`, `HCE_UNAVAILABLE`; `register`, `update`, `deactivate`, `findById`, `search`), `PatientDto`, `PatientDataDto`, `Sex`, `PatientSearchCriteria`, `PatientLookupDto`, `LookupOutcome`, `DuplicatePatientException`, `InvalidPatientException` (#65).
+
 ### radio-request
+- New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
 - CU-06 analysis diagram (`docs/diagrams/iter02/cu-06.puml`, block `cu-06-analysis`) (#72).
+
+### radio-sso-adapter
+- Contract test of `ISsoGateway`: `SsoGatewayContractTest` depends only on the `api`, so a real adapter can reuse it; `SimulatedSsoGatewayContractTest` runs it against the simulator (O4 of the CFG-01 gate, #101).
+
+### Build
+- Parent POM and `radio-app`: modules `radio-hce-adapter`, `radio-patient` and `radio-request` (#65).
 
 ### Documentation
 - Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
+- D-41: `radio-request` depends on `radio-configuration` (priority levels); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated, and `radio-catalogue` moved to level 1 there (it depends on `radio-audit`, P-12) (#65).
 
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
 
@@ -78,6 +105,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `DECISIONS.md` v0.6 (#77): D-25 to D-29 accepted asynchronously and P-01 to P-13 resolved by D-27; new D-30 (audit of configuration changes with the new value), D-31 (initial configuration values), D-32 (cancellation until 24 h before), D-33 (robustness diagram as the analysis model of every use case), D-34 (CU-21-C is the integration status page) and D-35 (decisions and specification reviews without meetings).
 - `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
 - `DECISIONS.md` v0.7: D-36, the reviewers of pull requests and specifications are Carlos, Pablo and David, never the author (replaces who reviews in D-26 and D-29); `AGENTS.md`, `CONTEXT.md`, `CONTRIBUTING.md`, `static/README.md` and the three plans (v1.2) aligned.
+
 
 ## [0.1.0] - 2026-11-10 — CFG-00 · functional baseline
 

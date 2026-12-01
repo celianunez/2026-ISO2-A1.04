@@ -54,7 +54,7 @@ Allowed dependencies between modules (architecture proposal §5 + P-12). Every m
 | auth | sso-adapter, audit |
 | patient | hce-adapter, audit |
 | image | pacs-adapter, audit |
-| request | patient, catalogue, audit |
+| request | patient, catalogue, configuration, audit (D-41) |
 | notification | configuration, catalogue |
 | scheduling | request, patient, catalogue, configuration, notification |
 | jobs | notification, request |
