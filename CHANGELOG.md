@@ -7,6 +7,15 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-notification
+- New module (iteration 3): `pom.xml` and packages. `INotificationService` contract (`notify`, `scheduleReminder`, `cancelReminder`, `sendDueReminders`, `getInbox`), `NotificationDto`, `NotificationType`; rows written in the transaction of the caller and delivered later by `radio-jobs` (D-43).
+
+### radio-scheduling
+- New module (iteration 3): `pom.xml` and packages. `ISchedulingService` contract for CU-13, CU-01 and CU-26 (`findFreeSlots`, `book`, `getPatientAppointments`, `confirm`, `cancel`, `requestChange`, `reschedule`, `getPendingChangeRequests`, `acceptChange`, `rejectChange`), `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException`.
+
+### radio-jobs
+- New module (iteration 3): `pom.xml` and packages (timer of CU-02; it provides no interface).
+
 ### radio-auth
 - Load dev/demo seed data during singleton initialization so logins do not fail with `no_role` immediately after startup (#97).
 
@@ -27,12 +36,15 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-request
 - New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
+- `IRequestService` adds `findById`, `markScheduled` and `markUnscheduled` (join the caller's transaction, audited), and `IllegalStatusTransitionException` (iteration 3 contracts, D-26).
 
 ### Build
 - Parent POM and `radio-app`: modules `radio-hce-adapter`, `radio-patient` and `radio-request` (#65).
+- Parent POM and `radio-app`: modules `radio-notification`, `radio-scheduling` and `radio-jobs` (iteration 3 contracts).
 
 ### Documentation
 - Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
+- D-42 (`radio-scheduling` depends on `radio-audit`, atomic audit of bookings) and D-43 (notifications written in the transaction of the change, delivered by `radio-jobs`); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (iteration 3 contracts).
 
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
 
