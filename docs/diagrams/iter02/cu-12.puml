@@ -24,14 +24,150 @@ note bottom of Manage
   A1: update the existing local record.
   A2: confirm logical deactivation.
   A3: if HCE is unavailable, show a warning and allow
-      manual entry; CU-21 records the integration failure.
+      manual entry. CU-21 keeps the operational failure;
+      CU-12 records the audit failure (D-08).
   E1/E2/E3: reject missing fields, duplicates or writes
       without the admissions role; leave the data unchanged.
 end note
 
 note bottom of Patient
-  When a patient exists in HCE, HCE is the source of truth
-  for its data (D-27). Inactive records retain their history
-  and are ineligible for new appointments.
+  HCE supplies the values for registration when available
+  (P-01, D-27). After registration, admissions can edit the
+  local record. Inactive records retain their history and
+  are ineligible for new appointments.
+end note
+@enduml
+
+@startuml cu-12-server-sequence
+title CU-12-S - Patient lookup and registration
+actor "Admissions staff" as Admissions
+boundary "Patients page" as Page
+control "PatientController" as Controller
+control "PatientService" as Service
+participant "PatientRepository" as Store
+participant "IHceGateway" as Hce
+participant "IAuditService" as Audit
+participant "Spring Security" as Security
+
+Admissions -> Page : Search by identifier
+Page -> Controller : GET /api/patients/lookup/{identifier}
+Controller -> Service : lookUp(identifier)
+Service -> Store : findById(identifier)
+alt Local record exists
+    Service -> Audit : record the patient-data read
+    Service --> Controller : LOCAL_MATCH (active or inactive)
+else Local record missing
+    Service -> Hce : findPatient(identifier)
+    alt HCE match
+        Service -> Audit : record the patient-data read
+        Service --> Controller : HCE_MATCH with prefill
+    else No HCE match
+        Service --> Controller : NOT_FOUND
+    else HCE unavailable
+        note over Hce: Keep the failure for the status page (CU-21)
+        Service -> Audit : record(actor, action, resource, FAILURE)
+        Service --> Controller : HCE_UNAVAILABLE
+    end
+end
+Controller --> Page : 200 with lookup outcome
+
+alt Admissions confirms registration
+    Admissions -> Page : Confirm details
+    Page -> Controller : POST /api/patients
+    Controller -> Security : Check ADMISSIONS role
+    alt E3: Caller lacks ADMISSIONS role
+        Security --> Page : 403 Forbidden
+    else Authorized caller
+        Security --> Controller : Authorized
+        Controller -> Service : register(identifier, data)
+        Service -> Service : Validate mandatory fields and formats
+        opt Input is valid
+            Service -> Store : existsById(identifier), including inactive records
+            Store --> Service : Identifier already in use or available
+        end
+        alt E1 or E2: Invalid data or duplicate identifier
+            Service --> Controller : Validation or duplicate error
+            Controller --> Page : 400; keep existing data
+        else Valid input and available identifier
+            group Atomic write
+                Service -> Store : Insert active patient (unique identifier constraint)
+                Service -> Audit : recordInCurrentTransaction(actor, CREATE, patient resource)
+            end
+            Service --> Controller : Local patient
+            Controller --> Page : 201 with local patient
+        end
+    end
+else Admissions cancels
+    Page --> Admissions : Return without saving
+end
+
+note over Service, Audit
+  On update, preserve the identifier and active flag.
+  On deactivation, preserve history; an inactive record
+  stays inactive on retries. Audit writes in the same
+  transaction so data and audit roll back together.
+end note
+@enduml
+
+@startuml cu-12-server-classes
+title CU-12-S - Proposed server classes
+hide empty members
+
+package radio-patient {
+    class PatientController <<web>> {
+        +lookUp(identifier)
+        +get(identifier)
+        +search(text, includeInactive)
+        +register(body)
+        +update(identifier, body)
+        +deactivate(identifier)
+    }
+    interface IPatientService <<api>> {
+        +lookUp(identifier): PatientLookupDto
+        +register(identifier, data): PatientDto
+        +update(identifier, data): PatientDto
+        +deactivate(identifier): void
+        +findById(identifier): Optional<PatientDto>
+        +search(criteria): List<PatientDto>
+    }
+    class PatientService <<application>>
+    interface PatientRepository <<infrastructure>>
+    class Patient <<domain>> {
+        -identifier: String
+        -active: boolean
+        -name: String
+        -birthDate: LocalDate
+        -sex: Sex
+        -address: String
+        -phone: String
+    }
+}
+package radio-hce-adapter {
+    interface IHceGateway <<api>>
+}
+package radio-audit {
+    interface IAuditService <<api>>
+}
+
+PatientController --> IPatientService : admissions HTTP access
+PatientService ..|> IPatientService
+PatientService --> PatientRepository : local records
+PatientRepository --> Patient : persists
+PatientService --> IHceGateway : consults after local miss
+PatientService --> IAuditService : audits reads and writes
+
+note right of Patient
+  The identifier is immutable and unique
+  even after logical deactivation.
+  P-01 (D-27): at registration, prefill with the values
+  supplied by HCE and let admissions complete missing fields.
+  Once registered, the local copy is the working record.
+  Admissions can edit its demographic and contact data
+  through update, including fields initially supplied by HCE.
+end note
+
+note bottom of IPatientService
+  Internal reads may serve other use cases under
+  their own authorization. They remain auditable.
 end note
 @enduml
