@@ -422,3 +422,73 @@ test('C-17 a write answered with 403 shows the message of the server and hides t
     assert.equal(page.status.textContent, 'You are not allowed to do this.');
     assert.equal((await demo('/api/patients/DEMO-PATIENT-001')).name, 'Demo Patient One');
 });
+
+/** Search with the given text and inactive flag; returns the labels of the results. */
+async function searchFor(page, text, includeInactive) {
+    page.el['cu-12-text'].value = text;
+    page.el['cu-12-include-inactive'].checked = includeInactive;
+    await page.search();
+    return page.results.children.map(item => item.children[0].textContent);
+}
+
+/** Clicks the *Open* button of the result with that identifier. */
+function openResult(page, identifier) {
+    const item = page.results.children.find(row => row.children[0].textContent.includes('(' + identifier + ')'));
+    assert.ok(item, identifier + ' is in the results');
+    item.children[1].events.click();
+}
+
+test('C-18 a result reopened after a deactivation shows the patient as inactive', async () => {
+    const page = await start();
+    await searchFor(page, 'demo', true);
+    openResult(page, 'DEMO-PATIENT-001');
+    assert.equal(page.details().Status, 'Active');
+
+    await page.click('cu-12-deactivate');
+
+    assert.equal(page.requests.at(-1), 'GET /api/patients?text=demo&includeInactive=true');   // the list is refreshed
+    assert.ok(page.results.children.some(row =>
+        row.children[0].textContent === 'Demo Patient One (DEMO-PATIENT-001) · inactive'));
+    openResult(page, 'DEMO-PATIENT-001');
+    assert.equal(page.details().Status, 'Inactive');
+    assert.equal(page.el['cu-12-deactivate'].hidden, true);
+    assert.match(page.el['cu-12-record-notice'].textContent, /cannot receive new appointments/);
+});
+
+test('C-19 a deactivated patient leaves a search without inactive patients', async () => {
+    const page = await start();
+    assert.deepEqual(await searchFor(page, 'demo', false), ['Demo Patient One (DEMO-PATIENT-001)']);
+    openResult(page, 'DEMO-PATIENT-001');
+
+    await page.click('cu-12-deactivate');
+
+    assert.equal(page.requests.at(-1), 'GET /api/patients?text=demo&includeInactive=false');
+    assert.equal(page.results.children.length, 0);
+    assert.equal(page.status.textContent, 'Patient deactivated: Demo Patient One.');   // the refresh keeps the message
+});
+
+test('C-20 a result reopened after an edit shows the new details', async () => {
+    const page = await start();
+    await searchFor(page, 'demo', false);
+    openResult(page, 'DEMO-PATIENT-001');
+
+    page.click('cu-12-edit');
+    page.el['cu-12-phone'].value = '600000999';
+    await page.save();
+
+    assert.equal(page.requests.at(-1), 'GET /api/patients?text=demo&includeInactive=false');
+    page.click('cu-12-cancel');   // leave whatever is on screen, then reopen from the list
+    openResult(page, 'DEMO-PATIENT-001');
+    assert.equal(page.details().Phone, '600000999');
+    assert.equal(page.status.textContent, '');
+});
+
+test('C-21 without a previous search a change does not ask for the list', async () => {
+    const page = await start();
+    await page.find('DEMO-PATIENT-001');
+
+    await page.click('cu-12-deactivate');
+
+    assert.equal(page.requests.some(request => request.startsWith('GET /api/patients?')), false);
+    assert.equal(page.results.children.length, 0);
+});

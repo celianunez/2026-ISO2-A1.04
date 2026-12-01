@@ -123,8 +123,9 @@ export async function startPatientsPage(document, request, options = {}) {
         address: byId('cu-12-address'),
         phone: byId('cu-12-phone'),
     };
-    let current = null;   // the patient shown in the record, as the server returned it
-    let mode = null;      // 'register' or 'edit' while the form is open
+    let current = null;      // the patient shown in the record, as the server returned it
+    let mode = null;         // 'register' or 'edit' while the form is open
+    let lastSearch = null;   // query of the results on screen, repeated after every change
     let busy = false;
 
     function show(message, isError = false) {
@@ -258,6 +259,22 @@ export async function startPatientsPage(document, request, options = {}) {
         return item;
     }
 
+    /** Runs the search and shows its results; returns how many patients it found. */
+    async function search(query) {
+        const patients = await request(BASE + '?' + query);
+        lastSearch = query;
+        results.replaceChildren(...patients.map(renderResult));
+        return patients.length;
+    }
+
+    /**
+     * After a registration, an update or a deactivation the results on screen are stale: a result opened later would
+     * show the old data or status. Repeat the last search, so the list matches the server again.
+     */
+    async function refreshResults() {
+        if (lastSearch !== null) await search(lastSearch);
+    }
+
     byId('cu-12-lookup').addEventListener('submit', event => {
         event.preventDefault();
         if (busy) return;
@@ -288,6 +305,7 @@ export async function startPatientsPage(document, request, options = {}) {
                     : await request(BASE, {method: 'POST', body: {identifier, ...data}});
             showRecord(patient);
             show((editing ? 'Patient updated: ' : 'Patient registered: ') + patient.name + '.');
+            await refreshResults();
         });
     });
 
@@ -317,6 +335,7 @@ export async function startPatientsPage(document, request, options = {}) {
             await request(path + '/deactivate', {method: 'POST'});
             showRecord(await request(path));
             show('Patient deactivated: ' + patient.name + '.');
+            await refreshResults();
         });
     });
 
@@ -328,9 +347,8 @@ export async function startPatientsPage(document, request, options = {}) {
             includeInactive: String(byId('cu-12-include-inactive').checked),
         });
         return run(async () => {
-            const patients = await request(BASE + '?' + query.toString());
-            results.replaceChildren(...patients.map(renderResult));
-            show(patients.length ? '' : 'No patients found.');
+            const found = await search(query.toString());
+            show(found ? '' : 'No patients found.');
         });
     });
 
