@@ -24,13 +24,23 @@ import static org.mockito.Mockito.when;
 class CatalogueSeedDataTest {
 
     private final TestTypeRepository repository = mock(TestTypeRepository.class);
-    private final CatalogueSeedData seed = new CatalogueSeedData(repository);
+    private final org.springframework.transaction.support.TransactionTemplate transaction =
+            mock(org.springframework.transaction.support.TransactionTemplate.class);
+    private final CatalogueSeedData seed = new CatalogueSeedData(repository, transaction);
+
+    CatalogueSeedDataTest() {
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.function.Consumer<org.springframework.transaction.TransactionStatus> action = invocation.getArgument(0);
+            action.accept(mock(org.springframework.transaction.TransactionStatus.class));
+            return null;
+        }).when(transaction).executeWithoutResult(org.mockito.ArgumentMatchers.any());
+    }
 
     @Test
     void anEmptyCatalogueGetsFictitiousTestTypesOfEveryModality() {
         when(repository.count()).thenReturn(0L);
 
-        seed.run();
+        seed.afterSingletonsInstantiated();
 
         ArgumentCaptor<TestType> saved = ArgumentCaptor.forClass(TestType.class);
         verify(repository, times(5)).save(saved.capture());
@@ -47,7 +57,7 @@ class CatalogueSeedDataTest {
     void anExistingCatalogueIsLeftUntouched() {
         when(repository.count()).thenReturn(3L);
 
-        seed.run();
+        seed.afterSingletonsInstantiated();
 
         verify(repository).count();
         verify(repository, never()).save(any());

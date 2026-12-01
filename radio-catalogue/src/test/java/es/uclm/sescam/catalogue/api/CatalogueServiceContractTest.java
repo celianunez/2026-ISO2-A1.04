@@ -55,6 +55,9 @@ class CatalogueServiceContractTest {
     @Autowired
     private TestTypeRepository repository;
 
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager txManager;
+
     /**
      * The test is not transactional (each change commits on its own, like in production), so the
      * tables are emptied here. This is test cleanup only: the catalogue deactivates instead of
@@ -195,15 +198,21 @@ class CatalogueServiceContractTest {
 
     @Test
     void theSeedLoadsFictitiousTestTypesThatCanBeRequested() {
-        new CatalogueSeedData(repository).run();
+        seedCatalog();
 
         assertThat(catalogue.listActiveTestTypes()).extracting(TestTypeDto::code)
                 .containsExactly("US-ABD", "RX-THORAX", "CT-HEAD", "MR-KNEE", "MG-BREAST");
         assertThat(catalogue.isRequestable("RX-THORAX")).isTrue();
         assertThat(countAuditEntries("catalogue/")).isZero();
 
-        new CatalogueSeedData(repository).run();
+        seedCatalog();
         assertThat(catalogue.listActiveTestTypes()).hasSize(5);
+    }
+
+    private void seedCatalog() {
+        org.springframework.transaction.support.TransactionTemplate tx =
+                new org.springframework.transaction.support.TransactionTemplate(txManager);
+        new CatalogueSeedData(repository, tx).afterSingletonsInstantiated();
     }
 
     private long countAuditEntries(String resourcePrefix) {
