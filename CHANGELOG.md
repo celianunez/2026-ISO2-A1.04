@@ -7,8 +7,13 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-configuration
+- Add HTTP authorization and audit tests for configuration updates and a persistence-backed `IConfigurationService` contract test (#99, #100).
+
 ### radio-hce-adapter
 - New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
+- CU-21-S: `SimulatedHceGateway` with fictitious patients and failure mode (`radio.hce.simulator.down`), in-memory latest failures, `GET /api/hce/status` for administrators, and contract/unit/web tests (#68).
+- CU-21-C: integration status page in `radio-app/static/cu-21/` (administrator only), showing connection state and latest failures via `js/api.js`, with client tests (#67).
 
 ### radio-patient
 - New module (iteration 2): `pom.xml` and packages. `IPatientService` contract (`lookUp` with the outcomes `LOCAL_MATCH`, `HCE_MATCH`, `NOT_FOUND`, `HCE_UNAVAILABLE`; `register`, `update`, `deactivate`, `findById`, `search`), `PatientDto`, `PatientDataDto`, `Sex`, `PatientSearchCriteria`, `PatientLookupDto`, `LookupOutcome`, `DuplicatePatientException`, `InvalidPatientException` (#65).

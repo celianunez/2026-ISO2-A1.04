@@ -1,0 +1,221 @@
+﻿@startuml cu-21-analysis
+title CU-21 - Analysis classes for HCE/admission integration
+allowmixing
+left to right direction
+skinparam classAttributeIconSize 0
+
+actor "Administrator" as Admin
+actor "CU-12 server (admissions)" as Cu12
+class "Integration status page" as Page <<boundary>>
+class "HCE / admission system" as Hce <<boundary>>
+class "HCE integration management" as Manage <<control>>
+class "HCE patient data" as Patient <<entity>>
+class "Integration failure" as Failure <<entity>>
+
+Admin --> Page : opens integration status
+Page --> Manage : requests current status
+Manage --> Failure : reads latest failures
+Manage --> Page : returns availability and failures
+
+Cu12 --> Manage : findPatient(identifier)
+Manage --> Hce : queries FHIR/HL7 (simulated)
+Manage --> Patient : maps response to HCE patient DTO
+Manage --> Failure : records unavailable/failure
+Manage --> Cu12 : returns patient or empty / unavailable
+
+note bottom of Manage
+  Main flow: CU-12 asks IHceGateway for a patient by identifier;
+  adapter queries HCE/admission and returns HcePatientDto.
+  A1: patient not in HCE -> empty result, CU-12 continues manually.
+  E1: HCE unavailable -> HceUnavailableException, failure recorded,
+      rest of system keeps working (D-08).
+  E2: non-administrator cannot read status page (403).
+end note
+
+note bottom of Patient
+  Fictitious FHIR-like fields only. HCE is source of truth when
+  the patient exists there (P-01, D-27). Adapter is replaceable
+  through IHceGateway; simulator supports failure mode.
+end note
+@enduml
+
+@startuml cu-21-sequence
+title CU-21 - HCE lookup and integration status
+actor "CU-12 server" as Cu12
+actor Administrator as Admin
+boundary "CU-21 page\nindex.html + cu-21.js" as Page
+participant "js/api.js" as Api
+participant "Spring Security" as Security
+control HceStatusController as Controller
+control SimulatedHceGateway as Gateway
+boundary "HCE / admission\n(simulated)" as Hce
+
+== CU-12 looks up a patient ==
+Cu12 -> Gateway : findPatient(identifier)
+alt HCE available and patient exists
+    Gateway -> Hce : query patient
+    Hce --> Gateway : FHIR-like patient
+    Gateway --> Cu12 : Optional<HcePatientDto>
+else HCE available and patient missing (A1)
+    Gateway -> Hce : query patient
+    Hce --> Gateway : not found
+    Gateway --> Cu12 : Optional.empty()
+else HCE unavailable (E1)
+    Gateway -> Gateway : record failure, lastCallFailed=true
+    Gateway --> Cu12 : throws HceUnavailableException
+    note right of Cu12
+      Caller records audit failure and allows manual registration (D-08).
+    end note
+end
+
+== Administrator opens integration status ==
+Admin -> Page : Open HCE integration status
+Page -> Api : requireUser(['ADMINISTRATOR'])
+Api -> Security : GET /api/auth/me
+Security --> Api : 200 ADMINISTRATOR
+Api --> Page : user
+Page -> Api : GET /api/hce/status
+Api -> Security : GET with session cookie
+Security -> Controller : status()
+Controller -> Controller : @PreAuthorize hasRole('ADMINISTRATOR')
+Controller -> Gateway : getStatus()
+Gateway --> Controller : HceStatusDto(available, latestFailures)
+Controller --> Api : 200 JSON
+Api --> Page : status
+Page --> Admin : Availability badge and failure table
+
+== E2: non-administrator ==
+Admin -> Page : Physician opens page
+Page -> Api : requireUser(['ADMINISTRATOR'])
+Api --> Page : ApiError 403
+Page --> Admin : Hide data, show forbidden message
+@enduml
+
+@startuml cu-21-classes
+title CU-21 - Design classes and interfaces
+hide empty members
+
+package "radio-app/src/main/resources/static" {
+    class "cu-21/index.html + cu-21.js" as PageJs <<module>> {
+        +startHceStatusPage(document, request, options)
+        +createDemoRequest(sessionRole)
+        -load()
+        -renderFailure(document, failure)
+        -show(message, isError)
+        -showError(error)
+    }
+    class "js/api.js" as ApiJs <<module>> {
+        +request(path, options)
+        +requireUser(roles)
+    }
+}
+
+package radio-hce-adapter {
+    class HceStatusController <<RestController>> {
+        +status(): HceStatusDto
+    }
+    interface IHceGateway <<api>> {
+        +findPatient(identifier): Optional<HcePatientDto>
+        +getStatus(): HceStatusDto
+    }
+    class SimulatedHceGateway <<infrastructure>> {
+        -patientsByIdentifier: Map
+        -failures: Deque
+        -down: boolean
+        -lastCallFailed: boolean
+        +findPatient(identifier): Optional<HcePatientDto>
+        +getStatus(): HceStatusDto
+        -recordFailure(operation, message)
+    }
+    class HcePatientDto <<record>> {
+        +identifier, name, birthDate, sex, address, phone
+    }
+    class HceStatusDto <<record>> {
+        +available: boolean
+        +latestFailures: List<IntegrationFailureDto>
+    }
+    class IntegrationFailureDto <<record>> {
+        +timestamp, operation, message
+    }
+    class HceUnavailableException <<api exception>>
+}
+
+PageJs ..> ApiJs : requireUser, request
+ApiJs ..> HceStatusController : GET /api/hce/status
+HceStatusController --> IHceGateway
+SimulatedHceGateway ..|> IHceGateway
+SimulatedHceGateway ..> HcePatientDto
+SimulatedHceGateway ..> HceStatusDto
+SimulatedHceGateway ..> IntegrationFailureDto
+SimulatedHceGateway ..> HceUnavailableException : throws when down
+IHceGateway ..> HceUnavailableException
+
+note right of HceStatusController
+  Spring Security requires authenticated session for /api/** and
+  @PreAuthorize hasRole('ADMINISTRATOR') for GET /api/hce/status.
+end note
+
+note bottom of SimulatedHceGateway
+  Failure mode: radio.hce.simulator.down=true. Failures keep no
+  patient data. Adapter does not depend on radio-audit; callers
+  record integration failures (D-08).
+end note
+@enduml
+
+@startuml cu-21-sequence-errors
+title CU-21 - Exception and alternative flows
+actor "CU-12 server" as Cu12
+actor Administrator as Admin
+actor Physician as Physician
+boundary "CU-21 page\nindex.html + cu-21.js" as Page
+participant "js/api.js" as Api
+participant "Spring Security" as Security
+control HceStatusController as Controller
+control SimulatedHceGateway as Gateway
+boundary "HCE / admission\n(simulated)" as Hce
+
+== A1: patient not found in HCE ==
+Cu12 -> Gateway : findPatient(unknownId)
+Gateway -> Hce : query patient
+Hce --> Gateway : not found
+Gateway --> Cu12 : Optional.empty()
+note right of Cu12
+  CU-12 continues with manual registration (P-01, D-27).
+end note
+
+== E1: HCE unavailable ==
+Cu12 -> Gateway : findPatient(identifier)
+Gateway -> Gateway : recordFailure(findPatient, "cannot be reached")
+Gateway --> Cu12 : throws HceUnavailableException
+note right of Gateway
+  The adapter records the failure in memory for getStatus().
+  The caller records the audit entry and lets the user go on (D-08).
+end note
+Cu12 -> Cu12 : catch, record audit, allow manual entry
+Admin -> Page : Open integration status
+Page -> Api : GET /api/hce/status
+Api -> Security : authenticated ADMINISTRATOR
+Security -> Controller : status()
+Controller -> Gateway : getStatus()
+Gateway --> Controller : HceStatusDto(available=false, latestFailures)
+Controller --> Api : 200
+Api --> Page : status
+Page --> Admin : Unavailable badge, failure visible
+
+== E2: non-administrator reads status ==
+Physician -> Page : Open integration status
+Page -> Api : requireUser(['ADMINISTRATOR'])
+Api -> Security : GET /api/auth/me
+Security --> Api : 200, roles without ADMINISTRATOR
+Api --> Page : ApiError 403 forbidden
+Page --> Physician : Hide data, clear table, show message
+opt Direct call bypassing the page
+    Api -> Security : GET /api/hce/status
+    Security -> Controller : dispatch
+    Controller -> Controller : @PreAuthorize hasRole('ADMINISTRATOR')
+    Controller --> Api : 403 forbidden
+end
+note over Page, Controller
+  A finished session answers 401 and api.js sends the browser to the login page.
+end note
+@enduml
