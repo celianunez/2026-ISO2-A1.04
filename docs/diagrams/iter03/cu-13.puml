@@ -38,6 +38,7 @@ boundary "Appointments UI/API" as UI
 control "Scheduling service" as Agenda
 participant "Catalogue API" as Catalogue
 participant "Configuration API" as Config
+participant "Clock" as Clock
 participant "Request API" as Requests
 database "Appointment store" as Store
 participant "Notification API" as Notifications
@@ -45,7 +46,12 @@ participant "Notification API" as Notifications
 Admissions -> UI: Select pending request and search dates
 UI -> Agenda: findFreeSlots(testTypeCode, from, to)
 Agenda -> Catalogue: Read compatible room and duration
-Agenda -> Config: Read schedule effective on current booking date
+Agenda -> Clock: Read current instant
+Agenda -> Config: getRoomSchedule(roomCode, prospectiveBookingDate)
+note over Agenda
+  Derive the booking date in the hospital time zone.
+  Use each candidate's weekday within that schedule version.
+end note
 Agenda -> Store: Read occupying reservations in room and date range
 Agenda --> UI: Compatible free slots
 UI --> Admissions: Show available slots
@@ -55,11 +61,16 @@ UI -> Agenda: book(requestId, roomCode, startsAt)
 group Booking transaction
   Agenda -> Requests: Validate pending request and read test type
   Agenda -> Catalogue: Read room and recalculate duration
-  Agenda -> Config: Check opening window from current schedule version
-  Agenda -> Store: Recheck overlaps with concurrency protection
+  Agenda -> Clock: Read bookedAt
+  Agenda -> Config: getRoomSchedule(roomCode, bookingDate)
+  note over Agenda
+    Use the appointment weekday in the selected version.
+    Recheck that the entire slot fits the opening window.
+  end note
+  Agenda -> Store: Recheck overlaps with room and request concurrency checks
   alt Request and slot are valid
-    Agenda -> Store: Save BOOKED appointment with reserved interval
-    Agenda -> Requests: Request transition to SCHEDULED
+    Agenda -> Store: Save BOOKED appointment with slot and bookedAt
+    Agenda -> Requests: markScheduled(requestId)
     note over Agenda, Store
       Commit both changes together.
       Failure before commit rolls back the booking.
@@ -70,7 +81,7 @@ group Booking transaction
   end
 end
 opt Booking committed
-  Agenda ->> Notifications: Trigger patient notification after commit
+  Agenda ->> Notifications: Initiate patient notification and reminder scheduling
   Agenda --> UI: Return BOOKED appointment
   UI --> Admissions: Show reservation confirmation
 end
