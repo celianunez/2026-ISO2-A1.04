@@ -51,6 +51,12 @@ class PatientControllerTest extends PatientTestSupport {
         rejectRegistration(registrationBody("  ", NAME), "identifier");
     }
 
+    @ParameterizedTest(name = "Registration rejects identifier {0} outside one URL segment")
+    @ValueSource(strings = {"DEMO/PATIENT-010", "DEMO%2FPATIENT-010", ".", ".."})
+    void rejectsIdentifiersThatCannotBeAddressedAsOneSegment(String identifier) throws Exception {
+        rejectRegistration(registrationBody(identifier, NAME), "identifier");
+    }
+
     @ParameterizedTest(name = "T-14 {0} receives 403 on {2}")
     @MethodSource("forbiddenRequests")
     void forbidsNonAdmissions(String actor, String role, Endpoint endpoint) throws Exception {

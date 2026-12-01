@@ -35,12 +35,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Implements the CU-12 patient record and its audit trail. */
 @Service
 @Transactional(readOnly = true)
 public class PatientService implements IPatientService {
 
+    private static final Pattern IDENTIFIER_SEGMENT = Pattern.compile("[A-Za-z0-9._~-]+");
     private static final String PATIENT_RESOURCE = "patient/";
     private static final int MAX_IDENTIFIER_LENGTH = IAuditService.MAX_RESOURCE_LENGTH - PATIENT_RESOURCE.length();
     private static final int MAX_TEXT_LENGTH = 255;
@@ -178,6 +180,9 @@ public class PatientService implements IPatientService {
         }
         if (identifier.length() > MAX_IDENTIFIER_LENGTH) {
             throw new InvalidPatientException("identifier", "The patient identifier is too long");
+        }
+        if (!IDENTIFIER_SEGMENT.matcher(identifier).matches() || identifier.equals(".") || identifier.equals("..")) {
+            throw new InvalidPatientException("identifier", "The patient identifier must be a single URL segment");
         }
         return identifier;
     }
