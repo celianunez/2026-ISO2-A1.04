@@ -7,25 +7,22 @@ boundary "Prescription page" as Page
 control "Request controller" as Controller
 control "Request service" as Service
 entity "Diagnostic request" as Request
-entity "Request status" as Status
 entity "Patient (CU-12)" as Patient
 entity "Test type (CU-23)" as TestType
 entity "Priority level (CU-17)" as Priority
 entity "Audit entry" as Audit
 
 Physician --> Page : selects patient and test type,\nenters indication, justification and priority
-Page --> TestType : reads the active test types\nand their warnings
-Page --> Controller : submits the prescription
-Controller --> Service : checks the physician role and creates the request
-Service --> Patient : checks that the patient exists and is active
-Service --> TestType : checks that the test type can be requested
-Service --> Priority : checks that the priority is a configured level
+Page --> Controller : finds the patient, loads the active test types\nand priority levels, submits the prescription
+Controller --> Service : checks the physician role and forwards the request
+Service --> Patient : finds the patient and checks that it is active
+Service --> TestType : reads the active test types and their warnings,\nchecks that the test type can be requested
+Service --> Priority : reads the configured levels,\nchecks the chosen priority
 Service --> Request : creates it as pending appointment
 Service --> Audit : records the new request
 Request "0..*" -- "1" Patient : for
 Request "0..*" -- "1" TestType : of
 Request "0..*" -- "1" Priority : with
-Request "1" -- "1" Status : is in
 
 note bottom of Page
   Main flow: select patient, choose an active test type, read the safety,
@@ -37,8 +34,8 @@ note bottom of Page
   E3: the caller is not a physician: the server denies it.
 end note
 
-note bottom of Status
-  PENDING_APPOINTMENT -> SCHEDULED -> PERFORMED -> REPORTED,
+note bottom of Request
+  Status: PENDING_APPOINTMENT -> SCHEDULED -> PERFORMED -> REPORTED,
   CANCELLED before PERFORMED. Only this module changes it (D-07).
 end note
 @enduml
