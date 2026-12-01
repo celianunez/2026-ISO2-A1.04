@@ -1,14 +1,16 @@
 package es.uclm.sescam.request.api;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Public contract of the diagnostic requests (CU-06; later CU-07, CU-08, CU-13 and CU-15).
  *
  * <p>This module is the only one that changes the status of a request (D-07). The life cycle is
  * {@code PENDING_APPOINTMENT → SCHEDULED → PERFORMED → REPORTED}, and {@code CANCELLED} from any status before
- * {@code PERFORMED}; illegal transitions are rejected. The operations that move a request along the cycle
- * ({@code markScheduled}, {@code markPerformed}…) are added by the contracts of the iterations that need them (D-26).
+ * {@code PERFORMED}; illegal transitions are rejected. The operations that move a request along the cycle are added by
+ * the contracts of the iterations that need them (D-26): {@code markScheduled} and {@code markUnscheduled} in iteration
+ * 3, {@code markPerformed} and {@code markReported} in iteration 4.
  *
  * <p>Permissions are checked with Spring Security (D-09): only physicians create requests. Every new request is
  * audited (D-10).
@@ -43,4 +45,35 @@ public interface IRequestService {
      * @return the requests in {@link RequestStatus#PENDING_APPOINTMENT}, or an empty list if there are none
      */
     List<RequestDto> getPendingForScheduling();
+
+    /**
+     * Finds a request by its id. Other modules use it under their own authorization, for example CU-13 to read the
+     * patient and the test type of the request that admissions is booking.
+     *
+     * @param requestId identifier of the request
+     * @return the request, or empty if no request has that id
+     */
+    Optional<RequestDto> findById(long requestId);
+
+    /**
+     * Moves a request from {@link RequestStatus#PENDING_APPOINTMENT} to {@link RequestStatus#SCHEDULED} because an
+     * appointment has been booked for it (CU-13). It joins the transaction of the caller, so the booking and the change
+     * of status commit or roll back together; the change is audited in that same transaction (D-10, D-40).
+     *
+     * @param requestId identifier of the request
+     * @throws es.uclm.sescam.common.api.NotFoundException if no request has that id
+     * @throws IllegalStatusTransitionException if the request is not {@link RequestStatus#PENDING_APPOINTMENT}
+     */
+    void markScheduled(long requestId);
+
+    /**
+     * Moves a request from {@link RequestStatus#SCHEDULED} back to {@link RequestStatus#PENDING_APPOINTMENT} because
+     * its appointment has been cancelled (CU-01, CU-26), so it returns to the pending list. Same transaction and audit
+     * rules as {@link #markScheduled(long)}.
+     *
+     * @param requestId identifier of the request
+     * @throws es.uclm.sescam.common.api.NotFoundException if no request has that id
+     * @throws IllegalStatusTransitionException if the request is not {@link RequestStatus#SCHEDULED}
+     */
+    void markUnscheduled(long requestId);
 }

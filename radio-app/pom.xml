@@ -53,6 +53,18 @@
             <groupId>es.uclm.sescam</groupId>
             <artifactId>radio-request</artifactId>
         </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-notification</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-scheduling</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-jobs</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
