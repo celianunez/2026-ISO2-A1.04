@@ -39,6 +39,19 @@ class SimulatedHceGatewayTest {
     }
 
     @Test
+    void blankIdentifierDoesNotChangeStatus() {
+        IHceGateway gateway = new SimulatedHceGateway(true);
+
+        assertThat(gateway.findPatient(null)).isEmpty();
+        assertThat(gateway.findPatient("")).isEmpty();
+        assertThat(gateway.findPatient("   ")).isEmpty();
+
+        HceStatusDto status = gateway.getStatus();
+        assertThat(status.available()).isTrue();
+        assertThat(status.latestFailures()).isEmpty();
+    }
+
+    @Test
     void throwsAndRecordsFailureWhenDown() {
         IHceGateway gateway = new SimulatedHceGateway(true);
 

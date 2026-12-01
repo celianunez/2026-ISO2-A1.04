@@ -2,8 +2,6 @@ package es.uclm.sescam.hceadapter.api;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -72,10 +70,11 @@ public abstract class HceGatewayContractTest {
     void getStatusReportsAvailabilityAndNeverFails() {
         HceStatusDto reachable = reachableGateway().getStatus();
         assertThat(reachable.available()).isTrue();
-        assertThat(reachable.latestFailures()).isInstanceOf(List.class);
+        assertThat(reachable.latestFailures()).isEmpty();
 
         HceStatusDto unreachable = unreachableGateway().getStatus();
-        assertThat(unreachable.latestFailures()).isNotNull();
+        assertThat(unreachable.available()).isTrue();
+        assertThat(unreachable.latestFailures()).isEmpty();
     }
 
     @Test

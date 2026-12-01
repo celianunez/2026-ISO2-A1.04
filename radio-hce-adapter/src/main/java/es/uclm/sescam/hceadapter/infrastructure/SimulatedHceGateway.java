@@ -18,12 +18,14 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Simulated HCE / admission system (D-08, CU-21): the only {@link IHceGateway} while {@code radio.adapters.mode} is
- * {@code simulator}.
+ * Simulated HCE / admission system (D-08, CU-21): the only {@link IHceGateway} in iteration 2.
  *
- * <p>It knows a small set of fictitious patients. With {@code radio.hce.simulator.down=true} every call to
- * {@link #findPatient(String)} fails as if HCE could not be reached. Failures are kept in memory so the integration
- * status page (CU-21-C) can show them; the adapter never writes to the audit log, the caller does (D-08).
+ * <p>It knows a small set of fictitious patients. With {@code radio.hce.simulator.down=true} every lookup of a valid
+ * identifier fails as if HCE could not be reached. Failures are kept in memory so the integration status page
+ * (CU-21-C) can show them; the adapter never writes to the audit log, the caller does (D-08).
+ *
+ * <p>This bean is registered unconditionally: a future real adapter will be selected instead with
+ * {@code @ConditionalOnProperty} when it exists (there is no {@code radio.adapters.mode} switch yet).
  */
 @Component
 public class SimulatedHceGateway implements IHceGateway {
@@ -31,6 +33,8 @@ public class SimulatedHceGateway implements IHceGateway {
     static final int MAX_FAILURES = 20;
 
     static final String FIND_PATIENT_OPERATION = "findPatient";
+
+    static final String UNAVAILABLE_MESSAGE = "The HCE / admission system cannot be reached (simulator in failure mode)";
 
     static final List<HcePatientDto> PATIENTS = List.of(
             new HcePatientDto("DEMO-PATIENT-001", "Demo Patient One", LocalDate.of(1980, 1, 1), "female",
@@ -60,15 +64,15 @@ public class SimulatedHceGateway implements IHceGateway {
 
     @Override
     public Optional<HcePatientDto> findPatient(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return Optional.empty();
+        }
         if (down) {
-            recordFailure(FIND_PATIENT_OPERATION, "The HCE / admission system cannot be reached (simulator in failure mode)");
-            throw new HceUnavailableException("The HCE / admission system cannot be reached (simulator in failure mode)");
+            recordFailure(FIND_PATIENT_OPERATION, UNAVAILABLE_MESSAGE);
+            throw new HceUnavailableException(UNAVAILABLE_MESSAGE);
         }
         synchronized (lock) {
             lastCallFailed = false;
-        }
-        if (identifier == null || identifier.isBlank()) {
-            return Optional.empty();
         }
         return Optional.ofNullable(patientsByIdentifier.get(identifier));
     }
