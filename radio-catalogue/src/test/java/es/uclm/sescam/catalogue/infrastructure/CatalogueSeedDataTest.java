@@ -5,11 +5,15 @@ import es.uclm.sescam.catalogue.domain.TestType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -24,13 +28,22 @@ import static org.mockito.Mockito.when;
 class CatalogueSeedDataTest {
 
     private final TestTypeRepository repository = mock(TestTypeRepository.class);
-    private final CatalogueSeedData seed = new CatalogueSeedData(repository);
+    private final TransactionTemplate transaction = mock(TransactionTemplate.class);
+    private final CatalogueSeedData seed = new CatalogueSeedData(repository, transaction);
+
+    CatalogueSeedDataTest() {
+        doAnswer(invocation -> {
+            Consumer<TransactionStatus> action = invocation.getArgument(0);
+            action.accept(mock(TransactionStatus.class));
+            return null;
+        }).when(transaction).executeWithoutResult(any());
+    }
 
     @Test
     void anEmptyCatalogueGetsFictitiousTestTypesOfEveryModality() {
         when(repository.count()).thenReturn(0L);
 
-        seed.run();
+        seed.afterSingletonsInstantiated();
 
         ArgumentCaptor<TestType> saved = ArgumentCaptor.forClass(TestType.class);
         verify(repository, times(5)).save(saved.capture());
@@ -47,7 +60,7 @@ class CatalogueSeedDataTest {
     void anExistingCatalogueIsLeftUntouched() {
         when(repository.count()).thenReturn(3L);
 
-        seed.run();
+        seed.afterSingletonsInstantiated();
 
         verify(repository).count();
         verify(repository, never()).save(any());
