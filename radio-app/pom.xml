@@ -41,6 +41,18 @@
             <groupId>es.uclm.sescam</groupId>
             <artifactId>radio-auth</artifactId>
         </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-hce-adapter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-patient</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-request</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
