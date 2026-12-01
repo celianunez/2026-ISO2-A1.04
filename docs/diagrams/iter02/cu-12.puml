@@ -31,14 +31,15 @@ note bottom of Manage
 end note
 
 note bottom of Patient
-  When a patient exists in HCE, HCE is the source of truth
-  for its data (D-27). Inactive records retain their history
-  and are ineligible for new appointments.
+  HCE supplies the values for registration when available
+  (P-01, D-27). After registration, admissions can edit the
+  local record. Inactive records retain their history and
+  are ineligible for new appointments.
 end note
 @enduml
 
 @startuml cu-12-server-sequence
-title CU-12-S - Patient lookup and registration (draft design)
+title CU-12-S - Patient lookup and registration
 actor "Admissions staff" as Admissions
 boundary "Patients page" as Page
 control "PatientController" as Controller
@@ -46,6 +47,7 @@ control "PatientService" as Service
 participant "PatientRepository" as Store
 participant "IHceGateway" as Hce
 participant "IAuditService" as Audit
+participant "Spring Security" as Security
 
 Admissions -> Page : Search by identifier
 Page -> Controller : GET /api/patients/lookup/{identifier}
@@ -72,18 +74,28 @@ Controller --> Page : 200 with lookup outcome
 alt Admissions confirms registration
     Admissions -> Page : Confirm details
     Page -> Controller : POST /api/patients
-    Controller -> Service : register(identifier, data)
-    Service -> Service : Validate permissions and mandatory fields
-    alt Valid data and unique identifier
-        group Proposed atomic write
-            Service -> Store : Insert active patient
-            Service -> Audit : recordInCurrentTransaction(actor, CREATE, patient resource)
+    Controller -> Security : Check ADMISSIONS role
+    alt E3: Caller lacks ADMISSIONS role
+        Security --> Page : 403 Forbidden
+    else Authorized caller
+        Security --> Controller : Authorized
+        Controller -> Service : register(identifier, data)
+        Service -> Service : Validate mandatory fields and formats
+        opt Input is valid
+            Service -> Store : existsById(identifier), including inactive records
+            Store --> Service : Identifier already in use or available
         end
-        Service --> Controller : Local patient
-        Controller --> Page : 201 with local patient
-    else Invalid data or duplicate identifier
-        Service --> Controller : Validation or duplicate error
-        Controller --> Page : 400; keep existing data
+        alt E1 or E2: Invalid data or duplicate identifier
+            Service --> Controller : Validation or duplicate error
+            Controller --> Page : 400; keep existing data
+        else Valid input and available identifier
+            group Atomic write
+                Service -> Store : Insert active patient (unique identifier constraint)
+                Service -> Audit : recordInCurrentTransaction(actor, CREATE, patient resource)
+            end
+            Service --> Controller : Local patient
+            Controller --> Page : 201 with local patient
+        end
     end
 else Admissions cancels
     Page --> Admissions : Return without saving
@@ -147,9 +159,11 @@ PatientService --> IAuditService : audits reads and writes
 note right of Patient
   The identifier is immutable and unique
   even after logical deactivation.
-  P-01: use HCE values where supplied; propose allowing
-  admissions to complete missing fields locally.
-  Confirm how updates to HCE-supplied values are handled.
+  P-01 (D-27): at registration, prefill with the values
+  supplied by HCE and let admissions complete missing fields.
+  Once registered, the local copy is the working record.
+  Admissions can edit its demographic and contact data
+  through update, including fields initially supplied by HCE.
 end note
 
 note bottom of IPatientService
