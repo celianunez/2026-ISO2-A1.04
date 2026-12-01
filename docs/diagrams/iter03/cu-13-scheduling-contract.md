@@ -1,6 +1,6 @@
 # CU-13-S · Scheduling contract proposal
 
-Iteration 2 design for the Iteration 3 contracts. Review owner: Alejandro.
+Iteration 2 design for the Iteration 3 contracts. Design reviewers: Carlos, Pablo or David (D-36). Alejandro owns the contract and architecture decisions.
 
 ## Use case
 
@@ -16,17 +16,18 @@ AppointmentDto book(long requestId, String roomCode, LocalDateTime startsAt);
 | Type | Proposed fields |
 | --- | --- |
 | `SlotDto` | `String roomCode`, `LocalDateTime startsAt`, `LocalDateTime endsAt` |
-| `AppointmentDto` | `long id`, `long requestId`, `SlotDto slot`, `Instant bookedAt`, `AppointmentStatus status` |
+| `AppointmentDto` | `long id`, `long requestId`, `String patientId`, `SlotDto slot`, `Instant bookedAt`, `AppointmentStatus status` |
 
-Use immutable records. Search dates are inclusive. The service returns available slots ordered by start time and room code, or an empty list when no slot fits. Reject a reversed date range or an unknown test type. The `long requestId` matches `RequestDto.id()` in `develop`. The caller supplies the room and start time for booking. The service validates the room and derives the end time from the catalogue. The calculation of booking policy boundaries for search and booking remains open for review.
+Use immutable records. Search dates are inclusive. The service returns available slots ordered by start time and room code, or an empty list when no slot fits. Reject a reversed date range or an unknown test type. The `long requestId` matches `RequestDto.id()` in `develop`. Only Admissions can search or book. An authenticated caller without the Admissions role receives HTTP 403. The caller supplies the room and start time for booking. `TestTypeDto.room()` is the only compatible room, so the supplied `roomCode` is checked against it. The service derives the end time from the test duration.
 
 ## Booking rules
 
-1. Resolve the test type from the pending request. Read the compatible room and duration through `ICatalogueService.findTestType`. Calculate the end time using that duration.
+1. Resolve the pending request and use its `patientId` to call `IPatientService.findById(patientId)`. Reject the booking before writing anything if the patient is missing or `PatientDto.active()` is false. Use the same `patientId` when saving the appointment so notifications and CU-01 can use it without reading the request module’s tables. Read the test type through `ICatalogueService.findTestType` and calculate the end time from its duration.
 2. Take one timestamp from the injected clock per operation and derive `bookingDate` in the hospital time zone. For a slot search, this is the prospective booking date. Select the weekly schedule version with `IConfigurationService.getRoomSchedule(roomCode, bookingDate)`. Look up the candidate slot’s weekday within that version and require its entire interval to fit within the opening window. Repeat the check at booking because the applicable version or the slot’s availability can change between search and confirmation.
-3. Use half-open intervals. In the same room, an occupying reservation conflicts when `existingStart < candidateEnd` and `candidateStart < existingEnd`. Back-to-back reservations are allowed.
-4. Recheck overlaps inside the booking transaction with concurrency protection for the room and request. Save the appointment as `BOOKED` and coordinate the request's transition to `SCHEDULED` through the public contract of `radio-request`. The appointment and request transition should commit together.
-5. Store the room, reserved interval and the timestamp used to derive `bookingDate`. Existing appointments retain their stored slot and status when the room schedule changes. Initiate the patient notification and reminder scheduling after the transaction commits.
+3. Apply `IConfigurationService.getAppointmentPolicy()` to search and booking. Include only candidate starts at least `minNoticeHours` after the operation timestamp and on or before `bookingDate.plusDays(maxHorizonDays)` in the hospital time zone. The earliest start and the last day are inclusive. Search returns only slots within those bounds. Booking rereads the policy and rejects starts outside them.
+4. Use half-open intervals. In the same room, an occupying reservation conflicts when `existingStart < candidateEnd` and `candidateStart < existingEnd`. Back-to-back reservations are allowed.
+5. Recheck overlaps inside the booking transaction with concurrency protection for the room and request. Save the appointment as `BOOKED` and coordinate the request's transition to `SCHEDULED` through the public contract of `radio-request`. The appointment and request transition should commit together.
+6. Store the room, reserved interval and the timestamp used to derive `bookingDate`. Existing appointments retain their stored slot and status when the room schedule changes. Initiate the patient notification and reminder scheduling after the transaction commits.
 
 ## Schedule versioning boundary ([#95](https://github.com/celianunez/2026-ISO2-A1.04/issues/95))
 
