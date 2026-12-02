@@ -32,7 +32,7 @@ abstract class AbstractSsoFailureLoginFlowIT {
         MockHttpSession session = new MockHttpSession();
 
         mvc.perform(post("/api/auth/login").session(session).contentType(APPLICATION_JSON)
-                        .content("{\"token\":\"token-patient01\"}"))
+                        .content("{\"token\":\"token-DEMO-PATIENT-001\"}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("sso_unavailable"));
 

@@ -26,7 +26,7 @@ class SimulatedSsoGatewayPropertyTest {
 
     @Test
     void legacyDownPropertySelectsUnavailableMode() {
-        assertThatThrownBy(() -> gateway.authenticate("token-patient01"))
+        assertThatThrownBy(() -> gateway.authenticate("token-DEMO-PATIENT-001"))
                 .isInstanceOf(SsoUnavailableException.class)
                 .hasMessage(SimulatedSsoGateway.UNAVAILABLE_MESSAGE);
     }

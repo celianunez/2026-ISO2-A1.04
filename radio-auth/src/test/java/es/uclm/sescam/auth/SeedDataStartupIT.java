@@ -32,14 +32,14 @@ class SeedDataStartupIT {
 
     @Test
     void seedUsersExistAsSoonAsTheApplicationHasStarted() {
-        assertThat(usersAtStartup.patient01Present).isTrue();
+        assertThat(usersAtStartup.demoPatientPresent).isTrue();
     }
 
     @TestComponent
     static class UsersAtStartup {
 
         private final UserAccountRepository accounts;
-        private volatile boolean patient01Present;
+        private volatile boolean demoPatientPresent;
 
         UsersAtStartup(UserAccountRepository accounts) {
             this.accounts = accounts;
@@ -47,7 +47,7 @@ class SeedDataStartupIT {
 
         @EventListener(ApplicationStartedEvent.class)
         void onStarted() {
-            patient01Present = accounts.findById("patient01").isPresent();
+            demoPatientPresent = accounts.findById("DEMO-PATIENT-001").isPresent();   // D-44
         }
     }
 }

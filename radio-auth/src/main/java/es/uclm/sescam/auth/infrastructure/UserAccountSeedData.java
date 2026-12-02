@@ -25,8 +25,8 @@ public class UserAccountSeedData implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         transaction.executeWithoutResult(status -> {
-            seed("patient01", "Demo Patient One", Role.PATIENT);
-            seed("patient02", "Demo Patient Two", Role.PATIENT);
+            seed("DEMO-PATIENT-001", "Demo Patient One", Role.PATIENT);   // patient id = health card (D-44)
+            seed("DEMO-PATIENT-002", "Demo Patient Two", Role.PATIENT);
             seed("physician01", "Demo Physician One", Role.PHYSICIAN);
             seed("physician02", "Demo Physician Two", Role.PHYSICIAN);
             seed("admissions01", "Demo Admissions One", Role.ADMISSIONS);

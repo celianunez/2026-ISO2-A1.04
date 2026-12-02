@@ -21,6 +21,9 @@ import java.util.Optional;
  * of a user is {@code token-<userId>}; {@code token-expired} and any other token are rejected. The
  * {@code radio.sso.simulator.mode} property injects an unavailable, timeout or error response without waiting for real
  * time. The legacy {@code radio.sso.simulator.down=true} property remains an alias for {@code unavailable}.
+ *
+ * <p>A patient logs in with their health card number, so their user id is their patient identifier of CU-12 (D-44):
+ * the demo patients are the fictitious patients of the HCE simulator.
  */
 @Component
 public class SimulatedSsoGateway implements ISsoGateway {
@@ -36,8 +39,8 @@ public class SimulatedSsoGateway implements ISsoGateway {
     static final String ERROR_MESSAGE = "The corporate SSO returned an invalid answer";
 
     static final List<CorporateIdentityDto> USERS = List.of(
-            new CorporateIdentityDto("patient01", "Demo Patient One"),
-            new CorporateIdentityDto("patient02", "Demo Patient Two"),
+            new CorporateIdentityDto("DEMO-PATIENT-001", "Demo Patient One"),
+            new CorporateIdentityDto("DEMO-PATIENT-002", "Demo Patient Two"),
             new CorporateIdentityDto("physician01", "Demo Physician One"),
             new CorporateIdentityDto("physician02", "Demo Physician Two"),
             new CorporateIdentityDto("admissions01", "Demo Admissions One"),
