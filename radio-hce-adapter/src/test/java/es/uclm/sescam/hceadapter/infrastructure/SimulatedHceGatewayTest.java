@@ -80,4 +80,11 @@ class SimulatedHceGatewayTest {
         assertThat(status.available()).isTrue();
         assertThat(status.latestFailures()).isEmpty();
     }
+
+    @Test
+    void rejectsAnUnsupportedModeAtStartup() {
+        assertThatThrownBy(() -> new SimulatedHceGateway("timout", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("timout");
+    }
 }
