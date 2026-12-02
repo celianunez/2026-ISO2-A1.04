@@ -110,7 +110,11 @@ export async function startPrescriptionPage(document, request, options = {}) {
 
     function showError(error) {
         if (error.status === 401) return;   // api.js has already sent the browser to the login page.
-        if (error.status === 403) form.hidden = true;
+        if (error.status === 403) {   // no longer a physician: nothing of the page stays on screen.
+            form.hidden = true;
+            result.hidden = true;
+            details.replaceChildren();
+        }
         show(error.message || 'The request could not be completed.', true);
     }
 

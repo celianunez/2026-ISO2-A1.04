@@ -251,3 +251,29 @@ test('C-09 a server that cannot be reached on confirm shows the message of api.j
     assert.equal(page.el['cu-06-patient'].value, VALID.patientId);
     assert.equal(page.result.hidden, true);
 });
+
+test('C-10 a 403 after a created request hides the form and clears the previous result (E3)', async () => {
+    const demo = createDemoRequest();
+    let posts = 0;
+    const page = await start(async (path, init) => {
+        if (init?.method === 'POST' && ++posts > 1) {
+            throw Object.assign(new Error('You are not allowed to do this.'), {status: 403});
+        }
+        return demo(path, init);
+    });
+
+    page.fill(VALID);
+    await page.confirm();
+    assert.equal(page.result.hidden, false);
+    assert.equal(page.details().Patient, VALID.patientId);
+
+    page.fill({...VALID, patientId: 'DEMO-PATIENT-003'});
+    await page.confirm();
+
+    assert.deepEqual(page.requests, [...LOAD, 'POST /api/requests', 'POST /api/requests']);
+    assert.equal(page.form.hidden, true);
+    assert.equal(page.result.hidden, true);
+    assert.deepEqual(page.details(), {});
+    assert.equal(page.status.attributes.role, 'alert');
+    assert.equal(page.status.textContent, 'You are not allowed to do this.');
+});
