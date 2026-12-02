@@ -12,10 +12,10 @@ entity "Test type (CU-23)" as TestType
 entity "Priority level (CU-17)" as Priority
 entity "Audit entry" as Audit
 
-Physician --> Page : selects patient and test type,\nenters indication, justification and priority
-Page --> Controller : finds the patient, loads the active test types\nand priority levels, submits the prescription
+Physician --> Page : enters the patient identifier, chooses the test type,\nenters indication, justification and priority
+Page --> Controller : loads the active test types and priority levels,\nsubmits the prescription with the patient identifier
 Controller --> Service : checks the physician role and forwards the request
-Service --> Patient : finds the patient and checks that it is active
+Service --> Patient : on submission, finds the patient by identifier\nand checks that it exists and is active
 Service --> TestType : reads the active test types and their warnings,\nchecks that the test type can be requested
 Service --> Priority : reads the configured levels,\nchecks the chosen priority
 Service --> Request : creates it as pending appointment
@@ -25,12 +25,15 @@ Request "0..*" -- "1" TestType : of
 Request "0..*" -- "1" Priority : with
 
 note bottom of Page
-  Main flow: select patient, choose an active test type, read the safety,
-  contrast and consent warnings, enter indication, justification and
-  priority, confirm; the request appears in the pending list of admissions.
+  Main flow: enter the patient identifier (the page does not look it up),
+  choose an active test type, read the safety, contrast and consent
+  warnings, enter indication, justification and priority, confirm; the
+  server checks the patient and the request appears in the pending list
+  of admissions.
   A1: the physician cancels before confirming; nothing is created.
   E1: missing indication, justification or priority (client and server).
-  E2: inactive patient or test type that cannot be requested: rejected.
+  E2: unknown or inactive patient, or test type that cannot be requested:
+  rejected by the server when the prescription is submitted.
   E3: the caller is not a physician: the server denies it.
 end note
 
