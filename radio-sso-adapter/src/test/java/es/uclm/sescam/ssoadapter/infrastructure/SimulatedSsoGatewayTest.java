@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class SimulatedSsoGatewayTest {
 
-    private final ISsoGateway sso = new SimulatedSsoGateway(false);
+    private final ISsoGateway sso = new SimulatedSsoGateway("up", false);
 
     @ParameterizedTest
     @CsvSource({
@@ -67,13 +67,38 @@ class SimulatedSsoGatewayTest {
         assertThat(sso.getCorporateIdentity(token)).isEmpty();
     }
 
-    @Test
-    void failsOnEveryCallWhenTheSsoIsDown() {
-        ISsoGateway downSso = new SimulatedSsoGateway(true);
+    @ParameterizedTest
+    @CsvSource({
+            "unavailable, The corporate SSO cannot be reached",
+            "timeout, The corporate SSO did not answer in time",
+            "error, The corporate SSO returned an invalid answer"
+    })
+    void authenticateThrowsForEachConfiguredFailureMode(String mode, String message) {
+        ISsoGateway failedSso = new SimulatedSsoGateway(mode, false);
 
-        assertThatThrownBy(() -> downSso.authenticate("token-DEMO-PATIENT-001"))
-                .isInstanceOf(SsoUnavailableException.class);
-        assertThatThrownBy(() -> downSso.getCorporateIdentity("token-DEMO-PATIENT-001"))
-                .isInstanceOf(SsoUnavailableException.class);
+        assertThatThrownBy(() -> failedSso.authenticate("token-DEMO-PATIENT-001"))
+                .isInstanceOf(SsoUnavailableException.class)
+                .hasMessage(message);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "unavailable, The corporate SSO cannot be reached",
+            "timeout, The corporate SSO did not answer in time",
+            "error, The corporate SSO returned an invalid answer"
+    })
+    void getCorporateIdentityThrowsForEachConfiguredFailureMode(String mode, String message) {
+        ISsoGateway failedSso = new SimulatedSsoGateway(mode, false);
+
+        assertThatThrownBy(() -> failedSso.getCorporateIdentity("token-DEMO-PATIENT-001"))
+                .isInstanceOf(SsoUnavailableException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    void rejectsAnUnsupportedModeAtStartup() {
+        assertThatThrownBy(() -> new SimulatedSsoGateway("timout", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("timout");
     }
 }

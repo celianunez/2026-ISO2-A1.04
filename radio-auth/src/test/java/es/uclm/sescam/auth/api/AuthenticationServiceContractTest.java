@@ -130,8 +130,8 @@ class AuthenticationServiceContractTest {
 
     @Test
     void anUnreachableSsoFailsAndTheIntegrationFailureIsAudited() {
-        IAuthenticationService withSsoDown = new AuthenticationService(new SimulatedSsoGateway(true), authorization,
-                audit);
+        IAuthenticationService withSsoDown = new AuthenticationService(
+                new SimulatedSsoGateway("unavailable", false), authorization, audit);
 
         assertThatThrownBy(() -> withSsoDown.loginWithSso("token-physician01"))
                 .isInstanceOf(SsoUnavailableException.class);
