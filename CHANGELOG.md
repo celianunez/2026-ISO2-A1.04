@@ -31,6 +31,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-request
 - New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
 - CU-06 analysis diagram (`docs/diagrams/iter02/cu-06.puml`, block `cu-06-analysis`) (#72).
+- CU-06-C: prescription page in `radio-app/static/cu-06/` (physicians only): patient identifier, active test type of the catalogue with its safety, contrast and consent warnings, clinical indication, justification and priority level of CU-17, checked before sending and sent to `POST /api/requests` via `js/api.js`; cancel sends nothing; with client tests (#73).
 
 ### radio-sso-adapter
 - Contract test of `ISsoGateway`: `SsoGatewayContractTest` depends only on the `api`, so a real adapter can reuse it; `SimulatedSsoGatewayContractTest` runs it against the simulator (O4 of the CFG-01 gate, #101).
