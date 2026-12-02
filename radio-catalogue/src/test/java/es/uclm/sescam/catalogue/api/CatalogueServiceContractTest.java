@@ -23,8 +23,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Optional;
@@ -54,6 +56,9 @@ class CatalogueServiceContractTest {
 
     @Autowired
     private TestTypeRepository repository;
+
+    @Autowired
+    private PlatformTransactionManager txManager;
 
     /**
      * The test is not transactional (each change commits on its own, like in production), so the
@@ -195,15 +200,20 @@ class CatalogueServiceContractTest {
 
     @Test
     void theSeedLoadsFictitiousTestTypesThatCanBeRequested() {
-        new CatalogueSeedData(repository).run();
+        seedCatalog();
 
         assertThat(catalogue.listActiveTestTypes()).extracting(TestTypeDto::code)
                 .containsExactly("US-ABD", "RX-THORAX", "CT-HEAD", "MR-KNEE", "MG-BREAST");
         assertThat(catalogue.isRequestable("RX-THORAX")).isTrue();
         assertThat(countAuditEntries("catalogue/")).isZero();
 
-        new CatalogueSeedData(repository).run();
+        seedCatalog();
         assertThat(catalogue.listActiveTestTypes()).hasSize(5);
+    }
+
+    private void seedCatalog() {
+        TransactionTemplate tx = new TransactionTemplate(txManager);
+        new CatalogueSeedData(repository, tx).afterSingletonsInstantiated();
     }
 
     private long countAuditEntries(String resourcePrefix) {

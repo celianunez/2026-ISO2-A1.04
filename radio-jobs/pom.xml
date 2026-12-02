@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.3.0-alpha.1</version>
+    </parent>
+
+    <artifactId>radio-jobs</artifactId>
+    <name>SESCAM Radiodiagnostics - job scheduler</name>
+    <description>Timer of the system: sends the due reminders and, later, generates the follow-up requests (HU-02,
+        HU-07). Skeleton created by the iteration 3 contracts; the code is CU-02 (David). It provides no interface.</description>
+
+    <dependencies>
+        <!-- sendDueReminders() (CU-02). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-notification</artifactId>
+        </dependency>
+        <!-- generateDueFollowUps() (CU-07, iteration 5). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-request</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+    </dependencies>
+</project>

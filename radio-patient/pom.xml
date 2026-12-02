@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.3.0-alpha.1</version>
+    </parent>
+
+    <artifactId>radio-patient</artifactId>
+    <name>SESCAM Radiodiagnostics - patients</name>
+    <description>Patient demographic data (HU-12, HU-21). Skeleton and contract created by the iteration 2
+        contracts (#65); the code is CU-12-S (Carlos).</description>
+
+    <dependencies>
+        <!-- Reads the patient from HCE / admission (CU-21). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-hce-adapter</artifactId>
+        </dependency>
+        <!-- Records reads and changes of patient data (D-10). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-audit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

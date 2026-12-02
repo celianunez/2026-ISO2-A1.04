@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.3.0-alpha.1</version>
+    </parent>
+
+    <artifactId>radio-notification</artifactId>
+    <name>SESCAM Radiodiagnostics - notifications</name>
+    <description>Inbox messages and reminders for the patients (HU-02). Skeleton and contract created by the iteration 3
+        contracts; the code is CU-02 (David).</description>
+
+    <dependencies>
+        <!-- Reminder lead time (CU-17). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-configuration</artifactId>
+        </dependency>
+        <!-- Preparation instructions of the test type (CU-23). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-catalogue</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+    </dependencies>
+</project>

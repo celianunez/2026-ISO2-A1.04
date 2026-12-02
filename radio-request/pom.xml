@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.3.0-alpha.1</version>
+    </parent>
+
+    <artifactId>radio-request</artifactId>
+    <name>SESCAM Radiodiagnostics - diagnostic requests</name>
+    <description>Diagnostic requests and their status, the only module that changes it (HU-06, HU-07, HU-08,
+        D-07). Skeleton and contract created by the iteration 2 contracts (#65); the code is CU-06-S
+        (Alejandro).</description>
+
+    <dependencies>
+        <!-- The patient must exist and be active (CU-06). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-patient</artifactId>
+        </dependency>
+        <!-- The test type must be requestable (CU-06, CU-23). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-catalogue</artifactId>
+        </dependency>
+        <!-- The priority must be one of the configured levels (CU-06, CU-17; D-41). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-configuration</artifactId>
+        </dependency>
+        <!-- Records every new request (D-10). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-audit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

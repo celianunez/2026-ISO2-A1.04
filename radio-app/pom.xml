@@ -7,7 +7,7 @@
     <parent>
         <groupId>es.uclm.sescam</groupId>
         <artifactId>sescam-parent</artifactId>
-        <version>0.2.0</version>
+        <version>0.3.0-alpha.1</version>
     </parent>
 
     <artifactId>radio-app</artifactId>
@@ -40,6 +40,30 @@
         <dependency>
             <groupId>es.uclm.sescam</groupId>
             <artifactId>radio-auth</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-hce-adapter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-patient</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-request</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-notification</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-scheduling</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-jobs</artifactId>
         </dependency>
 
         <dependency>

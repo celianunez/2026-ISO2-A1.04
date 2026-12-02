@@ -99,3 +99,5 @@ java -jar radio-app/target/radio-app-*.jar --spring.profiles.active=dev
 
 Open <http://localhost:8080/> and log in with one of the simulated users (token = `token-` + id).
 `--radio.sso.simulator.down=true` simulates the corporate SSO out of service.
+`--radio.sso.simulator.mode=unavailable|timeout|error` simulates the three SSO failures (`down=true` is an alias for `unavailable`).
+`--radio.hce.simulator.mode=unavailable|timeout|error` simulates the three HCE / admission failures (`down=true` is an alias for `unavailable`).

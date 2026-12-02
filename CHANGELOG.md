@@ -7,6 +7,69 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
+
+First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the prescription of a test (CU-06), end to end through `radio-app`, on top of the cross-cutting base of CFG-01. It also contains the iteration 3 contracts (#116), which CU-06-S uses: `radio-notification`, `radio-scheduling` and `radio-jobs` have only their `api` (no implementation) in this configuration. Quality gate: [Gate of CFG-02](https://github.com/celianunez/2026-ISO2-A1.04/wiki/08%29-Quality-Report#gate-of-cfg-02--030-alpha1--alpha-1). Open defects: none.
+
+### radio-notification
+- New module (iteration 3, `api` only in this configuration): `pom.xml` and packages. `INotificationService` contract (`notify`, `scheduleReminder`, `cancelReminder`, `sendDueReminders`, `getInbox`), `NotificationDto`, `NotificationType`; rows written in the transaction of the caller and delivered later by `radio-jobs` (D-43).
+
+### radio-scheduling
+- New module (iteration 3, `api` only in this configuration): `pom.xml` and packages. `ISchedulingService` contract for CU-13, CU-01 and CU-26 (`findFreeSlots`, `book`, `getPatientAppointments`, `confirm`, `cancel`, `requestChange`, `reschedule`, `getPendingChangeRequests`, `acceptChange`, `rejectChange`), `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException`. After the review of #116: bookings serialised per room and per request (a lost race is `SLOT_TAKEN` / `REQUEST_NOT_PENDING`), candidate slots every test duration from each opening time, `cancel(appointmentId, reason)`, a pending change request closed when its appointment is cancelled or moved (`ChangeRequestStatus.CLOSED`), `ChangeRequestDto` with the test type and the current slot, `Optional` reason and answer.
+
+### radio-jobs
+- New module (iteration 3, `api` only in this configuration): `pom.xml` and packages (timer of CU-02; it provides no interface).
+
+### radio-auth
+- Load dev/demo seed data during singleton initialization so logins do not fail with `no_role` immediately after startup (#97).
+- Contract test of `IAuthenticationService`: `AuthenticationServiceContractTest` with the SSO simulator, the roles of CU-18 and the audit log on H2 (login with roles, invalid token, no role or inactive user, SSO unreachable, current user, logout; every attempt audited) (O4 of the CFG-01 gate, #101).
+
+### radio-catalogue
+- Load dev/demo catalogue seed data during singleton initialization so the initial test types are available before accepting requests (#97).
+
+### radio-sso-adapter
+- Add `up`, `unavailable`, `timeout` and `error` simulator modes; keep `radio.sso.simulator.down=true` as an alias for `unavailable` (#119).
+- Contract test of `ISsoGateway`: `SsoGatewayContractTest` depends only on the `api`, so a real adapter can reuse it; `SimulatedSsoGatewayContractTest` runs it against the simulator (O4 of the CFG-01 gate, #101).
+
+### radio-configuration
+- Add HTTP authorization and audit tests for configuration updates and a persistence-backed `IConfigurationService` contract test (#99, #100).
+- Load dev/demo configuration seed data during singleton initialization so default parameters are available before accepting requests (#97).
+
+### radio-hce-adapter
+- New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
+- CU-21-S: `SimulatedHceGateway` with fictitious patients and failure mode (`radio.hce.simulator.down`), in-memory latest failures, `GET /api/hce/status` for administrators, and contract/unit/web tests (#68).
+- Add `up`, `unavailable`, `timeout` and `error` simulator modes; keep `radio.hce.simulator.down=true` as an alias for `unavailable` (#118).
+- CU-21-C: integration status page in `radio-app/static/cu-21/` (administrator only), showing connection state and latest failures via `js/api.js`, with client tests (#67).
+
+### radio-patient
+- New module (iteration 2): `pom.xml` and packages. `IPatientService` contract (`lookUp` with the outcomes `LOCAL_MATCH`, `HCE_MATCH`, `NOT_FOUND`, `HCE_UNAVAILABLE`; `register`, `update`, `deactivate`, `findById`, `search`), `PatientDto`, `PatientDataDto`, `Sex`, `PatientSearchCriteria`, `PatientLookupDto`, `LookupOutcome`, `DuplicatePatientException`, `InvalidPatientException` (#65).
+- CU-12-S: patient lookup with HCE fallback, registration, updates and logical deactivation, with admissions authorization and audit entries (#71).
+- CU-12-C: patients page in `radio-app/static/cu-12/` (admissions only): lookup by identifier, registration prefilled from HCE or by hand when HCE is unavailable, editing, logical deactivation with confirmation and search of the local records, via `js/api.js`, with client tests (#70).
+- Contract test of `IPatientService`: `PatientServiceContractTest` with the real service, the audit log and the HCE simulator on H2 (the four outcomes of `lookUp`, registration, update, logical deactivation, `findById`, `search`, permissions and audit), plus `PatientServiceHceDownContractTest` with the simulator down (B1 of the Alpha 1 gate, #125).
+
+### radio-request
+- New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
+- CU-06 analysis diagram (`docs/diagrams/iter02/cu-06.puml`, block `cu-06-analysis`) (#72).
+- CU-06 design diagrams in `docs/diagrams/iter02/cu-06.puml`: sequence of the client and the server (main flow, A1, E1–E3; block `cu-06-sequence`) and design classes (block `cu-06-classes`), as merged in #123 and #124 (B3 of the Alpha 1 gate, #72). The analysis diagram now shows that the physician enters the patient identifier and the server checks the patient when the prescription is submitted.
+- `IRequestService` adds `findById`, `markScheduled` and `markUnscheduled` (join the caller's transaction, audited), and `IllegalStatusTransitionException` (iteration 3 contracts, D-26).
+- CU-06-S: `RequestService` implements `IRequestService` (every check of the client repeated on the server: mandatory fields, active patient, requestable test type, configured priority; creation and status changes audited in the same transaction, and one `READ` audit entry for every request returned by the lists and the internal lookup, D-10), `DiagnosticRequest` with the status machine (D-07), `RequestController` with `POST /api/requests` and `GET /api/requests` (physicians, only their own requests) and `GET /api/requests/pending` (admissions, most urgent first, then the oldest); contract test of `IRequestService` and integration test with the HCE simulator (#74).
+- CU-06-C: prescription page in `radio-app/static/cu-06/` (physicians only): patient identifier, active test type of the catalogue with its safety, contrast and consent warnings, clinical indication, justification and priority level of CU-17, checked before sending and sent to `POST /api/requests` via `js/api.js`; cancel sends nothing; with client tests (#73).
+
+
+### Build
+- Parent POM and `radio-app`: modules `radio-hce-adapter`, `radio-patient` and `radio-request` (#65).
+- Parent POM and `radio-app`: modules `radio-notification`, `radio-scheduling` and `radio-jobs` (iteration 3 contracts).
+- Release `0.3.0-alpha.1`: version without `SNAPSHOT` in the 14 POMs; coverage thresholds of `domain` + `application` raised to `0.50` (lines) and `0.40` (branches), the gate of Alpha 1 (`sqa-plan.md` §5.2.1, D-17).
+
+### Documentation
+- Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
+- D-41: `radio-request` depends on `radio-configuration` (priority levels); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated, and `radio-catalogue` moved to level 1 there (it depends on `radio-audit`, P-12) (#65).
+- D-42 (`radio-scheduling` depends on `radio-audit`, atomic audit of bookings) and D-43 (notifications written in the transaction of the change, delivered by `radio-jobs`); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (iteration 3 contracts).
+- The atomic audit decision of 29/11, recorded with the id D-40 that the release to `main` also used, becomes D-45; D-43 also covers `cancelReminder` (review of #116).
+- `scm-plan.md` v1.4: row CFG-02 of §3.1.4 lists the three iteration 3 modules that come with their `api` only, and row CFG-03 marks them as changed (~) instead of added.
+- `docs/releases/DEPLOY-0.3.0-alpha.1.md`: contents, dependencies, deployment with the `demo` profile and rollback of this configuration.
+- D-44: the user id of a patient is their health card number (patient identifier of CU-12); the demo patients of the SSO simulator, the `radio-auth` seed and the login page are now `DEMO-PATIENT-001` and `DEMO-PATIENT-002` (iteration 3 contracts).
+
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
 
 ### radio-audit
@@ -73,6 +136,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `CONTEXT.md` and `AGENTS.md`: descriptors for the AI agents of every member (D-28).
 - `DECISIONS.md` v0.7: D-36, the reviewers of pull requests and specifications are Carlos, Pablo and David, never the author (replaces who reviews in D-26 and D-29); `AGENTS.md`, `CONTEXT.md`, `CONTRIBUTING.md`, `static/README.md` and the three plans (v1.2) aligned.
 
+
 ## [0.1.0] - 2026-11-10 — CFG-00 · functional baseline
 
 ### Build
@@ -88,6 +152,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...develop
+[0.3.0-alpha.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...cfg-iter02
 [0.2.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...cfg-iter01
 [0.1.0]: https://github.com/celianunez/2026-ISO2-A1.04/releases/tag/v0.1.0
