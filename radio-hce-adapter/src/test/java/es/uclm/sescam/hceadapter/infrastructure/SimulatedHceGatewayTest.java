@@ -5,6 +5,8 @@ import es.uclm.sescam.hceadapter.api.HceStatusDto;
 import es.uclm.sescam.hceadapter.api.HceUnavailableException;
 import es.uclm.sescam.hceadapter.api.IHceGateway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.LocalDate;
 
@@ -18,7 +20,7 @@ class SimulatedHceGatewayTest {
 
     @Test
     void returnsFictitiousPatientsByIdentifier() {
-        IHceGateway gateway = new SimulatedHceGateway(false);
+        IHceGateway gateway = new SimulatedHceGateway("up", false);
 
         assertThat(gateway.findPatient("DEMO-PATIENT-001")).contains(new HcePatientDto(
                 "DEMO-PATIENT-001", "Demo Patient One", LocalDate.of(1980, 1, 1), "female",
@@ -30,7 +32,7 @@ class SimulatedHceGatewayTest {
 
     @Test
     void returnsEmptyForBlankOrUnknownIdentifier() {
-        IHceGateway gateway = new SimulatedHceGateway(false);
+        IHceGateway gateway = new SimulatedHceGateway("up", false);
 
         assertThat(gateway.findPatient(null)).isEmpty();
         assertThat(gateway.findPatient("")).isEmpty();
@@ -40,7 +42,7 @@ class SimulatedHceGatewayTest {
 
     @Test
     void blankIdentifierDoesNotChangeStatus() {
-        IHceGateway gateway = new SimulatedHceGateway(true);
+        IHceGateway gateway = new SimulatedHceGateway("unavailable", false);
 
         assertThat(gateway.findPatient(null)).isEmpty();
         assertThat(gateway.findPatient("")).isEmpty();
@@ -51,23 +53,29 @@ class SimulatedHceGatewayTest {
         assertThat(status.latestFailures()).isEmpty();
     }
 
-    @Test
-    void throwsAndRecordsFailureWhenDown() {
-        IHceGateway gateway = new SimulatedHceGateway(true);
+    @ParameterizedTest
+    @CsvSource({
+            "unavailable, The HCE / admission system cannot be reached",
+            "timeout, The HCE / admission system did not answer in time",
+            "error, The HCE / admission system returned an invalid answer"
+    })
+    void throwsAndRecordsFailureForEachConfiguredMode(String mode, String message) {
+        IHceGateway gateway = new SimulatedHceGateway(mode, false);
 
         assertThatThrownBy(() -> gateway.findPatient("DEMO-PATIENT-001"))
-                .isInstanceOf(HceUnavailableException.class);
+                .isInstanceOf(HceUnavailableException.class)
+                .hasMessage(message);
 
         HceStatusDto status = gateway.getStatus();
         assertThat(status.available()).isFalse();
         assertThat(status.latestFailures()).hasSize(1);
         assertThat(status.latestFailures().get(0).operation()).isEqualTo("findPatient");
-        assertThat(status.latestFailures().get(0).message()).contains("cannot be reached");
+        assertThat(status.latestFailures().get(0).message()).isEqualTo(message);
     }
 
     @Test
     void getStatusStartsAvailableWithNoFailures() {
-        IHceGateway gateway = new SimulatedHceGateway(false);
+        IHceGateway gateway = new SimulatedHceGateway("up", false);
         HceStatusDto status = gateway.getStatus();
         assertThat(status.available()).isTrue();
         assertThat(status.latestFailures()).isEmpty();

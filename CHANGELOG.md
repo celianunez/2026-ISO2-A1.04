@@ -13,6 +13,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-hce-adapter
 - New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
 - CU-21-S: `SimulatedHceGateway` with fictitious patients and failure mode (`radio.hce.simulator.down`), in-memory latest failures, `GET /api/hce/status` for administrators, and contract/unit/web tests (#68).
+- Add `up`, `unavailable`, `timeout` and `error` simulator modes; keep `radio.hce.simulator.down=true` as an alias for `unavailable` (#118).
 - CU-21-C: integration status page in `radio-app/static/cu-21/` (administrator only), showing connection state and latest failures via `js/api.js`, with client tests (#67).
 
 ### radio-patient
