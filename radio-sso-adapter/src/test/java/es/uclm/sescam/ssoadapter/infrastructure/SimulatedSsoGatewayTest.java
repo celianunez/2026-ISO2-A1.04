@@ -93,4 +93,11 @@ class SimulatedSsoGatewayTest {
                 .isInstanceOf(SsoUnavailableException.class)
                 .hasMessage(message);
     }
+
+    @Test
+    void rejectsAnUnsupportedModeAtStartup() {
+        assertThatThrownBy(() -> new SimulatedSsoGateway("timout", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("timout");
+    }
 }
