@@ -20,7 +20,7 @@ Manage --> Session : checks PATIENT and gets the CU-12 identifier (D-44)
 Manage --> Appointment : reads and changes owned appointments
 Manage --> Change : creates a pending request and shows its status
 Manage --> Policy : checks whether the patient may cancel
-Manage --> Request : a cancellation returns it to pending
+Manage --> Request : a cancellation returns a scheduled request to pending
 Manage --> Notice : requests cancellation notice and reminder removal
 Manage --> Audit : records clinical data access and updates
 Appointment "1" -- "0..*" Change : tracks
@@ -33,6 +33,7 @@ note bottom of Manage
   Deny access to another patient's appointments.
   Reject changes to past or cancelled appointments.
   An overdue cancellation is handled by admissions (D-32).
+  Cancellation closes any pending change request for that appointment.
 end note
 @enduml
 
@@ -44,7 +45,7 @@ actor Patient
 boundary "My appointments page" as Page
 control "Appointment controller" as Controller
 boundary "Authenticated session (CU-20)" as Session
-control "Scheduling service (draft #116)" as Scheduling
+control "Scheduling service (#116)" as Scheduling
 database "Appointment store" as Store
 participant "CU-17 appointment policy" as Policy
 participant "Request API" as Request
@@ -70,7 +71,7 @@ else List own appointments
     Scheduling --> Controller : Appointments ordered by start
     Controller --> Page : Show appointments and latest change status
 else Confirm, cancel, or request a change
-    Controller -> Scheduling : confirm(id), cancel(id), or requestChange(id, reason)
+    Controller -> Scheduling : confirm(id), cancel(id, reason), or requestChange(id, reason)
     Scheduling -> Session : Read authenticated patientId (D-44)
     Scheduling -> Store : Load appointment and check ownership and current state
     alt Appointment belongs to another patient
@@ -81,8 +82,10 @@ else Confirm, cancel, or request a change
         Controller --> Page : Explain the reason
     else Valid owned appointment
         alt Confirm attendance
-            Scheduling -> Store : Save CONFIRMED
-            Scheduling -> Audit : Record the committed change
+            opt Appointment is not already confirmed
+                Scheduling -> Store : Save CONFIRMED
+                Scheduling -> Audit : Record the committed change
+            end
         else Request a date change
             Scheduling -> Store : Save a PENDING change request
             Scheduling -> Audit : Record the committed change
@@ -92,13 +95,15 @@ else Confirm, cancel, or request a change
                 Scheduling --> Controller : Reject patient cancellation
                 Controller --> Page : Send patient to admissions
             else Cancellation allowed
-                group Proposed single transaction (D-42 and D-43 in #116)
+                group Single transaction (D-42, D-43 and D-45)
                     Scheduling -> Store : Save CANCELLED and free the slot
-                    Scheduling -> Request : markUnscheduled(requestId) if SCHEDULED
-                    note over Scheduling, Request
-                      Open in #116: confirm handling of an already
-                      cancelled request and any pending change request.
-                    end note
+                    opt Appointment has a pending change request
+                        Scheduling -> Store : Set the change request to CLOSED
+                    end
+                    Scheduling -> Request : Read the diagnostic request status
+                    opt Diagnostic request is still SCHEDULED
+                        Scheduling -> Request : markUnscheduled(requestId)
+                    end
                     Scheduling -> Notification : Cancel reminder and save inbox notice
                     Scheduling -> Audit : Record the cancellation in the transaction
                 end
@@ -120,14 +125,14 @@ skinparam classAttributeIconSize 0
 class "PatientAppointmentsController" as Controller <<web>> {
   +listMine()
   +confirm(appointmentId)
-  +cancel(appointmentId)
+  +cancel(appointmentId, reason)
   +requestChange(appointmentId, reason)
 }
 
-interface "ISchedulingService" as SchedulingApi <<draft contract>> {
+interface "ISchedulingService" as SchedulingApi <<api>> {
   +getPatientAppointments(patientId): List<AppointmentDto>
   +confirm(appointmentId): AppointmentDto
-  +cancel(appointmentId): AppointmentDto
+  +cancel(appointmentId, reason): AppointmentDto
   +requestChange(appointmentId, reason): ChangeRequestDto
 }
 
@@ -149,7 +154,7 @@ class "Appointment change request" as ChangeRequest <<domain>> {
 }
 class "CU-17 cancellation policy" as Policy <<external API>>
 interface "IRequestService" as Requests <<external API>>
-interface "INotificationService" as Notifications <<draft contract>>
+interface "INotificationService" as Notifications <<api>>
 interface "IAuditService" as Audit <<external API>>
 
 Controller --> SchedulingApi : patient endpoints
@@ -160,7 +165,7 @@ Scheduling --> Repository : reads and updates shared CU-13 / CU-26 records
 Repository --> Appointment
 Appointment "1" -- "0..*" ChangeRequest
 Scheduling --> Policy : validates the patient cancellation deadline
-Scheduling --> Requests : returns the diagnostic request to pending
+Scheduling --> Requests : returns the diagnostic request to pending if scheduled
 Scheduling --> Notifications : removes reminder and records cancellation notice
 Scheduling --> Audit : audits reads and changes
 
@@ -175,5 +180,7 @@ note bottom of Scheduling
   A patient action verifies ownership and appointment
   state before saving. Cancellation side effects and
   the success audit commit with the appointment change.
+  The cancellation reason may be empty; any pending
+  appointment change request becomes CLOSED.
 end note
 @enduml
