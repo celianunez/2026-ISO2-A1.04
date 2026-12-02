@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Prescribe a test · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .prescription { display: grid; gap: 1rem; }
+        fieldset { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; }
+        .wide { grid-column: 1 / -1; }
+        textarea { min-height: 4.5rem; resize: vertical; }
+        .warnings { margin: 0; padding: .6rem .8rem .6rem 2rem; border: 1px solid var(--border); border-radius: .4rem; }
+        .warnings:empty { display: none; }
+        .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+        .card { display: grid; gap: .6rem; padding: .9rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .card h2 { margin: 0; font-size: 1.1rem; }
+        .card dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: 0; }
+        .card dt { color: var(--muted); }
+        .card dd { margin: 0; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Prescribe a test</h1>
+        <p id="cu-06-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <section class="prescription" aria-label="Prescription">
+            <form id="cu-06-form" novalidate hidden>
+                <fieldset>
+                    <legend>New prescription</legend>
+                    <div class="fields">
+                        <div>
+                            <label for="cu-06-patient">Patient identifier (health card number)</label>
+                            <input id="cu-06-patient" name="patientId" type="text" autocomplete="off" maxlength="192" placeholder="DEMO-PATIENT-001" required>
+                        </div>
+                        <div>
+                            <label for="cu-06-test-type">Test type</label>
+                            <select id="cu-06-test-type" name="testTypeCode" required></select>
+                        </div>
+                        <div>
+                            <label for="cu-06-priority">Priority</label>
+                            <select id="cu-06-priority" name="priority" required></select>
+                        </div>
+                        <ul id="cu-06-warnings" class="warnings wide" aria-label="Warnings of the test type" aria-live="polite"></ul>
+                        <div class="wide">
+                            <label for="cu-06-indication">Clinical indication</label>
+                            <textarea id="cu-06-indication" name="clinicalIndication" maxlength="2000" required></textarea>
+                        </div>
+                        <div class="wide">
+                            <label for="cu-06-justification">Justification</label>
+                            <textarea id="cu-06-justification" name="justification" maxlength="2000" required></textarea>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button id="cu-06-confirm" type="submit">Confirm prescription</button>
+                        <button id="cu-06-cancel" type="button" class="secondary">Cancel</button>
+                    </div>
+                </fieldset>
+            </form>
+
+            <article id="cu-06-result" class="card" aria-labelledby="cu-06-result-title" hidden>
+                <h2 id="cu-06-result-title">Request created</h2>
+                <dl id="cu-06-result-details"></dl>
+            </article>
+        </section>
+    </main>
+    <script type="module" src="./cu-06.js"></script>
+</body>
+</html>
