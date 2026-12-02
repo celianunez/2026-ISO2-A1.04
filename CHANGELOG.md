@@ -11,7 +11,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - New module (iteration 3): `pom.xml` and packages. `INotificationService` contract (`notify`, `scheduleReminder`, `cancelReminder`, `sendDueReminders`, `getInbox`), `NotificationDto`, `NotificationType`; rows written in the transaction of the caller and delivered later by `radio-jobs` (D-43).
 
 ### radio-scheduling
-- New module (iteration 3): `pom.xml` and packages. `ISchedulingService` contract for CU-13, CU-01 and CU-26 (`findFreeSlots`, `book`, `getPatientAppointments`, `confirm`, `cancel`, `requestChange`, `reschedule`, `getPendingChangeRequests`, `acceptChange`, `rejectChange`), `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException`.
+- New module (iteration 3): `pom.xml` and packages. `ISchedulingService` contract for CU-13, CU-01 and CU-26 (`findFreeSlots`, `book`, `getPatientAppointments`, `confirm`, `cancel`, `requestChange`, `reschedule`, `getPendingChangeRequests`, `acceptChange`, `rejectChange`), `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException`. After the review of #116: bookings serialised per room and per request (a lost race is `SLOT_TAKEN` / `REQUEST_NOT_PENDING`), candidate slots every test duration from each opening time, `cancel(appointmentId, reason)`, a pending change request closed when its appointment is cancelled or moved (`ChangeRequestStatus.CLOSED`), `ChangeRequestDto` with the test type and the current slot, `Optional` reason and answer.
 
 ### radio-jobs
 - New module (iteration 3): `pom.xml` and packages (timer of CU-02; it provides no interface).
@@ -57,6 +57,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
 - D-41: `radio-request` depends on `radio-configuration` (priority levels); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated, and `radio-catalogue` moved to level 1 there (it depends on `radio-audit`, P-12) (#65).
 - D-42 (`radio-scheduling` depends on `radio-audit`, atomic audit of bookings) and D-43 (notifications written in the transaction of the change, delivered by `radio-jobs`); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (iteration 3 contracts).
+- The atomic audit decision of 29/11, recorded with the id D-40 that the release to `main` also used, becomes D-45; D-43 also covers `cancelReminder` (review of #116).
 - D-44: the user id of a patient is their health card number (patient identifier of CU-12); the demo patients of the SSO simulator, the `radio-auth` seed and the login page are now `DEMO-PATIENT-001` and `DEMO-PATIENT-002` (iteration 3 contracts).
 
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)

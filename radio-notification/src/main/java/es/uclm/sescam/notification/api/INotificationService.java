@@ -40,7 +40,8 @@ public interface INotificationService {
 
     /**
      * Cancels the pending reminder of an appointment that has been cancelled or rescheduled (HU-02: the old reminder is
-     * no longer sent). Nothing happens if it has no pending reminder.
+     * no longer sent), in the transaction of the caller, like {@link #notify} and {@link #scheduleReminder}: if the
+     * caller rolls back, the reminder stays pending. Nothing happens if it has no pending reminder.
      *
      * @param appointmentId identifier of the appointment
      */

@@ -26,7 +26,7 @@ public class AppointmentChangeRejectedException extends DomainException {
         /** The appointment already has a pending change request. */
         CHANGE_ALREADY_PENDING,
 
-        /** The change request has already been accepted or rejected. */
+        /** The change request has already been accepted, rejected or closed. */
         CHANGE_NOT_PENDING,
 
         /** A change request is rejected without an answer. */

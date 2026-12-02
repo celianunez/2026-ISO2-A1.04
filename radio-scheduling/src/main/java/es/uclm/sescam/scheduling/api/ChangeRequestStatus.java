@@ -12,5 +12,8 @@ public enum ChangeRequestStatus {
     ACCEPTED,
 
     /** Rejected: the appointment did not change. */
-    REJECTED
+    REJECTED,
+
+    /** Closed without an answer: its appointment was cancelled or moved by admissions before it was resolved. */
+    CLOSED
 }
