@@ -285,7 +285,7 @@ test('requireUser gives the user when they have one of the roles', async () => {
 });
 
 test('requireUser rejects a user without the roles with a 403 "not allowed"', async () => {
-    answers.push(answer(200, { id: 'patient01', displayName: 'Demo Patient One', roles: ['PATIENT'] }));
+    answers.push(answer(200, { id: 'DEMO-PATIENT-001', displayName: 'Demo Patient One', roles: ['PATIENT'] }));
     await assert.rejects(api.requireUser(['ADMINISTRATOR']),
         { status: 403, error: 'forbidden', message: 'You are not allowed to do this.' });
 });

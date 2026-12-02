@@ -48,7 +48,9 @@ public interface IRequestService {
 
     /**
      * Finds a request by its id. Other modules use it under their own authorization, for example CU-13 to read the
-     * patient and the test type of the request that admissions is booking.
+     * patient and the test type of the request that admissions is booking. It is not exposed over REST: it returns the
+     * clinical indication and the justification, so an endpoint that shows its result must check the permission like
+     * {@link #find} (HU-08).
      *
      * @param requestId identifier of the request
      * @return the request, or empty if no request has that id
@@ -58,7 +60,7 @@ public interface IRequestService {
     /**
      * Moves a request from {@link RequestStatus#PENDING_APPOINTMENT} to {@link RequestStatus#SCHEDULED} because an
      * appointment has been booked for it (CU-13). It joins the transaction of the caller, so the booking and the change
-     * of status commit or roll back together; the change is audited in that same transaction (D-10, D-40).
+     * of status commit or roll back together; the change is audited in that same transaction (D-10, D-45).
      *
      * @param requestId identifier of the request
      * @throws es.uclm.sescam.common.api.NotFoundException if no request has that id

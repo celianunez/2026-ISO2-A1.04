@@ -14,12 +14,12 @@ class SimulatedHceGatewayContractTest extends HceGatewayContractTest {
 
     @Override
     protected IHceGateway reachableGateway() {
-        return new SimulatedHceGateway(false);
+        return new SimulatedHceGateway("up", false);
     }
 
     @Override
     protected IHceGateway unreachableGateway() {
-        return new SimulatedHceGateway(true);
+        return new SimulatedHceGateway("unavailable", false);
     }
 
     @Override
