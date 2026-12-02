@@ -16,7 +16,7 @@ entity "Audit entry" as Audit
 
 Patient --> Page : lists and manages their appointments
 Page --> Manage : list, confirm, cancel, request change
-Manage --> Session : establishes the patient's identity
+Manage --> Session : checks PATIENT and gets the CU-12 identifier (D-44)
 Manage --> Appointment : reads and changes owned appointments
 Manage --> Change : creates a pending request and shows its status
 Manage --> Policy : checks whether the patient may cancel
@@ -53,26 +53,28 @@ participant "Audit API" as Audit
 
 Patient -> Page : Open My appointments or choose an action
 Page -> Controller : List mine or submit action for an appointment ID
-Controller -> Session : Require patient role and resolve patient identifier
+Controller -> Session : Check hasRole(PATIENT) and read requireUserId()
 note over Controller, Session
-  Open contract question: agree how the corporate
-  account maps to the CU-12 patient identifier.
-  Resolve ownership from the authenticated session.
+  D-44 in #116: the PATIENT user id is the
+  CU-12 health-card identifier. Use the session
+  value as patientId for every patient operation.
 end note
 
-alt No patient session or no associated patient
+alt No authenticated session or missing patient role
     Controller --> Page : Deny access
 else List own appointments
     Controller -> Scheduling : getPatientAppointments(patientId)
+    Scheduling -> Session : Verify requested patientId against the session
     Scheduling -> Store : Find owned future, non-cancelled appointments
     Scheduling -> Audit : Record patient-data reads
     Scheduling --> Controller : Appointments ordered by start
     Controller --> Page : Show appointments and latest change status
 else Confirm, cancel, or request a change
     Controller -> Scheduling : confirm(id), cancel(id), or requestChange(id, reason)
+    Scheduling -> Session : Read authenticated patientId (D-44)
     Scheduling -> Store : Load appointment and check ownership and current state
     alt Appointment belongs to another patient
-        Scheduling --> Controller : Forbidden
+        Scheduling --> Controller : ForbiddenOperationException (403)
         Controller --> Page : Deny action
     else Appointment is past or cancelled, or a duplicate change is requested
         Scheduling --> Controller : Reject the attempted action
@@ -92,7 +94,11 @@ else Confirm, cancel, or request a change
             else Cancellation allowed
                 group Proposed single transaction (D-42 and D-43 in #116)
                     Scheduling -> Store : Save CANCELLED and free the slot
-                    Scheduling -> Request : markUnscheduled(requestId)
+                    Scheduling -> Request : markUnscheduled(requestId) if SCHEDULED
+                    note over Scheduling, Request
+                      Open in #116: confirm handling of an already
+                      cancelled request and any pending change request.
+                    end note
                     Scheduling -> Notification : Cancel reminder and save inbox notice
                     Scheduling -> Audit : Record the cancellation in the transaction
                 end
@@ -126,7 +132,10 @@ interface "ISchedulingService" as SchedulingApi <<draft contract>> {
 }
 
 class "SchedulingService" as Scheduling <<application>>
-interface "Current patient identity" as Identity <<design boundary>>
+class "CurrentUser" as Identity <<radio-common API>> {
+  +hasRole(PATIENT)
+  +requireUserId(): String
+}
 interface "Appointment repository" as Repository <<infrastructure>>
 class Appointment <<domain>> {
   -id: long
@@ -144,7 +153,7 @@ interface "INotificationService" as Notifications <<draft contract>>
 interface "IAuditService" as Audit <<external API>>
 
 Controller --> SchedulingApi : patient endpoints
-Controller --> Identity : resolves the list's patient ID
+Controller --> Identity : checks PATIENT and provides session ID for the list
 Scheduling ..|> SchedulingApi
 Scheduling --> Identity : checks ownership before access
 Scheduling --> Repository : reads and updates shared CU-13 / CU-26 records
@@ -156,10 +165,9 @@ Scheduling --> Notifications : removes reminder and records cancellation notice
 Scheduling --> Audit : audits reads and changes
 
 note right of Identity
-  This is a design responsibility, pending #116.
-  The server resolves the authenticated corporate
-  account to the CU-12 patient identifier.
-  A browser-supplied patient ID cannot establish ownership.
+  D-44 in #116 defines the PATIENT account id as
+  the CU-12 health-card identifier. Reject access
+  to any appointment owned by another patient (403).
 end note
 
 note bottom of Scheduling
