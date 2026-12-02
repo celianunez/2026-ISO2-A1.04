@@ -4,7 +4,7 @@
 |---|---|
 | **Group** | ISO II – 3A1.04 (team of 7 since 24/11/2026, D-29) |
 | **Owner** | David Villanueva (configuration manager) |
-| **Status** | v1.3 – every configuration released to `main` (D-40); v1.2 – reviewers of D-36; v1.1 – target dates of the configurations after the re-plan (D-25), *proposed*; v1.0 approved by the team on 13/11/2026 |
+| **Status** | v1.4 – CFG-02 contains the `api` of three iteration 3 modules; v1.3 – every configuration released to `main` (D-40); v1.2 – reviewers of D-36; v1.1 – target dates of the configurations after the re-plan (D-25), *proposed*; v1.0 approved by the team on 13/11/2026 |
 | **Date** | 30/11/2026 |
 | **Structure** | IEEE 828 (Software Configuration Management Plans), as presented in the theory lectures |
 | **Related** | [`development-workflow.md`](../workflow/development-workflow.md) (reasons behind the workflow), [`CONTRIBUTING.md`](../../CONTRIBUTING.md) (day-to-day rules), [`project-plan.md`](project-plan.md), [`sqa-plan.md`](sqa-plan.md), `DECISIONS.md` |
@@ -19,6 +19,7 @@
 | v1.1 | 24/11/2026 | D. Villanueva | Target date of every configuration in §3.1.4 after the compressed calendar (D-25); `radio-common` added to CFG-01 (D-27). Procedures unchanged. Proposed, to be confirmed at the next meeting. |
 | v1.2 | 28/11/2026 | D. Villanueva | §2.1: the reviewers are Carlos, Pablo or David, never the author (D-36). Procedures unchanged. |
 | v1.3 | 30/11/2026 | D. Villanueva | Every configuration is released to `main` (D-40, #102): §1.3, §3.1.2, §3.1.4 and §3.4 updated, and one release procedure for every configuration in §4.3. The labels and their exit criteria (§4.2) do not change. |
+| v1.4 | 02/12/2026 | D. Villanueva | §3.1.4: row CFG-02 adds `radio-notification`, `radio-scheduling` and `radio-jobs` with their `api` only. CU-06-S (#123) uses `findById` and `markScheduled` of the iteration 3 contracts (#116), so they are merged before the release of Alpha 1 (#72). Row CFG-03 changes (~) those modules instead of adding them; the resulting configurations and the labels do not change. |
 
 ---
 
@@ -137,8 +138,8 @@ described by that version **plus the list of modules that exist and that changed
 |---|---|---|---|---|---|---|
 | **CFG-00** | 0 | `0.1.0` | 10/11 (done) | parent POM, `module-a`, `module-b`, CI, templates | configuration test only | internal · functional baseline · `v0.1.0` |
 | **CFG-01** | 1 | `0.2.0` | 28/11 | + `radio-common`, `radio-auth`, `radio-sso-adapter`, `radio-audit`, `radio-configuration`, `radio-catalogue`, `radio-app`; − `module-a`, `module-b` (configuration test) | 5 components + app | internal |
-| **CFG-02** | 2 | `0.3.0-alpha.1` | 01/12 | + `radio-hce-adapter`, `radio-patient`, `radio-request` | 8 components + app | 🅰 **Alpha 1** |
-| **CFG-03** | 3 | `0.4.0-alpha.2` | 04/12 | + `radio-scheduling`, `radio-notification`, `radio-jobs` | 11 components + app | 🅰 **Alpha 2** · architecture baseline |
+| **CFG-02** | 2 | `0.3.0-alpha.1` | 01/12 → 02/12 | + `radio-hce-adapter`, `radio-patient`, `radio-request`; + `radio-notification`, `radio-scheduling`, `radio-jobs` with their `api` only (iteration 3 contracts #116, used by CU-06-S) | 8 components + app (+ 3 contracts without implementation) | 🅰 **Alpha 1** |
+| **CFG-03** | 3 | `0.4.0-alpha.2` | 04/12 | ~ `radio-scheduling`, `radio-notification`, `radio-jobs` (implementation; their `api` comes in CFG-02) | 11 components + app | 🅰 **Alpha 2** · architecture baseline |
 | **CFG-04** | 4 | `0.5.0` | 07/12 | + `radio-execution`, `radio-report`, `radio-image`, `radio-pacs-adapter` | 15 components + app | internal (beta in progress) |
 | **CFG-05** | 5 | `0.6.0` | 09/12 | ~ `radio-request`, `radio-scheduling`, `radio-report`, `radio-jobs` | 15 components + app | internal (beta in progress) |
 | **CFG-06** | 6 | `0.7.0-beta.1` | 12/12 | + `radio-feedback`, `radio-metrics`; ~ `radio-catalogue`, `radio-request` | **17 components + app** | 🅱 **Beta** · beta baseline |
