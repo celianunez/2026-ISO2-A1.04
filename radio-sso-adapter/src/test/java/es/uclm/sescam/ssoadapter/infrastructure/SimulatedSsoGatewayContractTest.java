@@ -12,12 +12,12 @@ class SimulatedSsoGatewayContractTest extends SsoGatewayContractTest {
 
     @Override
     protected ISsoGateway reachableGateway() {
-        return new SimulatedSsoGateway(false);
+        return new SimulatedSsoGateway("up", false);
     }
 
     @Override
     protected ISsoGateway unreachableGateway() {
-        return new SimulatedSsoGateway(true);
+        return new SimulatedSsoGateway("unavailable", false);
     }
 
     @Override

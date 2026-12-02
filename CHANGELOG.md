@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-sso-adapter
+- Add `up`, `unavailable`, `timeout` and `error` simulator modes; keep `radio.sso.simulator.down=true` as an alias for `unavailable` (#119).
+
 ### radio-configuration
 - Add HTTP authorization and audit tests for configuration updates and a persistence-backed `IConfigurationService` contract test (#99, #100).
 
