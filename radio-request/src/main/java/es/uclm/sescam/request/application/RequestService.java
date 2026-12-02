@@ -47,6 +47,11 @@ public class RequestService implements IRequestService {
     static final String CREATE = "CREATE";
     static final String SCHEDULE = "SCHEDULE";
     static final String UNSCHEDULE = "UNSCHEDULE";
+    static final String READ = "READ";
+
+    /** Role an actor is recorded with when they have several, from the most specific to CU-06 to the least. */
+    private static final List<Role> ROLE_PREFERENCE = List.of(Role.PHYSICIAN, Role.ADMISSIONS, Role.ADMINISTRATOR,
+            Role.PATIENT);
 
     private final DiagnosticRequestRepository requests;
     private final IPatientService patients;
@@ -107,10 +112,8 @@ public class RequestService implements IRequestService {
         RequestFilter filter = filters == null ? RequestFilter.all() : filters;
         // HU-08: a physician only sees the requests they prescribed.
         String physicianId = CurrentUser.hasRole(Role.PHYSICIAN) ? CurrentUser.requireUserId() : null;
-        return requests.search(physicianId, blankToNull(filter.patientId()), filter.status(),
-                        blankToNull(filter.priority())).stream()
-                .map(DiagnosticRequest::toDto)
-                .toList();
+        return audited(requests.search(physicianId, blankToNull(filter.patientId()), filter.status(),
+                blankToNull(filter.priority())));
     }
 
     @Override
@@ -120,15 +123,26 @@ public class RequestService implements IRequestService {
         Function<DiagnosticRequest, Integer> rank = request -> rankByCode.getOrDefault(request.getPriority(),
                 Integer.MAX_VALUE);
         // The repository returns the oldest first; the sort is stable, so equal ranks keep that order.
-        return requests.findByStatusOrderByCreatedAtAscIdAsc(RequestStatus.PENDING_APPOINTMENT).stream()
+        return audited(requests.findByStatusOrderByCreatedAtAscIdAsc(RequestStatus.PENDING_APPOINTMENT).stream()
                 .sorted(Comparator.comparing(rank))
-                .map(DiagnosticRequest::toDto)
-                .toList();
+                .toList());
     }
 
     @Override
     public Optional<RequestDto> findById(long requestId) {
-        return requests.findById(requestId).map(DiagnosticRequest::toDto);
+        Optional<DiagnosticRequest> request = requests.findById(requestId);
+        request.ifPresent(this::auditRead);
+        return request.map(DiagnosticRequest::toDto);
+    }
+
+    /** Every read of clinical data is audited (D-10): one {@code READ} entry per request returned. */
+    private List<RequestDto> audited(List<DiagnosticRequest> found) {
+        found.forEach(this::auditRead);
+        return found.stream().map(DiagnosticRequest::toDto).toList();
+    }
+
+    private void auditRead(DiagnosticRequest request) {
+        audit.record(readerOrNull(), READ, resource(request));
     }
 
     @Override
@@ -180,8 +194,22 @@ public class RequestService implements IRequestService {
     private static UserRef actor(Role preferred) {
         String id = CurrentUser.requireUserId();
         Set<Role> roles = CurrentUser.findRoles();
-        Role role = roles.contains(preferred) ? preferred : roles.stream().findFirst().orElse(null);
+        Role role = roles.contains(preferred) ? preferred : firstRole(roles);
         return new UserRef(id, id, role);
+    }
+
+    /**
+     * The authenticated user who reads, or {@code null} when another module reads without a session (for example a
+     * job); the audit log records that entry without a user, as {@code radio-patient} does.
+     */
+    private static UserRef readerOrNull() {
+        return CurrentUser.findUserId()
+                .map(id -> new UserRef(id, id, firstRole(CurrentUser.findRoles())))
+                .orElse(null);
+    }
+
+    private static Role firstRole(Set<Role> roles) {
+        return ROLE_PREFERENCE.stream().filter(roles::contains).findFirst().orElse(null);
     }
 
     private static String required(String field, String value, String message, int maxLength) {
