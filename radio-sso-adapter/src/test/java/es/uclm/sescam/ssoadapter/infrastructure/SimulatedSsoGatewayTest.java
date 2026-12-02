@@ -22,8 +22,8 @@ class SimulatedSsoGatewayTest {
 
     @ParameterizedTest
     @CsvSource({
-        "patient01, Demo Patient One",
-        "patient02, Demo Patient Two",
+        "DEMO-PATIENT-001, Demo Patient One",
+        "DEMO-PATIENT-002, Demo Patient Two",
         "physician01, Demo Physician One",
         "physician02, Demo Physician Two",
         "admissions01, Demo Admissions One",
@@ -39,7 +39,8 @@ class SimulatedSsoGatewayTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {" ", "token-unknown", "patient01", "TOKEN-PATIENT01"})
+    @ValueSource(strings = {" ", "token-unknown", "patient01", "token-patient01", "DEMO-PATIENT-001",
+        "TOKEN-DEMO-PATIENT-001"})
     void rejectsATokenItDoesNotKnow(String token) {
         assertThatThrownBy(() -> sso.authenticate(token))
                 .isInstanceOf(InvalidSsoTokenException.class)
@@ -70,9 +71,9 @@ class SimulatedSsoGatewayTest {
     void failsOnEveryCallWhenTheSsoIsDown() {
         ISsoGateway downSso = new SimulatedSsoGateway(true);
 
-        assertThatThrownBy(() -> downSso.authenticate("token-patient01"))
+        assertThatThrownBy(() -> downSso.authenticate("token-DEMO-PATIENT-001"))
                 .isInstanceOf(SsoUnavailableException.class);
-        assertThatThrownBy(() -> downSso.getCorporateIdentity("token-patient01"))
+        assertThatThrownBy(() -> downSso.getCorporateIdentity("token-DEMO-PATIENT-001"))
                 .isInstanceOf(SsoUnavailableException.class);
     }
 }

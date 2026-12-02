@@ -24,6 +24,10 @@ import java.util.List;
  * ({@code INotificationService}) and the audit entry ({@code IAuditService.recordInCurrentTransaction}, D-10, D-42). If
  * any of them fails, nothing is saved. Permissions are checked with Spring Security (D-09): admissions books and
  * manages any appointment; a patient only sees and changes their own.
+ *
+ * <p>The patient behind a request is the user of the session (D-44): for a user with role {@code PATIENT} the
+ * corporate user id, {@code CurrentUser.requireUserId()}, is their patient identifier (health card number, CU-12), the
+ * same value as {@link AppointmentDto#patientId()}. No other mapping is needed.
  */
 public interface ISchedulingService {
 
@@ -57,10 +61,12 @@ public interface ISchedulingService {
 
     /**
      * Returns the future appointments of a patient, not cancelled, ordered by start (CU-01). A patient only reads their
-     * own appointments.
+     * own appointments: {@code patientId} must be their user id (D-44).
      *
-     * @param patientId identifier of the patient
+     * @param patientId identifier of the patient (health card number, CU-12)
      * @return the appointments, or an empty list if there are none
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if a patient asks for the appointments of another
+     *                                                                patient
      */
     List<AppointmentDto> getPatientAppointments(String patientId);
 

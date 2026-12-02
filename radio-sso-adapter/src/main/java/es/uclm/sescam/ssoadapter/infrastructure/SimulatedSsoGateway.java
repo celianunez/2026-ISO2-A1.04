@@ -19,6 +19,9 @@ import java.util.Optional;
  * <p>It knows the fictitious users agreed with CU-18 (the same ids as the seed users of {@code radio-auth}). The token
  * of a user is {@code token-<userId>}; {@code token-expired} and any other token are rejected. With
  * {@code radio.sso.simulator.down=true} every call fails as if the SSO could not be reached.
+ *
+ * <p>A patient logs in with their health card number, so their user id is their patient identifier of CU-12 (D-44):
+ * the demo patients are the fictitious patients of the HCE simulator.
  */
 @Component
 public class SimulatedSsoGateway implements ISsoGateway {
@@ -28,8 +31,8 @@ public class SimulatedSsoGateway implements ISsoGateway {
     static final String EXPIRED_TOKEN = "token-expired";
 
     static final List<CorporateIdentityDto> USERS = List.of(
-            new CorporateIdentityDto("patient01", "Demo Patient One"),
-            new CorporateIdentityDto("patient02", "Demo Patient Two"),
+            new CorporateIdentityDto("DEMO-PATIENT-001", "Demo Patient One"),
+            new CorporateIdentityDto("DEMO-PATIENT-002", "Demo Patient Two"),
             new CorporateIdentityDto("physician01", "Demo Physician One"),
             new CorporateIdentityDto("physician02", "Demo Physician Two"),
             new CorporateIdentityDto("admissions01", "Demo Admissions One"),

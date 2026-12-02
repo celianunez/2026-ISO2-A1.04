@@ -53,6 +53,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
 - D-41: `radio-request` depends on `radio-configuration` (priority levels); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated, and `radio-catalogue` moved to level 1 there (it depends on `radio-audit`, P-12) (#65).
 - D-42 (`radio-scheduling` depends on `radio-audit`, atomic audit of bookings) and D-43 (notifications written in the transaction of the change, delivered by `radio-jobs`); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (iteration 3 contracts).
+- D-44: the user id of a patient is their health card number (patient identifier of CU-12); the demo patients of the SSO simulator, the `radio-auth` seed and the login page are now `DEMO-PATIENT-001` and `DEMO-PATIENT-002` (iteration 3 contracts).
 
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
 
