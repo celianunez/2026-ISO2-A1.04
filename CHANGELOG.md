@@ -7,12 +7,24 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-notification
+- New module (iteration 3): `pom.xml` and packages. `INotificationService` contract (`notify`, `scheduleReminder`, `cancelReminder`, `sendDueReminders`, `getInbox`), `NotificationDto`, `NotificationType`; rows written in the transaction of the caller and delivered later by `radio-jobs` (D-43).
+
+### radio-scheduling
+- New module (iteration 3): `pom.xml` and packages. `ISchedulingService` contract for CU-13, CU-01 and CU-26 (`findFreeSlots`, `book`, `getPatientAppointments`, `confirm`, `cancel`, `requestChange`, `reschedule`, `getPendingChangeRequests`, `acceptChange`, `rejectChange`), `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException`. After the review of #116: bookings serialised per room and per request (a lost race is `SLOT_TAKEN` / `REQUEST_NOT_PENDING`), candidate slots every test duration from each opening time, `cancel(appointmentId, reason)`, a pending change request closed when its appointment is cancelled or moved (`ChangeRequestStatus.CLOSED`), `ChangeRequestDto` with the test type and the current slot, `Optional` reason and answer.
+
+### radio-jobs
+- New module (iteration 3): `pom.xml` and packages (timer of CU-02; it provides no interface).
+
 ### radio-auth
 - Load dev/demo seed data during singleton initialization so logins do not fail with `no_role` immediately after startup (#97).
 - Contract test of `IAuthenticationService`: `AuthenticationServiceContractTest` with the SSO simulator, the roles of CU-18 and the audit log on H2 (login with roles, invalid token, no role or inactive user, SSO unreachable, current user, logout; every attempt audited) (O4 of the CFG-01 gate, #101).
 
 ### radio-catalogue
 - Load dev/demo catalogue seed data during singleton initialization so the initial test types are available before accepting requests (#97).
+
+### radio-sso-adapter
+- Add `up`, `unavailable`, `timeout` and `error` simulator modes; keep `radio.sso.simulator.down=true` as an alias for `unavailable` (#119).
 
 ### radio-configuration
 - Add HTTP authorization and audit tests for configuration updates and a persistence-backed `IConfigurationService` contract test (#99, #100).
@@ -21,6 +33,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-hce-adapter
 - New module (iteration 2): `pom.xml` and packages. `IHceGateway` contract (`findPatient`, `getStatus`), `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` (#65).
 - CU-21-S: `SimulatedHceGateway` with fictitious patients and failure mode (`radio.hce.simulator.down`), in-memory latest failures, `GET /api/hce/status` for administrators, and contract/unit/web tests (#68).
+- Add `up`, `unavailable`, `timeout` and `error` simulator modes; keep `radio.hce.simulator.down=true` as an alias for `unavailable` (#118).
 - CU-21-C: integration status page in `radio-app/static/cu-21/` (administrator only), showing connection state and latest failures via `js/api.js`, with client tests (#67).
 
 ### radio-patient
@@ -31,6 +44,8 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-request
 - New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
 - CU-06 analysis diagram (`docs/diagrams/iter02/cu-06.puml`, block `cu-06-analysis`) (#72).
+- `IRequestService` adds `findById`, `markScheduled` and `markUnscheduled` (join the caller's transaction, audited), and `IllegalStatusTransitionException` (iteration 3 contracts, D-26).
+- CU-06-S: `RequestService` implements `IRequestService` (every check of the client repeated on the server: mandatory fields, active patient, requestable test type, configured priority; creation and status changes audited in the same transaction, and one `READ` audit entry for every request returned by the lists and the internal lookup, D-10), `DiagnosticRequest` with the status machine (D-07), `RequestController` with `POST /api/requests` and `GET /api/requests` (physicians, only their own requests) and `GET /api/requests/pending` (admissions, most urgent first, then the oldest); contract test of `IRequestService` and integration test with the HCE simulator (#74).
 - CU-06-C: prescription page in `radio-app/static/cu-06/` (physicians only): patient identifier, active test type of the catalogue with its safety, contrast and consent warnings, clinical indication, justification and priority level of CU-17, checked before sending and sent to `POST /api/requests` via `js/api.js`; cancel sends nothing; with client tests (#73).
 
 ### radio-sso-adapter
@@ -38,10 +53,14 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### Build
 - Parent POM and `radio-app`: modules `radio-hce-adapter`, `radio-patient` and `radio-request` (#65).
+- Parent POM and `radio-app`: modules `radio-notification`, `radio-scheduling` and `radio-jobs` (iteration 3 contracts).
 
 ### Documentation
 - Every configuration is released to `main` with the tags `vX.Y.Z[-label.n]` and `cfg-iter0N` (**D-40**, #102): one release procedure for internal and milestone configurations in `scm-plan.md` §4.3 and `CONTRIBUTING.md` §6.
 - D-41: `radio-request` depends on `radio-configuration` (priority levels); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated, and `radio-catalogue` moved to level 1 there (it depends on `radio-audit`, P-12) (#65).
+- D-42 (`radio-scheduling` depends on `radio-audit`, atomic audit of bookings) and D-43 (notifications written in the transaction of the change, delivered by `radio-jobs`); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (iteration 3 contracts).
+- The atomic audit decision of 29/11, recorded with the id D-40 that the release to `main` also used, becomes D-45; D-43 also covers `cancelReminder` (review of #116).
+- D-44: the user id of a patient is their health card number (patient identifier of CU-12); the demo patients of the SSO simulator, the `radio-auth` seed and the login page are now `DEMO-PATIENT-001` and `DEMO-PATIENT-002` (iteration 3 contracts).
 
 ## [0.2.0] - 2026-11-30 — CFG-01 · cross-cutting base (internal)
 

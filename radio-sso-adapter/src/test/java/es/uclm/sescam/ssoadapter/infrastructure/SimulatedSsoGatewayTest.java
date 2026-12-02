@@ -18,12 +18,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class SimulatedSsoGatewayTest {
 
-    private final ISsoGateway sso = new SimulatedSsoGateway(false);
+    private final ISsoGateway sso = new SimulatedSsoGateway("up", false);
 
     @ParameterizedTest
     @CsvSource({
-        "patient01, Demo Patient One",
-        "patient02, Demo Patient Two",
+        "DEMO-PATIENT-001, Demo Patient One",
+        "DEMO-PATIENT-002, Demo Patient Two",
         "physician01, Demo Physician One",
         "physician02, Demo Physician Two",
         "admissions01, Demo Admissions One",
@@ -39,7 +39,8 @@ class SimulatedSsoGatewayTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {" ", "token-unknown", "patient01", "TOKEN-PATIENT01"})
+    @ValueSource(strings = {" ", "token-unknown", "patient01", "token-patient01", "DEMO-PATIENT-001",
+        "TOKEN-DEMO-PATIENT-001"})
     void rejectsATokenItDoesNotKnow(String token) {
         assertThatThrownBy(() -> sso.authenticate(token))
                 .isInstanceOf(InvalidSsoTokenException.class)
@@ -66,13 +67,38 @@ class SimulatedSsoGatewayTest {
         assertThat(sso.getCorporateIdentity(token)).isEmpty();
     }
 
-    @Test
-    void failsOnEveryCallWhenTheSsoIsDown() {
-        ISsoGateway downSso = new SimulatedSsoGateway(true);
+    @ParameterizedTest
+    @CsvSource({
+            "unavailable, The corporate SSO cannot be reached",
+            "timeout, The corporate SSO did not answer in time",
+            "error, The corporate SSO returned an invalid answer"
+    })
+    void authenticateThrowsForEachConfiguredFailureMode(String mode, String message) {
+        ISsoGateway failedSso = new SimulatedSsoGateway(mode, false);
 
-        assertThatThrownBy(() -> downSso.authenticate("token-patient01"))
-                .isInstanceOf(SsoUnavailableException.class);
-        assertThatThrownBy(() -> downSso.getCorporateIdentity("token-patient01"))
-                .isInstanceOf(SsoUnavailableException.class);
+        assertThatThrownBy(() -> failedSso.authenticate("token-DEMO-PATIENT-001"))
+                .isInstanceOf(SsoUnavailableException.class)
+                .hasMessage(message);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "unavailable, The corporate SSO cannot be reached",
+            "timeout, The corporate SSO did not answer in time",
+            "error, The corporate SSO returned an invalid answer"
+    })
+    void getCorporateIdentityThrowsForEachConfiguredFailureMode(String mode, String message) {
+        ISsoGateway failedSso = new SimulatedSsoGateway(mode, false);
+
+        assertThatThrownBy(() -> failedSso.getCorporateIdentity("token-DEMO-PATIENT-001"))
+                .isInstanceOf(SsoUnavailableException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    void rejectsAnUnsupportedModeAtStartup() {
+        assertThatThrownBy(() -> new SimulatedSsoGateway("timout", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("timout");
     }
 }

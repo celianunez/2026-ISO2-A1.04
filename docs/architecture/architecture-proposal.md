@@ -95,7 +95,7 @@ This table is the list of `<dependency>` entries between our modules in each `po
 | C3 `radio-catalogue` | audit (P-12) | `IAuditService` |
 | C4 `radio-patient` | hce-adapter, audit | `IHceGateway`, `IAuditService` |
 | C5 `radio-request` | patient, catalogue, configuration (D-41), audit | `IPatientService`, `ICatalogueService`, `IConfigurationService`, `IAuditService` |
-| C6 `radio-scheduling` | request, patient, catalogue, configuration, notification | `IRequestService`, `IPatientService`, `ICatalogueService`, `IConfigurationService`, `INotificationService` |
+| C6 `radio-scheduling` | request, patient, catalogue, configuration, notification, audit (D-42) | `IRequestService`, `IPatientService`, `ICatalogueService`, `IConfigurationService`, `INotificationService`, `IAuditService` |
 | C7 `radio-execution` | scheduling, request | `ISchedulingService`, `IRequestService` |
 | C8 `radio-report` | request, execution, image, notification, audit | `IRequestService`, `IExecutionService`, `IImageService`, `INotificationService`, `IAuditService` |
 | C9 `radio-image` | pacs-adapter, audit | `IPacsGateway`, `IAuditService` |
