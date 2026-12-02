@@ -41,6 +41,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - New module (iteration 2): `pom.xml` and packages. `IRequestService` contract (`create`, `find`, `getPendingForScheduling`), `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException` (#65).
 - CU-06 analysis diagram (`docs/diagrams/iter02/cu-06.puml`, block `cu-06-analysis`) (#72).
 - `IRequestService` adds `findById`, `markScheduled` and `markUnscheduled` (join the caller's transaction, audited), and `IllegalStatusTransitionException` (iteration 3 contracts, D-26).
+- CU-06-S: `RequestService` implements `IRequestService` (every check of the client repeated on the server: mandatory fields, active patient, requestable test type, configured priority; creation and status changes audited in the same transaction), `DiagnosticRequest` with the status machine (D-07), `RequestController` with `POST /api/requests` and `GET /api/requests` (physicians, only their own requests) and `GET /api/requests/pending` (admissions, most urgent first, then the oldest); contract test of `IRequestService` and integration test with the HCE simulator (#74).
 
 ### radio-sso-adapter
 - Contract test of `ISsoGateway`: `SsoGatewayContractTest` depends only on the `api`, so a real adapter can reuse it; `SimulatedSsoGatewayContractTest` runs it against the simulator (O4 of the CFG-01 gate, #101).
