@@ -81,7 +81,7 @@ function loginPage({ search = '', login, session = NO_SESSION, ssoToken = null }
     return { ...page, location, sent, api, start: () => startLoginPage(page.document, api, location) };
 }
 
-for (const id of ['patient01', 'physician01', 'admissions01', 'admin01', 'physicianadmin01']) {
+for (const id of ['DEMO-PATIENT-001', 'physician01', 'admissions01', 'admin01', 'physicianadmin01']) {
     test(`${id} logs in with the SSO token and goes to the menu`, async () => {
         const page = loginPage({ login: async () => ({ id, displayName: 'Demo', roles: ['PATIENT'] }) });
         await page.start();
@@ -247,7 +247,7 @@ function menuPage({ user, logout = async () => {} } = {}) {
 }
 
 const users = {
-    PATIENT: { id: 'patient01', displayName: 'Demo Patient One', roles: ['PATIENT'] },
+    PATIENT: { id: 'DEMO-PATIENT-001', displayName: 'Demo Patient One', roles: ['PATIENT'] },
     PHYSICIAN: { id: 'physician01', displayName: 'Demo Physician One', roles: ['PHYSICIAN'] },
     ADMISSIONS: { id: 'admissions01', displayName: 'Demo Admissions One', roles: ['ADMISSIONS'] },
 };
