@@ -52,6 +52,11 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -140,6 +145,25 @@ class SchedulingBookingIT {
     }
 
     @Test
+    void simultaneousBookingsForTheSameRoomAndSlotCreateOnlyOneAppointment() throws Exception {
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Optional<Reason>> first = workers.submit(() -> tryToBook(1, ready, start));
+            Future<Optional<Reason>> second = workers.submit(() -> tryToBook(2, ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(Optional.empty(), Optional.of(Reason.SLOT_TAKEN));
+            assertThat(appointments.count()).isEqualTo(1);
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
     void failedReminderRollsBackTheAppointmentAndReleasesItsSlot() {
         doThrow(new IllegalStateException("Reminder unavailable")).when(notifications)
                 .scheduleReminder(anyLong(), eq(PATIENT), eq(TYPE), eq(ORIGINAL_START));
@@ -184,6 +208,23 @@ class SchedulingBookingIT {
     private List<LocalDateTime> starts() {
         return scheduling.findFreeSlots(TYPE, APPOINTMENT_DAY, APPOINTMENT_DAY).stream()
                 .map(SlotDto::startsAt).toList();
+    }
+
+    private Optional<Reason> tryToBook(long requestId, CountDownLatch ready, CountDownLatch start)
+            throws InterruptedException {
+        authenticateAs("ADMISSIONS");
+        ready.countDown();
+        try {
+            if (!start.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Concurrent bookings did not start");
+            }
+            scheduling.book(requestId, ROOM, ORIGINAL_START);
+            return Optional.empty();
+        } catch (BookingRejectedException failure) {
+            return Optional.of(failure.reason());
+        } finally {
+            TestSecurityContextHolder.clearContext();
+        }
     }
 
     private void pendingRequest(long id) {
