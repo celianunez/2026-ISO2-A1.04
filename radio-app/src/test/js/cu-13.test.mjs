@@ -60,6 +60,16 @@ async function setup({forbidden = false, pending = [REQUEST], slots = [SLOT], fa
     return {fields, calls, search, selectSlot};
 }
 
+test('the admissions menu links to the booking page and hides it from other roles', async () => {
+    const menuSource = await readFile(new URL('../../main/resources/static/js/menu.js', import.meta.url), 'utf8');
+    const {entriesFor} = await import('data:text/javascript;base64,' + Buffer.from(menuSource).toString('base64'));
+    const bookingPath = 'cu-13/index.html';
+    const admissionsEntries = entriesFor(['ADMISSIONS']).filter(entry => entry.path === bookingPath);
+    assert.deepEqual(admissionsEntries.map(entry => entry.label), ['Assign appointments']);
+    assert.equal(entriesFor(['PATIENT', 'PHYSICIAN', 'ADMINISTRATOR']).some(entry => entry.path === bookingPath), false);
+    await readFile(new URL('../../main/resources/static/' + bookingPath, import.meta.url));
+});
+
 test('a forbidden user does not fetch the queue or see the form', async () => {
     const {fields, calls} = await setup({forbidden: true});
     assert.equal(fields.form.hidden, true);
