@@ -105,7 +105,22 @@ public class AppointmentChangeRequest {
         status = ChangeRequestStatus.REJECTED;
     }
 
-    private void requirePending() {
+    /**
+     * Admissions accepts the request by moving its appointment (CU-26 A2).
+     *
+     * @throws AppointmentChangeRejectedException {@code CHANGE_NOT_PENDING} if it is no longer pending
+     */
+    public void accept() {
+        requirePending();
+        status = ChangeRequestStatus.ACCEPTED;
+    }
+
+    /**
+     * Checks that the request can still be accepted or rejected.
+     *
+     * @throws AppointmentChangeRejectedException {@code CHANGE_NOT_PENDING} if it is no longer pending
+     */
+    public void requirePending() {
         if (status != ChangeRequestStatus.PENDING) {
             throw new AppointmentChangeRejectedException(AppointmentChangeRejectedException.Reason.CHANGE_NOT_PENDING,
                     "This change request has already been resolved.");

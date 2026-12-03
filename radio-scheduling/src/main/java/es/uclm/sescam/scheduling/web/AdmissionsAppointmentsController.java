@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -53,6 +54,23 @@ public class AdmissionsAppointmentsController {
     public AppointmentDto cancel(@PathVariable("id") long id,
             @RequestBody(required = false) PatientAppointmentsController.ReasonBody body) {
         return appointments.cancel(id, body == null ? null : body.reason());
+    }
+
+    /** Moves an appointment to another slot, with the rules of booking. */
+    @PostMapping("/{id}/reschedule")
+    public AppointmentDto reschedule(@PathVariable("id") long id, @RequestBody(required = false) SlotBody body) {
+        return appointments.reschedule(id, body == null ? null : body.roomCode(), body == null ? null : body.startsAt());
+    }
+
+    /** Accepts a change request by moving its appointment to the slot chosen by admissions. */
+    @PostMapping("/change-requests/{id}/accept")
+    public AppointmentDto acceptChange(@PathVariable("id") long id, @RequestBody(required = false) SlotBody body) {
+        return appointments.acceptChange(id, body == null ? null : body.roomCode(),
+                body == null ? null : body.startsAt());
+    }
+
+    /** Body of a move: the room and the start of the new slot, in hospital time. */
+    public record SlotBody(String roomCode, LocalDateTime startsAt) {
     }
 
     /** Body of a rejection. */
