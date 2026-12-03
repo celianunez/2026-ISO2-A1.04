@@ -1,7 +1,9 @@
 package es.uclm.sescam.scheduling.application;
 
 import es.uclm.sescam.audit.api.IAuditService;
+import es.uclm.sescam.catalogue.api.TestTypeDto;
 import es.uclm.sescam.common.api.CurrentUser;
+import es.uclm.sescam.common.api.DomainException;
 import es.uclm.sescam.common.api.ForbiddenOperationException;
 import es.uclm.sescam.common.api.NotFoundException;
 import es.uclm.sescam.common.api.Role;
@@ -30,6 +32,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +47,8 @@ import static es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException.R
  * rejecting a change request and cancelling an appointment. Every operation checks the admissions role again, after
  * the {@code @PreAuthorize} of the controller (D-09).
  *
- * <p>Rescheduling and accepting a change request need the booking rules of CU-13 and come with them.
+ * <p>Rescheduling and accepting a change request use the same {@link BookingRules} as booking (CU-13): the same
+ * locks on the request and the room, and the same checks, so a booking and a move cannot take the same slot.
  */
 @Service
 public class AdmissionsAppointmentService {
@@ -57,16 +61,18 @@ public class AdmissionsAppointmentService {
     private final IRequestService requests;
     private final INotificationService notifications;
     private final IAuditService audit;
+    private final BookingRules bookingRules;
     private final Clock clock;
 
     public AdmissionsAppointmentService(AppointmentRepository appointments, AppointmentChangeRequestRepository changes,
             IRequestService requests, @Lazy INotificationService notifications, IAuditService audit,
-            ObjectProvider<Clock> clocks) {
+            BookingRules bookingRules, ObjectProvider<Clock> clocks) {
         this.appointments = appointments;
         this.changes = changes;
         this.requests = requests;
         this.notifications = notifications;
         this.audit = audit;
+        this.bookingRules = bookingRules;
         this.clock = clocks.getIfUnique(Clock::systemUTC);
     }
 
@@ -168,6 +174,102 @@ public class AdmissionsAppointmentService {
         notifications.notify(appointment.getPatientId(), NotificationType.APPOINTMENT_CANCELLED, text);
         audit.recordInCurrentTransaction(actor, "CANCEL", resource(appointment));
         return toDto(appointment, latest.map(AppointmentChangeRequest::getStatus));
+    }
+
+    /**
+     * Moves an appointment to another slot (CU-26 main flow), with the rules of booking. A pending change request of
+     * the appointment is closed: admissions moved it without answering it. The reminder is replaced and the patient
+     * gets a message, in one transaction with the audit entry. The request stays {@code SCHEDULED}.
+     *
+     * @param appointmentId identifier of the appointment
+     * @param roomCode      room of the new slot
+     * @param startsAt      start of the new slot, in hospital time
+     * @return the appointment with its new slot, in status {@link AppointmentStatus#BOOKED}
+     * @throws NotFoundException                  if the appointment does not exist
+     * @throws AppointmentChangeRejectedException if it is in the past or cancelled (E1)
+     * @throws es.uclm.sescam.scheduling.api.BookingRejectedException if the new slot breaks a rule of CU-13 (E2)
+     */
+    @Transactional
+    public AppointmentDto reschedule(long appointmentId, String roomCode, LocalDateTime startsAt) {
+        UserRef actor = admissions();
+        Appointment appointment = lockForMove(appointmentId, roomCode, startsAt);
+        Optional<AppointmentChangeRequest> pending = changes.findFirstByAppointmentIdOrderByIdDesc(appointmentId)
+                .filter(change -> change.getStatus() == ChangeRequestStatus.PENDING);
+        TestTypeDto type = move(appointment, roomCode, startsAt);
+        pending.ifPresent(AppointmentChangeRequest::close);
+        notifications.notify(appointment.getPatientId(), NotificationType.APPOINTMENT_RESCHEDULED,
+                "Your appointment for " + type.name() + " has been moved to "
+                        + DATE_TIME.format(appointment.getSlot().startsAt()) + ", room "
+                        + appointment.getSlot().roomCode() + ".");
+        audit.recordInCurrentTransaction(actor, "RESCHEDULE", resource(appointment));
+        return toDto(appointment, pending.map(AppointmentChangeRequest::getStatus)
+                .or(() -> latestStatus(appointmentId)));
+    }
+
+    /**
+     * Accepts a change request by moving its appointment to a new slot (CU-26 A2): the same effects as
+     * {@link #reschedule}, and the request becomes {@link ChangeRequestStatus#ACCEPTED}.
+     *
+     * @param changeRequestId identifier of the change request
+     * @param roomCode        room of the new slot
+     * @param startsAt        start of the new slot, in hospital time
+     * @return the appointment with its new slot
+     * @throws NotFoundException                  if the change request does not exist
+     * @throws AppointmentChangeRejectedException if it is not pending (E3), or its appointment has already started
+     * @throws es.uclm.sescam.scheduling.api.BookingRejectedException if the new slot breaks a rule of CU-13 (E2)
+     */
+    @Transactional
+    public AppointmentDto acceptChange(long changeRequestId, String roomCode, LocalDateTime startsAt) {
+        UserRef actor = admissions();
+        long appointmentId = changes.findById(changeRequestId)
+                .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"))
+                .getAppointment().getId();
+        Appointment appointment = lockForMove(appointmentId, roomCode, startsAt);
+        AppointmentChangeRequest change = changes.findForUpdate(changeRequestId)
+                .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"));
+        change.requirePending();
+        TestTypeDto type = move(appointment, roomCode, startsAt);
+        change.accept();
+        notifications.notify(appointment.getPatientId(), NotificationType.CHANGE_REQUEST_RESOLVED,
+                "Your request to change the appointment for " + type.name() + " has been accepted. New date: "
+                        + DATE_TIME.format(appointment.getSlot().startsAt()) + ", room "
+                        + appointment.getSlot().roomCode() + ".");
+        audit.recordInCurrentTransaction(actor, "ACCEPT_CHANGE", resource(appointment));
+        return toDto(appointment, Optional.of(change.getStatus()));
+    }
+
+    /**
+     * Takes the booking locks of the request and the new room (the same as {@code book}), then the row of the
+     * appointment. The in-memory locks always come first, so a move cannot deadlock with a booking or with a
+     * cancellation of the patient, which only locks the row.
+     */
+    private Appointment lockForMove(long appointmentId, String roomCode, LocalDateTime startsAt) {
+        if (roomCode == null || roomCode.isBlank() || startsAt == null) {
+            throw new DomainException("A room and a start time are required");
+        }
+        long requestId = appointments.findById(appointmentId)
+                .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"))
+                .getRequestId();
+        bookingRules.lock(requestId, roomCode);
+        return appointments.findForUpdate(appointmentId)
+                .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"));
+    }
+
+    /** Checks the new slot with the booking rules, excluding the appointment itself, and moves it there. */
+    private TestTypeDto move(Appointment appointment, String roomCode, LocalDateTime startsAt) {
+        ZonedDateTime now = clock.instant().atZone(HOSPITAL_ZONE);
+        requireUpcoming(appointment, now.toLocalDateTime());
+        TestTypeDto type = bookingRules.requireCompatibleTestType(appointment.getTestTypeCode(), roomCode);
+        Slot slot = new Slot(roomCode, startsAt, startsAt.plusMinutes(type.durationMinutes()));
+        bookingRules.check(slot, type.durationMinutes(), now, appointment.getId());
+        appointment.moveTo(slot, now.toInstant());
+        notifications.scheduleReminder(appointment.getId(), appointment.getPatientId(), appointment.getTestTypeCode(),
+                startsAt);
+        return type;
+    }
+
+    private Optional<ChangeRequestStatus> latestStatus(long appointmentId) {
+        return changes.findFirstByAppointmentIdOrderByIdDesc(appointmentId).map(AppointmentChangeRequest::getStatus);
     }
 
     private static UserRef admissions() {

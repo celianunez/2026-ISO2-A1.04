@@ -1,20 +1,32 @@
 package es.uclm.sescam.scheduling;
 
 import es.uclm.sescam.audit.api.IAuditService;
+import es.uclm.sescam.catalogue.api.ICatalogueService;
+import es.uclm.sescam.catalogue.api.Modality;
+import es.uclm.sescam.catalogue.api.TestTypeDto;
 import es.uclm.sescam.common.api.DomainException;
 import es.uclm.sescam.common.api.ForbiddenOperationException;
 import es.uclm.sescam.common.api.NotFoundException;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.common.api.UserRef;
+import es.uclm.sescam.configuration.api.AppointmentPolicyDto;
+import es.uclm.sescam.configuration.api.IConfigurationService;
+import es.uclm.sescam.configuration.api.OpeningHoursDto;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.notification.api.NotificationType;
+import es.uclm.sescam.patient.api.IPatientService;
+import es.uclm.sescam.patient.api.PatientDto;
+import es.uclm.sescam.patient.api.Sex;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
 import es.uclm.sescam.scheduling.api.AppointmentStatus;
+import es.uclm.sescam.scheduling.api.BookingRejectedException;
 import es.uclm.sescam.scheduling.api.ChangeRequestStatus;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
+import es.uclm.sescam.scheduling.application.BookingRules;
+import es.uclm.sescam.scheduling.application.SchedulingService;
 import es.uclm.sescam.scheduling.domain.Appointment;
 import es.uclm.sescam.scheduling.domain.AppointmentChangeRequest;
 import es.uclm.sescam.scheduling.domain.Slot;
@@ -37,7 +49,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,19 +61,33 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Callable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -72,7 +101,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * CU-26 for admissions, without rescheduling (test cases S1–S11, W1–W4, I1 of #139). H2 and the real repositories;
+ * CU-26 for admissions (test cases S1–S11, W1–W4, I1 and R1–R12 of #139). H2, the real repositories and the real
+ * {@link BookingRules};
  * the other modules are mocked. The advice mirrors the mapping of {@code radio-app} so that HTTP statuses are asserted.
  */
 @SpringBootTest(classes = AdmissionsAppointmentsTest.TestApplication.class, properties = {
@@ -90,13 +120,15 @@ class AdmissionsAppointmentsTest {
     private static final Instant NOW = Instant.parse("2026-12-03T08:00:00Z");
     private static final LocalDateTime HOSPITAL_NOW = LocalDateTime.parse("2026-12-03T09:00:00");
     private static final UserRef ACTOR = new UserRef(ADMISSIONS, ADMISSIONS, Role.ADMISSIONS);
+    private static final LocalDateTime MONDAY_10_30 = LocalDateTime.parse("2026-12-07T10:30:00");
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EnableMethodSecurity
     @EntityScan(basePackageClasses = Appointment.class)
     @EnableJpaRepositories(basePackageClasses = AppointmentRepository.class)
-    @Import({AdmissionsAppointmentService.class, AdmissionsAppointmentsController.class, ErrorAdvice.class})
+    @Import({AdmissionsAppointmentService.class, AdmissionsAppointmentsController.class, BookingRules.class,
+        SchedulingService.class, ErrorAdvice.class})
     static class TestApplication {
 
         @Bean
@@ -112,12 +144,22 @@ class AdmissionsAppointmentsTest {
     @MockitoBean private IAuditService audit;
     @MockitoBean private IRequestService requests;
     @MockitoBean private INotificationService notifications;
+    @MockitoBean private ICatalogueService catalogue;
+    @MockitoBean private IConfigurationService configuration;
+    @MockitoBean private IPatientService patients;
+    @Autowired private SchedulingService booking;
 
     @BeforeEach
     void resetAppointments() {
         changes.deleteAll();
         appointments.deleteAll();
         when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(request(RequestStatus.SCHEDULED)));
+        when(configuration.getAppointmentPolicy()).thenReturn(new AppointmentPolicyDto(1, 60, 24));
+        when(configuration.getRoomSchedule(eq("RX-1"), any(LocalDate.class))).thenReturn(Arrays.stream(
+                DayOfWeek.values()).map(day -> new OpeningHoursDto(day, LocalTime.of(8, 0), LocalTime.of(20, 0)))
+                .toList());
+        when(catalogue.findTestType("RX-THORAX")).thenReturn(Optional.of(new TestTypeDto("RX-THORAX", "Chest X-ray",
+                Modality.XRAY, "RX-1", 15, "", false, false, "", false, true)));
     }
 
     @Test
@@ -311,6 +353,10 @@ class AdmissionsAppointmentsTest {
                 .isInstanceOf(ForbiddenOperationException.class);
         assertThatThrownBy(() -> service.cancel(appointment.getId(), ""))
                 .isInstanceOf(ForbiddenOperationException.class);
+        assertThatThrownBy(() -> service.reschedule(appointment.getId(), "RX-1", MONDAY_10_30))
+                .isInstanceOf(ForbiddenOperationException.class);
+        assertThatThrownBy(() -> service.acceptChange(change.getId(), "RX-1", MONDAY_10_30))
+                .isInstanceOf(ForbiddenOperationException.class);
         verifyNoInteractions(notifications, audit, requests);
     }
 
@@ -356,6 +402,250 @@ class AdmissionsAppointmentsTest {
         verify(notifications, times(1)).notify(eq(PATIENT), eq(NotificationType.APPOINTMENT_CANCELLED), anyString());
     }
 
+    @Test
+    @DisplayName("R1 · rescheduling moves a confirmed appointment, frees the old slot and replaces the reminder")
+    void reschedulingMovesTheAppointment() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        appointment.confirm();
+        appointments.saveAndFlush(appointment);
+        Slot old = appointment.getSlot();
+
+        mvc.perform(reschedule(appointment.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("BOOKED"))
+                .andExpect(jsonPath("$.slot.startsAt").value("2026-12-07T10:30:00"))
+                .andExpect(jsonPath("$.slot.endsAt").value("2026-12-07T10:45:00"))
+                .andExpect(jsonPath("$.bookedAt").value(NOW.toString()));
+
+        Appointment moved = appointments.findById(appointment.getId()).orElseThrow();
+        assertThat(moved.getStatus()).isEqualTo(AppointmentStatus.BOOKED);
+        assertThat(moved.getSlot()).isEqualTo(new Slot("RX-1", MONDAY_10_30, MONDAY_10_30.plusMinutes(15)));
+        assertThat(appointments.existsOverlap(old)).isFalse();
+        verify(notifications).scheduleReminder(appointment.getId(), PATIENT, "RX-THORAX", MONDAY_10_30);
+        verify(notifications).notify(eq(PATIENT), eq(NotificationType.APPOINTMENT_RESCHEDULED),
+                argThat(text -> text.contains("Chest X-ray") && text.contains("07/12/2026 at 10:30")));
+        verify(audit).recordInCurrentTransaction(ACTOR, "RESCHEDULE", resource(appointment));
+        verify(requests, never()).markScheduled(anyLong());
+        verify(requests, never()).markUnscheduled(anyLong());
+    }
+
+    @Test
+    @DisplayName("R2 · a new slot that overlaps only the appointment itself is allowed")
+    void aMoveMayOverlapItsOwnSlot() throws Exception {
+        LocalDateTime start = HOSPITAL_NOW.plusHours(48);
+        Appointment appointment = appointments.saveAndFlush(Appointment.book(REQUEST_ID, PATIENT, "RX-THORAX",
+                new Slot("RX-1", start, start.plusMinutes(30)), NOW));
+
+        mvc.perform(reschedule(appointment.getId(), "RX-1", start.plusMinutes(15)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slot.startsAt").value("2026-12-05T09:15:00"));
+    }
+
+    @Test
+    @DisplayName("R3 · a slot taken by another appointment is 400 SLOT_TAKEN and nothing changes")
+    void aTakenSlotIsRejected() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        appointments.saveAndFlush(Appointment.book(202, OTHER, "RX-THORAX",
+                new Slot("RX-1", MONDAY_10_30, MONDAY_10_30.plusMinutes(15)), NOW));
+
+        mvc.perform(reschedule(appointment.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("SLOT_TAKEN"));
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot()).isEqualTo(appointment.getSlot());
+        verifyNoInteractions(notifications, audit);
+    }
+
+    @Test
+    @DisplayName("R4 · the rules of CU-13 apply: compatible room, opening hours and booking window")
+    void theBookingRulesApply() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+
+        mvc.perform(reschedule(appointment.getId(), "US-1", MONDAY_10_30))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("ROOM_NOT_COMPATIBLE"));
+        mvc.perform(reschedule(appointment.getId(), "RX-1", LocalDateTime.parse("2026-12-07T20:00:00")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("OUTSIDE_OPENING_HOURS"));
+        mvc.perform(reschedule(appointment.getId(), "RX-1", HOSPITAL_NOW.plusMinutes(30)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("OUTSIDE_BOOKING_WINDOW"));
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot()).isEqualTo(appointment.getSlot());
+        verifyNoInteractions(notifications, audit);
+    }
+
+    @Test
+    @DisplayName("R5 · a past or cancelled appointment cannot be rescheduled")
+    void pastOrCancelledAppointmentsCannotBeRescheduled() throws Exception {
+        Appointment past = book(PATIENT, -1);
+        Appointment cancelled = book(OTHER, 48);
+        cancelled.cancel();
+        appointments.saveAndFlush(cancelled);
+
+        mvc.perform(reschedule(past.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("PAST_APPOINTMENT"));
+        mvc.perform(reschedule(cancelled.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("CANCELLED_APPOINTMENT"));
+        verifyNoInteractions(notifications, audit);
+    }
+
+    @Test
+    @DisplayName("R6 · rescheduling closes the pending change request of the appointment")
+    void reschedulingClosesThePendingChange() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Mondays", NOW);
+
+        mvc.perform(reschedule(appointment.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changeRequest").value("CLOSED"));
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.CLOSED);
+    }
+
+    @Test
+    @DisplayName("R7 · accepting a pending change moves the appointment and the request becomes ACCEPTED")
+    void acceptingAChangeMovesTheAppointment() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Mondays", NOW);
+
+        mvc.perform(accept(change.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(appointment.getId()))
+                .andExpect(jsonPath("$.slot.startsAt").value("2026-12-07T10:30:00"))
+                .andExpect(jsonPath("$.changeRequest").value("ACCEPTED"));
+
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus())
+                .isEqualTo(ChangeRequestStatus.ACCEPTED);
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot().startsAt())
+                .isEqualTo(MONDAY_10_30);
+        verify(notifications).scheduleReminder(appointment.getId(), PATIENT, "RX-THORAX", MONDAY_10_30);
+        verify(notifications).notify(eq(PATIENT), eq(NotificationType.CHANGE_REQUEST_RESOLVED),
+                argThat(text -> text.contains("accepted") && text.contains("07/12/2026 at 10:30")));
+        verify(audit).recordInCurrentTransaction(ACTOR, "ACCEPT_CHANGE", resource(appointment));
+    }
+
+    @Test
+    @DisplayName("R8 · a change that is not pending, a started appointment or a broken rule leave the request pending")
+    void acceptingFailsWithoutChanges() throws Exception {
+        AppointmentChangeRequest rejected = change(book(PATIENT, 48), null, NOW);
+        rejected.reject("No slots");
+        changes.saveAndFlush(rejected);
+        AppointmentChangeRequest started = change(book(PATIENT, -1), null, NOW);
+        AppointmentChangeRequest taken = change(book(OTHER, 72), null, NOW);
+        appointments.saveAndFlush(Appointment.book(202, PATIENT, "RX-THORAX",
+                new Slot("RX-1", MONDAY_10_30, MONDAY_10_30.plusMinutes(15)), NOW));
+
+        mvc.perform(accept(rejected.getId(), "RX-1", LocalDateTime.parse("2026-12-07T11:00:00")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("CHANGE_NOT_PENDING"));
+        mvc.perform(accept(started.getId(), "RX-1", LocalDateTime.parse("2026-12-07T11:00:00")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("PAST_APPOINTMENT"));
+        mvc.perform(accept(taken.getId(), "RX-1", MONDAY_10_30))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("SLOT_TAKEN"));
+
+        assertThat(changes.findById(started.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.PENDING);
+        assertThat(changes.findById(taken.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.PENDING);
+        verifyNoInteractions(notifications, audit);
+    }
+
+    @Test
+    @DisplayName("R9 · unknown identifiers are 404 and a missing room or start is 400")
+    void unknownIdentifiersAndMissingSlots() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, null, NOW);
+
+        mvc.perform(reschedule(999, "RX-1", MONDAY_10_30)).andExpect(status().isNotFound());
+        mvc.perform(accept(999, "RX-1", MONDAY_10_30)).andExpect(status().isNotFound());
+        for (String body : new String[]{"{\"startsAt\":\"2026-12-07T10:30:00\"}", "{\"roomCode\":\"RX-1\"}", ""}) {
+            MockHttpServletRequestBuilder move = post(ROOT + "/{id}/reschedule", appointment.getId())
+                    .with(admissions()).with(csrf());
+            MockHttpServletRequestBuilder acceptance = post(ROOT + "/change-requests/{id}/accept", change.getId())
+                    .with(admissions()).with(csrf());
+            if (!body.isEmpty()) {
+                move.contentType("application/json").content(body);
+                acceptance.contentType("application/json").content(body);
+            }
+            mvc.perform(move).andExpect(status().isBadRequest());
+            mvc.perform(acceptance).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(notifications, audit);
+    }
+
+    @Test
+    @DisplayName("R11 · a booking and a move to the same slot at the same time: only one of them wins")
+    void aBookingAndAMoveShareTheLocks() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        long otherRequest = 202;
+        when(requests.findById(otherRequest)).thenReturn(Optional.of(new RequestDto(otherRequest, OTHER, "RX-THORAX",
+                "Fictitious", "Fictitious", "ROUTINE", RequestStatus.PENDING_APPOINTMENT, "DEMO-PHYSICIAN", NOW)));
+        when(patients.findById(OTHER)).thenReturn(Optional.of(new PatientDto(OTHER, "Demo patient",
+                LocalDate.of(1985, 1, 1), Sex.FEMALE, "", "", true)));
+
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<Optional<String>> move = workers.submit(asAdmissions(ready, start,
+                    () -> service.reschedule(appointment.getId(), "RX-1", MONDAY_10_30)));
+            Future<Optional<String>> newBooking = workers.submit(asAdmissions(ready, start,
+                    () -> booking.book(otherRequest, "RX-1", MONDAY_10_30)));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            assertThat(List.of(move.get(15, TimeUnit.SECONDS), newBooking.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(Optional.empty(), Optional.of("SLOT_TAKEN"));
+            assertThat(appointments.existsOverlapExcluding(new Slot("RX-1", MONDAY_10_30,
+                    MONDAY_10_30.plusMinutes(15)), -1)).isTrue();
+            assertThat(appointments.findAll().stream().filter(a -> a.getSlot().startsAt().equals(MONDAY_10_30)))
+                    .hasSize(1);
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("R12 · if the notice fails, the move is rolled back and the change stays pending")
+    void aFailedNoticeRollsBackTheMove() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, null, NOW);
+        doThrow(new IllegalStateException("simulated notification failure")).when(notifications)
+                .notify(eq(PATIENT), eq(NotificationType.CHANGE_REQUEST_RESOLVED), anyString());
+
+        assertThatThrownBy(() -> mvc.perform(accept(change.getId(), "RX-1", MONDAY_10_30)))
+                .hasRootCauseMessage("simulated notification failure");
+
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot()).isEqualTo(appointment.getSlot());
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.PENDING);
+        verify(audit, never()).recordInCurrentTransaction(any(), eq("ACCEPT_CHANGE"), anyString());
+    }
+
+    /** Runs an operation as admissions in a worker thread; empty if it succeeds, the reason if it is rejected. */
+    private static Callable<Optional<String>> asAdmissions(CountDownLatch ready, CountDownLatch start,
+            Runnable operation) {
+        return () -> {
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(ADMISSIONS,
+                    "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMISSIONS"))));
+            try {
+                ready.countDown();
+                start.await();
+                operation.run();
+                return Optional.empty();
+            } catch (BookingRejectedException rejected) {
+                return Optional.of(rejected.reason().name());
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        };
+    }
+
+    private static MockHttpServletRequestBuilder reschedule(long id, String roomCode, LocalDateTime startsAt) {
+        return post(ROOT + "/{id}/reschedule", id).with(admissions()).with(csrf())
+                .contentType("application/json").content(slotJson(roomCode, startsAt));
+    }
+
+    private static MockHttpServletRequestBuilder accept(long id, String roomCode, LocalDateTime startsAt) {
+        return post(ROOT + "/change-requests/{id}/accept", id).with(admissions()).with(csrf())
+                .contentType("application/json").content(slotJson(roomCode, startsAt));
+    }
+
+    private static String slotJson(String roomCode, LocalDateTime startsAt) {
+        return "{\"roomCode\":\"" + roomCode + "\",\"startsAt\":\"" + startsAt + "\"}";
+    }
+
     private Appointment book(String patientId, long hoursFromNow) {
         LocalDateTime start = HOSPITAL_NOW.plusHours(hoursFromNow);
         return appointments.saveAndFlush(Appointment.book(REQUEST_ID, patientId, "RX-THORAX",
@@ -372,7 +662,11 @@ class AdmissionsAppointmentsTest {
             get(ROOT + "/change-requests"),
             post(ROOT + "/change-requests/{id}/reject", change.getId()).contentType("application/json")
                     .content("{\"answer\":\"No\"}"),
-            post(ROOT + "/{id}/cancel", appointment.getId())
+            post(ROOT + "/{id}/cancel", appointment.getId()),
+            post(ROOT + "/{id}/reschedule", appointment.getId()).contentType("application/json")
+                    .content(slotJson("RX-1", MONDAY_10_30)),
+            post(ROOT + "/change-requests/{id}/accept", change.getId()).contentType("application/json")
+                    .content(slotJson("RX-1", MONDAY_10_30))
         };
     }
 
@@ -412,6 +706,11 @@ class AdmissionsAppointmentsTest {
         @ExceptionHandler(ForbiddenOperationException.class)
         ResponseEntity<Map<String, String>> forbidden(ForbiddenOperationException exception) {
             return body(HttpStatus.FORBIDDEN, "forbidden", exception.getMessage(), null);
+        }
+
+        @ExceptionHandler(BookingRejectedException.class)
+        ResponseEntity<Map<String, String>> bookingRejected(BookingRejectedException exception) {
+            return body(HttpStatus.BAD_REQUEST, "bad_request", exception.getMessage(), exception.reason().name());
         }
 
         @ExceptionHandler(AppointmentChangeRejectedException.class)
