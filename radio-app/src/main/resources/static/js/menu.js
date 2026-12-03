@@ -7,6 +7,7 @@
  * Roles: PATIENT, PHYSICIAN, ADMISSIONS, ADMINISTRATOR (es.uclm.sescam.common.api.Role).
  */
 export const MENU = Object.freeze([
+    {path: 'cu-02/index.html', label: 'My notifications', roles: ['PATIENT']},
     {path: 'cu-06/index.html', label: 'Prescribe a test', roles: ['PHYSICIAN']},
     {path: 'cu-12/index.html', label: 'Patients', roles: ['ADMISSIONS']},
     {path: 'cu-17/index.html', label: 'System parameters', roles: ['ADMINISTRATOR']},

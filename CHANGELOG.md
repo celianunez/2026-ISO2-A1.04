@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-app
+- CU-02-C (#141): page `cu-02/` with the inbox of the patient, newest first, read from `GET /api/notifications` (#146) for the user of the session; menu entry *My notifications* for patients. Demo mode `?demo=patient`.
+
 ### radio-scheduling
 - CU-13: persist booked appointments and check overlapping slots in the same room.
 
