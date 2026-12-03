@@ -9,6 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-scheduling
 - CU-13: persist booked appointments and check overlapping slots in the same room.
+- CU-13: let admissions search available slots and book a pending request, with booking audit, notification and a pending reminder recorded in the same transaction.
 
 ### radio-notification
 - CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
