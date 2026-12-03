@@ -100,4 +100,14 @@ public class Appointment {
     public AppointmentStatus getStatus() {
         return status;
     }
+
+    /** Registers attendance after the service validates the appointment. */
+    public void confirm() {
+        status = AppointmentStatus.CONFIRMED;
+    }
+
+    /** Releases the slot after the service validates the cancellation. */
+    public void cancel() {
+        status = AppointmentStatus.CANCELLED;
+    }
 }

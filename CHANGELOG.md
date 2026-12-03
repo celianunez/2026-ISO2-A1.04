@@ -9,6 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-scheduling
 - CU-13: persist booked appointments and check overlapping slots in the same room.
+- CU-01: let patients list, confirm, cancel and request changes to their future appointments.
 
 ## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
 
