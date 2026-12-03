@@ -153,6 +153,22 @@ class PatientAppointmentsTest {
     }
 
     @Test
+    void blankChangeReasonIsOptionalAndCancelledAppointmentsCannotBeChanged() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        mvc.perform(action(appointment, "request-change").contentType("application/json")
+                .content("{\"reason\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").doesNotExist());
+        assertThat(changes.findFirstByAppointmentIdOrderByIdDesc(appointment.getId()).orElseThrow().getReason())
+                .isNull();
+
+        mvc.perform(action(appointment, "cancel")).andExpect(status().isOk());
+        assertThatThrownBy(() -> mvc.perform(action(appointment, "request-change")))
+                .hasRootCauseMessage("This appointment is cancelled.");
+        assertThat(changes.count()).isEqualTo(1);
+    }
+
+    @Test
     void cancellationAtTheDeadlineReleasesTheSlotClosesTheChangeAndUpdatesSideEffects() throws Exception {
         Appointment appointment = book(PATIENT, 24);
         mvc.perform(action(appointment, "request-change")).andExpect(status().isOk());
