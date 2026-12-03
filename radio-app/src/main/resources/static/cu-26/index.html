@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Agenda and change requests - SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .agenda { display: grid; gap: 2rem; }
+        .agenda h2 { margin-bottom: .5rem; }
+        .items { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+        .item { padding: .9rem 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .item header { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; margin-bottom: .35rem; }
+        .item .title { font-weight: 600; }
+        .item .meta { color: var(--muted); font-size: .9rem; }
+        .item .text { margin: 0 0 .5rem; white-space: pre-line; word-break: break-word; }
+        .item .action { display: grid; gap: .4rem; max-width: 36rem; }
+        .search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Agenda and change requests</h1>
+        <p class="muted">Resolve the change requests of the patients and cancel appointments. Rescheduling comes with the booking of CU-13.</p>
+        <p id="cu-26-status" class="status" role="status" aria-live="polite">Loading...</p>
+        <div id="cu-26-admissions" class="agenda" hidden>
+            <section aria-labelledby="cu-26-changes-title">
+                <h2 id="cu-26-changes-title">Pending change requests</h2>
+                <p><button id="cu-26-refresh" type="button">Refresh</button></p>
+                <p id="cu-26-changes-summary" class="muted"></p>
+                <ol id="cu-26-changes" class="items"></ol>
+            </section>
+            <section aria-labelledby="cu-26-appointments-title">
+                <h2 id="cu-26-appointments-title">Appointments of a patient</h2>
+                <form id="cu-26-search" class="search" novalidate>
+                    <div>
+                        <label for="cu-26-patient">Patient identifier</label>
+                        <input id="cu-26-patient" name="patientId" autocomplete="off" maxlength="192" required>
+                    </div>
+                    <button type="submit">Search</button>
+                </form>
+                <p id="cu-26-appointments-summary" class="muted"></p>
+                <ol id="cu-26-appointments" class="items"></ol>
+            </section>
+        </div>
+    </main>
+    <script type="module" src="./cu-26.js"></script>
+</body>
+</html>
