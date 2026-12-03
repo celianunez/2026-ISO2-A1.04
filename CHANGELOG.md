@@ -8,7 +8,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ## [Unreleased]
 
 ### radio-app
-- CU-26-C (#138), first part: page `cu-26/` *Agenda and change requests* for admissions: the queue of pending change requests with *Reject* and an answer for the patient, and the appointments of a patient with *Cancel* and an optional reason (asks for confirmation). Uses the endpoints of #139. Rescheduling and accepting a change come with CU-13. Demo mode `?demo=admissions`.
+- CU-26-C (#138): page `cu-26/` *Agenda and change requests* for admissions: the queue of pending change requests with *Accept change* or *Reject* with an answer for the patient, and the appointments of a patient with *Reschedule* or *Cancel* with an optional reason. *Reschedule* and *Accept change* open a slot picker that searches the free slots of the test type in a period (`GET /api/appointments/slots` of CU-13, #151) and asks for confirmation before moving. Uses the endpoints of #139. Demo mode `?demo=admissions`.
 
 ### radio-scheduling
 - CU-13: persist booked appointments and check overlapping slots in the same room.

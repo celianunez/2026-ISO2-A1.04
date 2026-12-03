@@ -19,6 +19,14 @@ const TAGS = {
     'cu-26-patient': 'input',
     'cu-26-appointments-summary': 'p',
     'cu-26-appointments': 'ol',
+    'cu-26-picker': 'section',
+    'cu-26-picker-title': 'h2',
+    'cu-26-slots-form': 'form',
+    'cu-26-from': 'input',
+    'cu-26-to': 'input',
+    'cu-26-slots-summary': 'p',
+    'cu-26-slots': 'ol',
+    'cu-26-picker-close': 'button',
 };
 
 const ADMISSIONS = {id: 'DEMO-ADMISSIONS-01', displayName: 'Demo admissions', roles: ['ADMISSIONS']};
@@ -46,13 +54,15 @@ class Element {
 function fixture() {
     const el = Object.fromEntries(Object.entries(TAGS).map(([id, tag]) => [id, new Element(tag)]));
     el['cu-26-admissions'].hidden = true;
+    el['cu-26-picker'].hidden = true;
     el['cu-26-status'].textContent = 'Loading...';
     const document = { createElement: tag => new Element(tag), getElementById: id => el[id] };
     const parts = item => {
         const header = item.children[0];
         const box = item.children[item.children.length - 1];
-        const [, field, button] = box.children;
+        const [, field, button, move] = box.children;
         return {
+            move,
             title: header.children[0].textContent,
             meta: header.children[1].textContent,
             text: item.children.length === 3 ? item.children[1].textContent : undefined,
@@ -66,7 +76,14 @@ function fixture() {
         el['cu-26-patient'].value = patientId;
         await el['cu-26-search'].events.submit({preventDefault() {}});
     };
-    return { document, el, changes, appointments, search };
+    const slots = () => el['cu-26-slots'].children.map(item => ({
+        title: item.children[0].textContent, choose: item.children[1]}));
+    const findSlots = async (first, last) => {
+        if (first !== undefined) el['cu-26-from'].value = first;
+        if (last !== undefined) el['cu-26-to'].value = last;
+        await el['cu-26-slots-form'].events.submit({preventDefault() {}});
+    };
+    return { document, el, changes, appointments, search, slots, findSlots };
 }
 
 const CHANGE_OLD = {id: 4, appointmentId: 12, patientId: 'DEMO-PATIENT-002', testTypeCode: 'US-ABDOMEN',
@@ -253,6 +270,166 @@ test('K8 · a 400 shows the server message and keeps the lists; a 403 shows it a
     assert.equal(page.el['cu-26-refresh'].disabled, false);
 });
 
+const TODAY = '2026-12-03';
+const FREE = [
+    {roomCode: 'RX-1', startsAt: '2026-12-07T10:30:00', endsAt: '2026-12-07T10:45:00'},
+    {roomCode: 'RX-2', startsAt: '2026-12-08T09:00:00', endsAt: '2026-12-08T09:15:00'},
+];
+const SLOTS_RX = '/api/appointments/slots?testTypeCode=RX-THORAX&from=2026-12-03&to=2026-12-10';
+
+test('K10 · rescheduling: find the free slots of the test type, choose one, confirm and the move is sent',
+    async () => {
+        const page = fixture();
+        let upcoming = [APPOINTMENT];
+        const questions = [];
+        const api = server({
+            [`GET ${BASE}/change-requests`]: [],
+            [`GET ${BASE}?patientId=DEMO-PATIENT-001`]: () => upcoming,
+            [`GET ${SLOTS_RX}`]: FREE,
+            [`POST ${BASE}/13/reschedule`]: body => {
+                upcoming = [{...APPOINTMENT, slot: {...FREE[0]}, changeRequest: 'CLOSED'}];
+                return upcoming[0];
+            },
+        });
+        await startAgendaPage(page.document, api.request,
+            {today: TODAY, confirm: question => questions.push(question) > 0});
+        await page.search('DEMO-PATIENT-001');
+
+        page.appointments()[0].move.events.click();
+        assert.equal(page.el['cu-26-picker'].hidden, false);
+        assert.equal(page.el['cu-26-picker-title'].textContent,
+            'Reschedule RX-THORAX · 05/12/2026 09:00 · room RX-1 · patient DEMO-PATIENT-001');
+        assert.equal(page.el['cu-26-from'].value, '2026-12-03');
+        assert.equal(page.el['cu-26-to'].value, '2026-12-10');
+
+        await page.findSlots();
+        assert.deepEqual(page.slots().map(slot => slot.title),
+            ['07/12/2026 10:30 · room RX-1', '08/12/2026 09:00 · room RX-2']);
+        assert.equal(page.el['cu-26-slots-summary'].textContent, '2 free slots.');
+
+        await page.slots()[0].choose.events.click();
+        assert.deepEqual(questions, ['Move RX-THORAX to 07/12/2026 10:30 · room RX-1?']);
+        assert.deepEqual(api.posts(), [{method: 'POST', path: `${BASE}/13/reschedule`,
+            body: {roomCode: 'RX-1', startsAt: '2026-12-07T10:30:00'}}]);
+        assert.equal(page.el['cu-26-picker'].hidden, true);
+        assert.equal(page.appointments()[0].title, 'RX-THORAX · 07/12/2026 10:30 · room RX-1');
+        assert.equal(page.el['cu-26-status'].textContent, 'Appointment rescheduled. The patient has been notified.');
+    });
+
+test('K11 · accepting a change: choose a slot, confirm and the request leaves the queue', async () => {
+    const page = fixture();
+    let pending = [CHANGE_OLD, CHANGE_NEW];
+    const api = server({
+        [`GET ${BASE}/change-requests`]: () => pending,
+        [`GET ${SLOTS_RX}`]: FREE,
+        [`POST ${BASE}/change-requests/5/accept`]: () => {
+            pending = [CHANGE_OLD];
+            return {...APPOINTMENT, slot: {...FREE[1]}, changeRequest: 'ACCEPTED'};
+        },
+    });
+    await startAgendaPage(page.document, api.request, {today: TODAY, confirm: () => true});
+
+    page.changes()[1].move.events.click();
+    assert.match(page.el['cu-26-picker-title'].textContent, /^Accept the change of RX-THORAX · 05\/12\/2026 09:00/);
+    await page.findSlots();
+    await page.slots()[1].choose.events.click();
+
+    assert.deepEqual(api.posts(), [{method: 'POST', path: `${BASE}/change-requests/5/accept`,
+        body: {roomCode: 'RX-2', startsAt: '2026-12-08T09:00:00'}}]);
+    assert.deepEqual(page.changes().map(change => change.title), ['US-ABDOMEN · 09/12/2026 10:00 · room US-1']);
+    assert.equal(page.el['cu-26-picker'].hidden, true);
+    assert.equal(page.el['cu-26-status'].textContent,
+        'Change accepted. The patient has been notified of the new date.');
+});
+
+test('K12 · an empty period or a first day after the last one warns and asks for nothing', async () => {
+    const page = fixture();
+    const api = server({[`GET ${BASE}/change-requests`]: [CHANGE_NEW]});
+    await startAgendaPage(page.document, api.request, {today: TODAY});
+    page.changes()[0].move.events.click();
+
+    for (const [first, last] of [['', '2026-12-10'], ['2026-12-03', ''], ['2026-12-10', '2026-12-03']]) {
+        await page.findSlots(first, last);
+        assert.equal(page.el['cu-26-status'].attributes.role, 'alert');
+        assert.equal(page.el['cu-26-status'].textContent,
+            'Choose a valid period: the first day must not be after the last one.');
+    }
+    assert.equal(api.calls.filter(call => call.path.startsWith('/api/appointments/slots')).length, 0);
+});
+
+test('K13 · no free slots in the period says so', async () => {
+    const page = fixture();
+    const api = server({[`GET ${BASE}/change-requests`]: [CHANGE_NEW], [`GET ${SLOTS_RX}`]: []});
+    await startAgendaPage(page.document, api.request, {today: TODAY});
+    page.changes()[0].move.events.click();
+
+    await page.findSlots();
+    assert.deepEqual(page.slots(), []);
+    assert.equal(page.el['cu-26-slots-summary'].textContent, 'No free slots in this period.');
+});
+
+test('K14 · A4 · choosing a slot without confirming sends nothing and keeps the picker open', async () => {
+    const page = fixture();
+    const api = server({[`GET ${BASE}/change-requests`]: [CHANGE_NEW], [`GET ${SLOTS_RX}`]: FREE});
+    await startAgendaPage(page.document, api.request, {today: TODAY, confirm: () => false});
+    page.changes()[0].move.events.click();
+    await page.findSlots();
+
+    await page.slots()[0].choose.events.click();
+    assert.deepEqual(api.posts(), []);
+    assert.equal(page.el['cu-26-picker'].hidden, false);
+    assert.equal(page.changes().length, 1);
+});
+
+test('K15 · a 400 (slot taken meanwhile) shows the server message and the slots can be searched again',
+    async () => {
+        const page = fixture();
+        let free = FREE;
+        const api = server({
+            [`GET ${BASE}/change-requests`]: [CHANGE_NEW],
+            [`GET ${SLOTS_RX}`]: () => free,
+            [`POST ${BASE}/change-requests/5/accept`]: () => {
+                throw Object.assign(new Error('The slot is no longer free'), {status: 400});
+            },
+        });
+        await startAgendaPage(page.document, api.request, {today: TODAY, confirm: () => true});
+        page.changes()[0].move.events.click();
+        await page.findSlots();
+
+        await page.slots()[0].choose.events.click();
+        assert.equal(page.el['cu-26-status'].attributes.role, 'alert');
+        assert.equal(page.el['cu-26-status'].textContent, 'The slot is no longer free');
+        assert.equal(page.el['cu-26-picker'].hidden, false);
+        assert.equal(page.changes().length, 1);
+
+        free = [FREE[1]];
+        await page.findSlots();
+        assert.deepEqual(page.slots().map(slot => slot.title), ['08/12/2026 09:00 · room RX-2']);
+        assert.equal(page.el['cu-26-status'].textContent, '');
+    });
+
+test('closing the picker sends nothing; a 403 while moving closes it with everything else', async () => {
+    const page = fixture();
+    const api = server({
+        [`GET ${BASE}/change-requests`]: [CHANGE_NEW],
+        [`GET ${SLOTS_RX}`]: FREE,
+        [`POST ${BASE}/change-requests/5/accept`]: () => {
+            throw Object.assign(new Error('Not allowed.'), {status: 403});
+        },
+    });
+    await startAgendaPage(page.document, api.request, {today: TODAY, confirm: () => true});
+    page.changes()[0].move.events.click();
+    page.el['cu-26-picker-close'].events.click();
+    assert.equal(page.el['cu-26-picker'].hidden, true);
+    assert.deepEqual(api.posts(), []);
+
+    page.changes()[0].move.events.click();
+    await page.findSlots();
+    await page.slots()[0].choose.events.click();
+    assert.equal(page.el['cu-26-picker'].hidden, true);
+    assert.equal(page.el['cu-26-admissions'].hidden, true);
+});
+
 test('K9 · texts with markup are shown as plain text, never as HTML', async () => {
     const page = fixture();
     const reason = '<b>Mornings</b> & <script>alert(1)</script>';
@@ -286,5 +463,12 @@ test('the demo transport answers like the server for admissions and refuses othe
     const cancelled = await demo(`${BASE}/13/cancel`, {method: 'POST', body: {reason: ''}});
     assert.equal(cancelled.status, 'CANCELLED');
     await assert.rejects(demo(`${BASE}/13/cancel`, {method: 'POST'}), {status: 400});
+
+    const free = await demo('/api/appointments/slots?testTypeCode=RX-THORAX&from=2026-12-07&to=2026-12-07');
+    assert.equal(free.length, 3);
+    const [appointment] = await demo(`${BASE}?patientId=DEMO-PATIENT-001`);
+    const moved = await demo(`${BASE}/${appointment.id}/reschedule`, {method: 'POST', body: free[0]});
+    assert.equal(moved.slot.startsAt, free[0].startsAt);
+    await assert.rejects(demo(`${BASE}/${appointment.id}/reschedule`, {method: 'POST', body: {}}), {status: 400});
     await assert.rejects(createDemoRequest('PHYSICIAN')(`${BASE}/change-requests`), {status: 403});
 });

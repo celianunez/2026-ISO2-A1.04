@@ -16,13 +16,15 @@
         .item .text { margin: 0 0 .5rem; white-space: pre-line; word-break: break-word; }
         .item .action { display: grid; gap: .4rem; max-width: 36rem; }
         .search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+        .item .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .picker { padding: 1rem; border: 2px solid var(--accent); border-radius: .4rem; background: var(--surface); }
     </style>
 </head>
 <body>
     <main class="page">
         <p><a href="../app.html">Back to menu</a></p>
         <h1>Agenda and change requests</h1>
-        <p class="muted">Resolve the change requests of the patients and cancel appointments. Rescheduling comes with the booking of CU-13.</p>
+        <p class="muted">Resolve the change requests of the patients, and reschedule or cancel appointments.</p>
         <p id="cu-26-status" class="status" role="status" aria-live="polite">Loading...</p>
         <div id="cu-26-admissions" class="agenda" hidden>
             <section aria-labelledby="cu-26-changes-title">
@@ -30,6 +32,23 @@
                 <p><button id="cu-26-refresh" type="button">Refresh</button></p>
                 <p id="cu-26-changes-summary" class="muted"></p>
                 <ol id="cu-26-changes" class="items"></ol>
+            </section>
+            <section id="cu-26-picker" class="picker" aria-labelledby="cu-26-picker-title" hidden>
+                <h2 id="cu-26-picker-title" tabindex="-1"></h2>
+                <form id="cu-26-slots-form" class="search" novalidate>
+                    <div>
+                        <label for="cu-26-from">From</label>
+                        <input id="cu-26-from" type="date" required>
+                    </div>
+                    <div>
+                        <label for="cu-26-to">To</label>
+                        <input id="cu-26-to" type="date" required>
+                    </div>
+                    <button type="submit">Find slots</button>
+                    <button id="cu-26-picker-close" type="button">Close</button>
+                </form>
+                <p id="cu-26-slots-summary" class="muted"></p>
+                <ol id="cu-26-slots" class="items"></ol>
             </section>
             <section aria-labelledby="cu-26-appointments-title">
                 <h2 id="cu-26-appointments-title">Appointments of a patient</h2>
