@@ -21,8 +21,10 @@ import es.uclm.sescam.scheduling.api.BookingRejectedException;
 import es.uclm.sescam.scheduling.api.BookingRejectedException.Reason;
 import es.uclm.sescam.scheduling.api.InvalidSlotSearchException;
 import es.uclm.sescam.scheduling.api.SlotDto;
+import es.uclm.sescam.scheduling.application.BookingRules;
 import es.uclm.sescam.scheduling.application.SchedulingService;
 import es.uclm.sescam.scheduling.domain.Appointment;
+import es.uclm.sescam.scheduling.domain.Slot;
 import es.uclm.sescam.scheduling.infrastructure.AppointmentRepository;
 import es.uclm.sescam.scheduling.web.SchedulingController;
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +92,7 @@ class SchedulingBookingIT {
     private static final LocalDateTime ORIGINAL_START = APPOINTMENT_DAY.atTime(9, 0);
 
     @Autowired private SchedulingService scheduling;
+    @Autowired private BookingRules bookingRules;
     @Autowired private MockMvc mvc;
     @Autowired private IConfigurationService configuration;
     @Autowired private AppointmentRepository appointments;
@@ -173,6 +176,20 @@ class SchedulingBookingIT {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    void checkingAMoveIgnoresOnlyTheAppointmentBeingMoved() {
+        AppointmentDto original = scheduling.book(1, ROOM, ORIGINAL_START);
+        LocalDateTime nextStart = ORIGINAL_START.plusMinutes(10);
+        scheduling.book(2, ROOM, nextStart);
+
+        Slot oldSlot = new Slot(ROOM, ORIGINAL_START, nextStart);
+        Slot occupiedSlot = new Slot(ROOM, nextStart, nextStart.plusMinutes(10));
+        var now = clock.instant().atZone(clock.getZone());
+
+        bookingRules.check(oldSlot, 10, now, original.id());
+        assertRejection(Reason.SLOT_TAKEN, () -> bookingRules.check(occupiedSlot, 10, now, original.id()));
     }
 
     @Test
@@ -299,7 +316,7 @@ class SchedulingBookingIT {
     @ComponentScan("es.uclm.sescam.configuration.application")
     @EntityScan({"es.uclm.sescam.scheduling.domain", "es.uclm.sescam.configuration.domain"})
     @EnableJpaRepositories({"es.uclm.sescam.scheduling.infrastructure", "es.uclm.sescam.configuration.infrastructure"})
-    @Import({SchedulingService.class, SchedulingController.class})
+    @Import({BookingRules.class, SchedulingService.class, SchedulingController.class})
     static class Application {
         @Bean
         BookingClock bookingClock() {
