@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * HTTP behaviour of {@code GET /api/notifications} (test cases W1–W5 of #142): patients only, and their own inbox only.
+ * HTTP behaviour of {@code GET /api/notifications} (test cases W1–W6 of #142): patients only, and their own inbox only.
  *
  * <p>The real advice that maps domain exceptions to HTTP lives in {@code radio-app}. This slice imports an identical
  * mapping so that the statuses the client receives can be asserted here.
@@ -110,6 +110,18 @@ class NotificationControllerTest {
         mvc.perform(get(URL)).andExpect(status().isUnauthorized());
 
         verifyNoInteractions(notificationService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    @WithMockUser(username = P001, roles = "PATIENT")
+    @DisplayName("W6 · a blank patientId means the caller's own inbox")
+    void aBlankIdentifierMeansTheOwnInbox(String blank) throws Exception {
+        when(notificationService.getInbox(P001)).thenReturn(List.of());
+
+        mvc.perform(get(URL).param("patientId", blank)).andExpect(status().isOk());
+
+        verify(notificationService).getInbox(P001);
     }
 
     @TestConfiguration
