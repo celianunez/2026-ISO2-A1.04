@@ -10,6 +10,12 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-scheduling
 - CU-13: persist booked appointments and check overlapping slots in the same room.
 
+### radio-notification
+- CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
+
+### radio-jobs
+- CU-02-S (#142): `ReminderJob` calls `sendDueReminders()` every `radio.jobs.reminders.interval` (default `PT1M`); a failed run never stops the timer. `JobsSchedulingConfig` enables `@Scheduled` in this module (`radio.jobs.enabled=false` switches it off).
+
 ## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
 
 First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the prescription of a test (CU-06), end to end through `radio-app`, on top of the cross-cutting base of CFG-01. It also contains the iteration 3 contracts (#116), which CU-06-S uses: `radio-notification`, `radio-scheduling` and `radio-jobs` have only their `api` (no implementation) in this configuration. Quality gate: [Gate of CFG-02](https://github.com/celianunez/2026-ISO2-A1.04/wiki/08%29-Quality-Report#gate-of-cfg-02--030-alpha1--alpha-1). Open defects: none.
