@@ -7,7 +7,7 @@ import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.configuration.api.AppointmentPolicyDto;
 import es.uclm.sescam.configuration.api.IConfigurationService;
 import es.uclm.sescam.notification.api.INotificationService;
-import es.uclm.sescam.notification.api.NotificationType;
+import es.uclm.sescam.catalogue.api.ICatalogueService;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
@@ -29,6 +29,8 @@ import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -37,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -44,8 +47,6 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -77,8 +78,11 @@ class PatientAppointmentsTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration
     @EnableMethodSecurity
-    @EntityScan(basePackageClasses = Appointment.class)
-    @EnableJpaRepositories(basePackageClasses = AppointmentRepository.class)
+    @EntityScan(basePackages = {"es.uclm.sescam.scheduling.domain", "es.uclm.sescam.notification.domain"})
+    @EnableJpaRepositories(basePackages = {"es.uclm.sescam.scheduling.infrastructure",
+            "es.uclm.sescam.notification.infrastructure"})
+    @ComponentScan(basePackages = {"es.uclm.sescam.notification.application",
+            "es.uclm.sescam.notification.infrastructure"})
     @Import({PatientAppointmentService.class, PatientAppointmentsController.class})
     static class TestApplication {
 
@@ -94,12 +98,17 @@ class PatientAppointmentsTest {
     @MockitoBean private IAuditService audit;
     @MockitoBean private IConfigurationService configuration;
     @MockitoBean private IRequestService requests;
-    @MockitoBean private INotificationService notifications;
+    @Autowired private INotificationService notifications;
+    @Autowired private JdbcTemplate database;
+    @MockitoBean private ICatalogueService catalogue;
 
     @BeforeEach
     void resetAppointments() {
+        database.update("delete from notification");
+        database.update("delete from reminder");
         changes.deleteAll();
         appointments.deleteAll();
+        when(configuration.getReminderLeadTime()).thenReturn(Duration.ofHours(2));
         when(configuration.getAppointmentPolicy()).thenReturn(new AppointmentPolicyDto(1, 60, 24));
     }
 
@@ -171,6 +180,7 @@ class PatientAppointmentsTest {
     @Test
     void cancellationAtTheDeadlineReleasesTheSlotClosesTheChangeAndUpdatesSideEffects() throws Exception {
         Appointment appointment = book(PATIENT, 24);
+        notifications.scheduleReminder(appointment.getId(), PATIENT, "RX-THORAX", appointment.getSlot().startsAt());
         mvc.perform(action(appointment, "request-change")).andExpect(status().isOk());
         when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(request(RequestStatus.SCHEDULED)));
 
@@ -181,8 +191,9 @@ class PatientAppointmentsTest {
         assertThat(changes.findFirstByAppointmentIdOrderByIdDesc(appointment.getId()).orElseThrow().getStatus())
                 .isEqualTo(ChangeRequestStatus.CLOSED);
         verify(requests).markUnscheduled(REQUEST_ID);
-        verify(notifications).cancelReminder(appointment.getId());
-        verify(notifications).notify(eq(PATIENT), eq(NotificationType.APPOINTMENT_CANCELLED), anyString());
+        assertThat(reminderStatus(appointment)).isEqualTo("CANCELLED");
+        assertThat(database.queryForList("select type from notification where patient_id = ?", String.class, PATIENT))
+                .containsExactly("APPOINTMENT_CANCELLED");
         verify(audit).recordInCurrentTransaction(ACTOR, "CANCEL", resource(appointment));
     }
 
@@ -208,7 +219,8 @@ class PatientAppointmentsTest {
         }
         mvc.perform(get(ROOT + "/mine").with(user("DEMO-PHYSICIAN").roles("PHYSICIAN")))
                 .andExpect(status().isForbidden());
-        verifyNoInteractions(audit, requests, notifications);
+        verifyNoInteractions(audit, requests);
+        assertThat(database.queryForObject("select count(*) from notification", Long.class)).isZero();
         assertThat(changes.count()).isZero();
         assertThat(appointments.findById(other.getId()).orElseThrow().getStatus()).isEqualTo(AppointmentStatus.BOOKED);
     }
@@ -225,12 +237,14 @@ class PatientAppointmentsTest {
                 .hasRootCauseMessage("The cancellation deadline has passed. Contact admissions.");
         assertThat(appointments.findById(tooLate.getId()).orElseThrow().getStatus())
                 .isEqualTo(AppointmentStatus.BOOKED);
-        verifyNoInteractions(audit, requests, notifications);
+        verifyNoInteractions(audit, requests);
+        assertThat(database.queryForObject("select count(*) from notification", Long.class)).isZero();
     }
 
     @Test
     void auditFailureRollsBackCancellationAndThePendingChange() throws Exception {
         Appointment appointment = book(PATIENT, 48);
+        notifications.scheduleReminder(appointment.getId(), PATIENT, "RX-THORAX", appointment.getSlot().startsAt());
         mvc.perform(action(appointment, "request-change")).andExpect(status().isOk());
         doThrow(new IllegalStateException("simulated audit failure"))
                 .when(audit).recordInCurrentTransaction(ACTOR, "CANCEL", resource(appointment));
@@ -241,6 +255,13 @@ class PatientAppointmentsTest {
                 .isEqualTo(AppointmentStatus.BOOKED);
         assertThat(changes.findFirstByAppointmentIdOrderByIdDesc(appointment.getId()).orElseThrow().getStatus())
                 .isEqualTo(ChangeRequestStatus.PENDING);
+        assertThat(reminderStatus(appointment)).isEqualTo("PENDING");
+        assertThat(database.queryForObject("select count(*) from notification", Long.class)).isZero();
+    }
+
+    private String reminderStatus(Appointment appointment) {
+        return database.queryForObject("select status from reminder where appointment_id = ?", String.class,
+                appointment.getId());
     }
 
     private Appointment book(String patientId, long hoursFromNow) {
