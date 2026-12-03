@@ -37,6 +37,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -46,6 +47,7 @@ import java.util.Optional;
 public class SchedulingService {
 
     private static final ZoneId HOSPITAL_ZONE = ZoneId.of("Europe/Madrid");
+    private static final DateTimeFormatter NOTICE_DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm");
 
     private final AppointmentRepository appointments;
     private final ICatalogueService catalogue;
@@ -101,13 +103,21 @@ public class SchedulingService {
         }
         String actor = CurrentUser.requireUserId();
         audit.recordInCurrentTransaction(new UserRef(actor, actor, Role.ADMISSIONS), "BOOK",
-                "appointment/" + appointment.getId());
+                bookingResource(appointment));
         notifications.notify(request.patientId(), NotificationType.APPOINTMENT_BOOKED,
-                "Your " + type.name() + " appointment is booked for " + startsAt + " in room " + roomCode + ".");
+                "Your " + type.name() + " appointment is booked for " + startsAt.format(NOTICE_DATE_TIME)
+                        + " in room " + roomCode + ".");
         notifications.scheduleReminder(appointment.getId(), request.patientId(), type.code(), startsAt);
         return new AppointmentDto(appointment.getId(), requestId, request.patientId(), type.code(),
                 new SlotDto(roomCode, startsAt, slot.endsAt()), appointment.getBookedAt(),
                 appointment.getStatus(), Optional.empty());
+    }
+
+    private static String bookingResource(Appointment appointment) {
+        String patient = "patient/" + appointment.getPatientId();
+        String path = patient + "/appointment/" + appointment.getId();
+        // Keep the patient filter usable even when the full path exceeds the audit resource limit.
+        return path.length() <= IAuditService.MAX_RESOURCE_LENGTH ? path : patient;
     }
 
     @PreAuthorize("hasRole('ADMISSIONS')")

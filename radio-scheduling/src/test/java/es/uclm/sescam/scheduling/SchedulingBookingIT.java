@@ -154,9 +154,11 @@ class SchedulingBookingIT {
                 .contains(ORIGINAL_START.minusMinutes(10), ORIGINAL_START.plusMinutes(10));
         assertRejection(Reason.SLOT_TAKEN, () -> scheduling.book(2, ROOM, ORIGINAL_START));
         verify(requests).markScheduled(1);
-        verify(notifications).notify(eq(PATIENT), eq(NotificationType.APPOINTMENT_BOOKED), any(String.class));
+        verify(notifications).notify(PATIENT, NotificationType.APPOINTMENT_BOOKED,
+                "Your Chest X-ray appointment is booked for 07/12/2026 09:00 in room RX-1.");
         verify(notifications).scheduleReminder(booked.id(), PATIENT, TYPE, ORIGINAL_START);
-        verify(audit).recordInCurrentTransaction(any(), eq("BOOK"), eq("appointment/" + booked.id()));
+        verify(audit).recordInCurrentTransaction(any(), eq("BOOK"),
+                eq("patient/" + PATIENT + "/appointment/" + booked.id()));
     }
 
     @Test
@@ -176,6 +178,19 @@ class SchedulingBookingIT {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    void longPatientIdentifierStaysSearchableInAudit() {
+        String patientId = "P".repeat(192);
+        when(requests.findById(1L)).thenReturn(Optional.of(new RequestDto(1, patientId, TYPE, "Demo indication",
+                "Demo justification", "URGENT", RequestStatus.PENDING_APPOINTMENT, "demo-physician", clock.instant())));
+        when(patients.findById(patientId)).thenReturn(Optional.of(new PatientDto(patientId, "Demo patient",
+                LocalDate.of(1985, 1, 1), Sex.FEMALE, "", "", true)));
+
+        scheduling.book(1, ROOM, ORIGINAL_START);
+
+        verify(audit).recordInCurrentTransaction(any(), eq("BOOK"), eq("patient/" + patientId));
     }
 
     @Test
