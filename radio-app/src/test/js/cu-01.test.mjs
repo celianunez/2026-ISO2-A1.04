@@ -19,11 +19,12 @@ class Element {
     replaceChildren(...children) { this.children = children; }
     setAttribute(name, value) { this[name] = value; }
     addEventListener(name, callback) { this.events[name] = callback; }
-    focus() {}
+    focus() { this.focused = true; }
 }
 
 async function start(transport = createDemoRequest()) {
-    const ids = ['status', 'content', 'list', 'confirmation', 'action', 'reason', 'reason-label', 'submit', 'back'];
+    const ids = ['title', 'status', 'content', 'list', 'confirmation', 'action', 'reason', 'reason-label', 'submit',
+        'back'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element(id)]));
     elements.content.hidden = true;
     elements.confirmation.hidden = true;
@@ -37,7 +38,11 @@ async function start(transport = createDemoRequest()) {
     });
     return {
         elements, calls,
-        choose(label) { elements.list.children[0].children.find(node => node.textContent === label).events.click(); },
+        choose(label) {
+            const button = elements.list.children[0].children.find(node => node.textContent === label);
+            button.events.click();
+            return button;
+        },
         submit() { return elements.confirmation.events.submit({preventDefault() {}}); },
     };
 }
@@ -55,19 +60,22 @@ test('confirmation requires consent and shows the new appointment status', async
     const page = await start();
     page.choose('Confirm attendance');
     assert.equal(page.calls.length, 2);
+    assert.equal(page.elements.action.focused, true);
     await page.submit();
 
     assert.deepEqual(page.calls.at(-1), ['/api/appointments/1/confirm', {method: 'POST', body: undefined}]);
     assert.equal(page.elements.confirmation.hidden, true);
     assert.equal(page.elements.list.children[0].children[1].textContent, 'Status: CONFIRMED');
+    assert.equal(page.elements.title.focused, true);
 });
 
 test('going back sends no mutation; confirming cancellation removes the appointment', async () => {
     const page = await start();
-    page.choose('Cancel appointment');
+    const button = page.choose('Cancel appointment');
     page.elements.back.events.click();
     assert.equal(page.calls.length, 2);
     assert.equal(page.elements.confirmation.hidden, true);
+    assert.equal(button.focused, true);
 
     page.choose('Cancel appointment');
     page.elements.reason.value = '  Demo conflict  ';

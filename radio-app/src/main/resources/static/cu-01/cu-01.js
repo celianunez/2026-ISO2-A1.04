@@ -26,6 +26,7 @@ export async function startAppointmentsPage(document, request, options = {}) {
     const content = byId('content');
     const list = byId('list');
     const form = byId('confirmation');
+    const actionHeading = byId('action');
     const reason = byId('reason');
     const reasonLabel = byId('reason-label');
     const submit = byId('submit');
@@ -56,17 +57,17 @@ export async function startAppointmentsPage(document, request, options = {}) {
         }
     }
 
-    function choose(appointment, action) {
+    function choose(appointment, action, trigger) {
         if (busy) return;
-        selection = {appointment, action};
-        byId('action').textContent = ACTIONS[action] + ' — ' + appointmentDetails(appointment);
+        selection = {appointment, action, trigger};
+        actionHeading.textContent = ACTIONS[action] + ' — ' + appointmentDetails(appointment);
         reason.hidden = action === 'confirm';
         reasonLabel.hidden = reason.hidden;
         reasonLabel.textContent = action === 'cancel' ? 'Reason (optional)' : 'Reason or preferred dates (optional)';
         reason.value = '';
         submit.textContent = ACTIONS[action];
         form.hidden = false;
-        submit.focus();
+        actionHeading.focus();
     }
 
     function render() {
@@ -84,7 +85,7 @@ export async function startAppointmentsPage(document, request, options = {}) {
             for (const action of available) {
                 const button = element(document, 'button', ACTIONS[action]);
                 button.type = 'button';
-                button.addEventListener('click', () => choose(appointment, action));
+                button.addEventListener('click', () => choose(appointment, action, button));
                 item.append(button);
             }
             list.append(item);
@@ -92,7 +93,10 @@ export async function startAppointmentsPage(document, request, options = {}) {
     }
 
     byId('back').addEventListener('click', () => {
-        if (!busy) closeConfirmation();
+        if (busy || !selection) return;
+        const {trigger} = selection;
+        closeConfirmation();
+        trigger.focus();
     });
     form.addEventListener('submit', async event => {
         event.preventDefault();
@@ -113,6 +117,7 @@ export async function startAppointmentsPage(document, request, options = {}) {
             closeConfirmation();
             render();
             announce(appointments.length ? 'Appointment updated.' : 'Appointment updated. No upcoming appointments.');
+            byId('title').focus();
         } catch (failure) {
             showFailure(failure);
         } finally {

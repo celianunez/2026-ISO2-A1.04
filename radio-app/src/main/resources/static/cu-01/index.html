@@ -9,12 +9,12 @@
 <body>
     <header><a href="../app.html">Main menu</a></header>
     <main class="card">
-        <h1>My appointments</h1>
+        <h1 id="cu-01-title" tabindex="-1">My appointments</h1>
         <p id="cu-01-status" class="status" role="status" aria-live="polite">Loading…</p>
         <section id="cu-01-content" hidden>
             <ul id="cu-01-list" aria-label="My future appointments"></ul>
             <form id="cu-01-confirmation" hidden>
-                <h2 id="cu-01-action"></h2>
+                <h2 id="cu-01-action" tabindex="-1"></h2>
                 <label id="cu-01-reason-label" for="cu-01-reason" hidden>Reason or preferred dates (optional)</label>
                 <textarea id="cu-01-reason" hidden></textarea>
                 <button id="cu-01-submit" type="submit">Continue</button>
