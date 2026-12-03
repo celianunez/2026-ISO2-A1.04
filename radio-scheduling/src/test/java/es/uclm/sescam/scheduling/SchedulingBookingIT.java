@@ -24,24 +24,28 @@ import es.uclm.sescam.scheduling.api.SlotDto;
 import es.uclm.sescam.scheduling.application.SchedulingService;
 import es.uclm.sescam.scheduling.domain.Appointment;
 import es.uclm.sescam.scheduling.infrastructure.AppointmentRepository;
+import es.uclm.sescam.scheduling.web.SchedulingController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -66,8 +70,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(classes = SchedulingBookingIT.Application.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(classes = SchedulingBookingIT.Application.class)
+@AutoConfigureMockMvc
 class SchedulingBookingIT {
 
     private static final String ROOM = "RX-1";
@@ -79,6 +90,7 @@ class SchedulingBookingIT {
     private static final LocalDateTime ORIGINAL_START = APPOINTMENT_DAY.atTime(9, 0);
 
     @Autowired private SchedulingService scheduling;
+    @Autowired private MockMvc mvc;
     @Autowired private IConfigurationService configuration;
     @Autowired private AppointmentRepository appointments;
     @Autowired private BookingClock clock;
@@ -205,6 +217,41 @@ class SchedulingBookingIT {
         assertThatThrownBy(() -> scheduling.book(1, ROOM, ORIGINAL_START)).isInstanceOf(AccessDeniedException.class);
     }
 
+    @Test
+    void bothEndpointsRejectAuthenticatedUsersOutsideAdmissions() throws Exception {
+        mvc.perform(get("/api/appointments/slots").with(user("demo-admin").roles("ADMINISTRATOR"))
+                        .param("testTypeCode", TYPE)
+                        .param("from", APPOINTMENT_DAY.toString())
+                        .param("to", APPOINTMENT_DAY.toString()))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/appointments").with(user("demo-admin").roles("ADMINISTRATOR")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(bookingJson(1)))
+                .andExpect(status().isForbidden());
+        assertThat(appointments.count()).isZero();
+    }
+
+    @Test
+    void bookingReturns201AndAnOccupiedSlotReturns400WithTheContractReason() throws Exception {
+        mvc.perform(post("/api/appointments").with(user("demo-admissions").roles("ADMISSIONS")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(bookingJson(1)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("BOOKED"))
+                .andExpect(jsonPath("$.requestId").value(1));
+
+        mvc.perform(post("/api/appointments").with(user("demo-admissions").roles("ADMISSIONS")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(bookingJson(2)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("SLOT_TAKEN"));
+        assertThat(appointments.count()).isEqualTo(1);
+    }
+
+    private static String bookingJson(long requestId) {
+        return """
+                {"requestId":%d,"roomCode":"%s","startsAt":"%s"}
+                """.formatted(requestId, ROOM, ORIGINAL_START);
+    }
+
     private List<LocalDateTime> starts() {
         return scheduling.findFreeSlots(TYPE, APPOINTMENT_DAY, APPOINTMENT_DAY).stream()
                 .map(SlotDto::startsAt).toList();
@@ -252,7 +299,7 @@ class SchedulingBookingIT {
     @ComponentScan("es.uclm.sescam.configuration.application")
     @EntityScan({"es.uclm.sescam.scheduling.domain", "es.uclm.sescam.configuration.domain"})
     @EnableJpaRepositories({"es.uclm.sescam.scheduling.infrastructure", "es.uclm.sescam.configuration.infrastructure"})
-    @Import(SchedulingService.class)
+    @Import({SchedulingService.class, SchedulingController.class})
     static class Application {
         @Bean
         BookingClock bookingClock() {
