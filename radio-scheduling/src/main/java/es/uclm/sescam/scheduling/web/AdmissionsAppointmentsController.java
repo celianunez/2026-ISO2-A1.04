@@ -1,0 +1,61 @@
+package es.uclm.sescam.scheduling.web;
+
+import es.uclm.sescam.scheduling.api.AppointmentDto;
+import es.uclm.sescam.scheduling.api.ChangeRequestDto;
+import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * REST access of admissions to the agenda (CU-26). Only admissions reaches it ({@code @PreAuthorize}, E4, D-09); the
+ * service checks the role again. The patient endpoints of CU-01 stay in {@link PatientAppointmentsController}.
+ */
+@RestController
+@RequestMapping("/api/appointments/admissions")
+@PreAuthorize("hasRole('ADMISSIONS')")
+public class AdmissionsAppointmentsController {
+
+    private final AdmissionsAppointmentService appointments;
+
+    public AdmissionsAppointmentsController(AdmissionsAppointmentService appointments) {
+        this.appointments = appointments;
+    }
+
+    /** The future appointments of a patient that are not cancelled. */
+    @GetMapping
+    public List<AppointmentDto> patientAppointments(@RequestParam("patientId") String patientId) {
+        return appointments.getPatientAppointments(patientId);
+    }
+
+    /** The change requests waiting for admissions, oldest first. */
+    @GetMapping("/change-requests")
+    public List<ChangeRequestDto> pendingChangeRequests() {
+        return appointments.getPendingChangeRequests();
+    }
+
+    /** Rejects a change request with an answer for the patient. */
+    @PostMapping("/change-requests/{id}/reject")
+    public ChangeRequestDto rejectChange(@PathVariable("id") long id,
+            @RequestBody(required = false) AnswerBody body) {
+        return appointments.rejectChange(id, body == null ? null : body.answer());
+    }
+
+    /** Cancels an appointment; the reason, if any, is sent to the patient. */
+    @PostMapping("/{id}/cancel")
+    public AppointmentDto cancel(@PathVariable("id") long id,
+            @RequestBody(required = false) PatientAppointmentsController.ReasonBody body) {
+        return appointments.cancel(id, body == null ? null : body.reason());
+    }
+
+    /** Body of a rejection. */
+    public record AnswerBody(String answer) {
+    }
+}

@@ -1,5 +1,6 @@
 package es.uclm.sescam.scheduling.domain;
 
+import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
 import es.uclm.sescam.scheduling.api.ChangeRequestStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -45,6 +46,9 @@ public class AppointmentChangeRequest {
     @Column(length = 32, nullable = false)
     private ChangeRequestStatus status;
 
+    @Lob
+    private String answer;
+
     protected AppointmentChangeRequest() {
     }
 
@@ -77,5 +81,34 @@ public class AppointmentChangeRequest {
 
     public void close() {
         status = ChangeRequestStatus.CLOSED;
+    }
+
+    /** Why admissions rejected it; null while pending, if accepted or if closed. */
+    public String getAnswer() {
+        return answer;
+    }
+
+    /**
+     * Admissions rejects the request (CU-26 A3). The appointment does not change.
+     *
+     * @param answer why it is rejected; mandatory
+     * @throws AppointmentChangeRejectedException {@code ANSWER_REQUIRED} if the answer is blank, or
+     *                                            {@code CHANGE_NOT_PENDING} if it is no longer pending
+     */
+    public void reject(String answer) {
+        requirePending();
+        if (answer == null || answer.isBlank()) {
+            throw new AppointmentChangeRejectedException(AppointmentChangeRejectedException.Reason.ANSWER_REQUIRED,
+                    "Write the answer for the patient.");
+        }
+        this.answer = answer.strip();
+        status = ChangeRequestStatus.REJECTED;
+    }
+
+    private void requirePending() {
+        if (status != ChangeRequestStatus.PENDING) {
+            throw new AppointmentChangeRejectedException(AppointmentChangeRejectedException.Reason.CHANGE_NOT_PENDING,
+                    "This change request has already been resolved.");
+        }
     }
 }
