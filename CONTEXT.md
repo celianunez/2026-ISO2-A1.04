@@ -45,7 +45,7 @@ Modular monolith (D-01): one Spring Boot application (`radio-app`) made of one M
 | `radio-feedback` | Patient incidents, satisfaction surveys | George |
 | `radio-metrics` | One metrics engine (CU-11, CU-16, CU-22), read-only queries | David |
 
-Allowed dependencies between modules (architecture proposal §5 + P-12). Every module may also use `radio-common`:
+Allowed dependencies between modules (architecture proposal v1.0 §5, which matches the POMs on `develop`; P-12). Every module may also use `radio-common`. The modules without code yet (execution, report, image, feedback, metrics, pacs-adapter) keep the dependencies they are allowed to have. The `api` contracts of CFG-03 are frozen (architecture proposal §4.1, D-26):
 
 | Module | Depends on |
 |---|---|

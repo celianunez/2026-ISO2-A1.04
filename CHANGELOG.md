@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### Documentation
+- Architecture proposal v1.0, the architecture baseline of Alpha 2 (#143): components, real `api` interfaces and the real dependency table of the module POMs on `develop`, `radio-common` and the `web` package; the `api` contracts of CFG-03 are frozen (§4.1, D-26). `CONTEXT.md` §3 points to it.
+
 ## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
 
 First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the prescription of a test (CU-06), end to end through `radio-app`, on top of the cross-cutting base of CFG-01. It also contains the iteration 3 contracts (#116), which CU-06-S uses: `radio-notification`, `radio-scheduling` and `radio-jobs` have only their `api` (no implementation) in this configuration. Quality gate: [Gate of CFG-02](https://github.com/celianunez/2026-ISO2-A1.04/wiki/08%29-Quality-Report#gate-of-cfg-02--030-alpha1--alpha-1). Open defects: none.
