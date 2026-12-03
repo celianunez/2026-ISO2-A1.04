@@ -9,9 +9,11 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-scheduling
 - CU-13: persist booked appointments and check overlapping slots in the same room.
+- Document CU-26 in `docs/diagrams/iter03/cu-26.puml` (with PNG): analysis (robustness, D-33), sequence of the server (reschedule and accept with the locks and checks of `BookingRules`, reject, cancel; main flow, A1–A3, E1–E3) and design classes of `radio-scheduling`, as implemented in #153 and its second part (#137, #139).
 
 ### radio-notification
 - CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
+- Document CU-02 in `docs/diagrams/iter03/cu-02.puml` (with PNG): analysis (robustness, D-33), sequence (messages and reminders in the caller's transaction, the timer, the inbox; main flow, A1, E1, E2) and design classes of `radio-notification`, as merged in #146 (#141, #142).
 
 ### radio-jobs
 - CU-02-S (#142): `ReminderJob` calls `sendDueReminders()` every `radio.jobs.reminders.interval` (default `PT1M`); a failed run never stops the timer. `JobsSchedulingConfig` enables `@Scheduled` in this module (`radio.jobs.enabled=false` switches it off).

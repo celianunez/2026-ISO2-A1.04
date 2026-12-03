@@ -1,0 +1,224 @@
+@startuml cu-02-analysis
+title CU-02 - Notify the patient (analysis)
+left to right direction
+
+actor Patient
+actor "Timer (radio-jobs)" as Timer
+boundary "My notifications page" as Page
+boundary "Email channel (stub)" as Channel
+control "Notify the patient" as Notify
+control "Use case that changes an appointment\n(CU-13, CU-01, CU-26)" as Caller
+entity "Notification" as Notification
+entity "Reminder" as Reminder
+entity "Reminder lead time (CU-17)" as LeadTime
+entity "Test type" as TestType
+entity "Audit entry" as Audit
+
+Caller --> Notify : notify, scheduleReminder, cancelReminder
+Notify --> Notification : saves the inbox message (PENDING delivery)
+Notify --> Reminder : schedules, replaces or cancels the reminder
+Notify --> LeadTime : reads how long before the appointment
+Timer --> Notify : sendDueReminders every minute
+Notify --> TestType : reads name, room and preparation for the reminder
+Notify --> Channel : delivers pending messages
+Patient --> Page : opens the inbox
+Page --> Notify : reads own notifications
+Notify --> Audit : records the read
+
+note bottom of Notify
+  Main flow: the caller saves the message and the reminder in its own
+  transaction (D-43); nothing is sent there. The timer turns due reminders
+  into messages and delivers every pending message.
+  A1: a moved appointment replaces its reminder; a cancelled one cancels it.
+  E1: the channel is down: the message stays PENDING, the attempt is counted
+  and it is retried on the next run.
+  E2: the appointment started before the reminder was sent: EXPIRED.
+  Only the patient reads their own inbox (403 otherwise).
+end note
+@enduml
+
+@startuml cu-02-sequence
+title CU-02-S - Messages, reminders and the inbox
+hide footbox
+autonumber
+
+participant "Scheduling service\n(CU-13 / CU-01 / CU-26)" as Caller
+control "NotificationService" as Service
+participant "Configuration API" as Config
+database "Notification store" as Notifications
+database "Reminder store" as Reminders
+participant "ReminderJob\n(radio-jobs)" as Job
+participant "Catalogue API" as Catalogue
+participant "NotificationChannel\n(EmailChannelStub)" as Channel
+actor Patient
+boundary "NotificationController" as Controller
+participant "Audit API" as Audit
+
+== Inside the transaction of the caller (D-43) ==
+Caller -> Service : notify(patientId, type, text)
+Service -> Notifications : save Notification (delivery PENDING)
+Caller -> Service : scheduleReminder(appointmentId, patientId, testTypeCode, startsAt)
+Service -> Config : getReminderLeadTime()
+Service -> Reminders : findByAppointmentId(appointmentId)
+alt A reminder exists (appointment moved)
+  Service -> Reminders : replace(patient, test, startsAt, leadTime)
+else First reminder
+  Service -> Reminders : save Reminder.schedule(..., dueAt = startsAt - leadTime)
+end
+opt Appointment cancelled
+  Caller -> Service : cancelReminder(appointmentId)
+  Service -> Reminders : pending reminder becomes CANCELLED
+end
+note over Caller, Reminders
+  If the caller rolls back, the message and the reminder roll back with it.
+end note
+
+== Timer, every minute (own transaction) ==
+Job -> Service : sendDueReminders()
+Service -> Reminders : findByStatusAndDueAtLessThanEqual(PENDING, now)
+loop each due reminder
+  alt The appointment has already started (E2)
+    Service -> Reminders : markExpired()
+  else Due
+    Service -> Catalogue : findTestType(testTypeCode)
+    Service -> Notifications : save APPOINTMENT_REMINDER with name, room, time, preparation
+    Service -> Reminders : markSent()
+  end
+end
+Service -> Notifications : findByDelivery(PENDING)
+loop each pending message
+  Service -> Channel : send(patientId, text)
+  alt Delivered
+    Service -> Notifications : markSent(now)
+  else ChannelUnavailableException (E1)
+    Service -> Notifications : markFailedAttempt(); retried on the next run
+  end
+end
+Service --> Job : number delivered
+note right of Job : A failure is logged and the next run tries again.
+
+== Inbox ==
+Patient -> Controller : GET /api/notifications
+Controller -> Service : getInbox(session user id)
+alt Not PATIENT, or another patient's id
+  Service --> Controller : ForbiddenOperationException (403)
+else Own inbox
+  Service -> Notifications : findByPatientId, newest first
+  Service -> Audit : record(READ, patient/<id>/notifications)
+  Service --> Controller : List<NotificationDto>
+end
+Controller --> Patient : messages
+@enduml
+
+@startuml cu-02-classes
+title CU-02-S - Design classes (radio-notification)
+hide empty members
+skinparam classAttributeIconSize 0
+
+package api {
+  interface INotificationService {
+    +notify(patientId, type, text)
+    +scheduleReminder(appointmentId, patientId, testTypeCode, startsAt)
+    +cancelReminder(appointmentId)
+    +sendDueReminders(): int
+    +getInbox(patientId): List<NotificationDto>
+  }
+  class NotificationDto <<record>> {
+    id: long
+    type: NotificationType
+    text: String
+    createdAt: Instant
+  }
+  enum NotificationType {
+    APPOINTMENT_BOOKED
+    APPOINTMENT_RESCHEDULED
+    APPOINTMENT_CANCELLED
+    CHANGE_REQUEST_RESOLVED
+    APPOINTMENT_REMINDER
+    REPORT_AVAILABLE
+  }
+}
+
+package web {
+  class NotificationController {
+    +inbox(patientId?): List<NotificationDto>
+  }
+}
+
+package application {
+  class NotificationService
+  interface NotificationChannel {
+    +send(patientId, text)
+  }
+  class ChannelUnavailableException
+}
+
+package domain {
+  class Notification {
+    -patientId: String
+    -type: NotificationType
+    -text: String
+    -createdAt: Instant
+    -delivery: DeliveryStatus
+    -attempts: int
+    -sentAt: Instant
+    +create(...): Notification
+    +markSent(now)
+    +markFailedAttempt()
+  }
+  class Reminder {
+    -appointmentId: long
+    -patientId: String
+    -testTypeCode: String
+    -startsAt: LocalDateTime
+    -dueAt: LocalDateTime
+    -status: ReminderStatus
+    +schedule(...): Reminder
+    +replace(...)
+    +cancel()
+    +isDue(now): boolean
+    +isExpired(now): boolean
+  }
+  class ReminderText {
+    +build(testName, room, startsAt, preparation): String
+  }
+  enum DeliveryStatus {
+    PENDING
+    SENT
+  }
+  enum ReminderStatus {
+    PENDING
+    SENT
+    CANCELLED
+    EXPIRED
+  }
+}
+
+package infrastructure {
+  interface NotificationRepository
+  interface ReminderRepository
+  class EmailChannelStub
+}
+
+class "ReminderJob\n(radio-jobs)" as ReminderJob
+interface "IConfigurationService\n(radio-configuration)" as Config
+interface "ICatalogueService\n(radio-catalogue)" as Catalogue
+interface "IAuditService\n(radio-audit)" as Audit
+
+NotificationController --> INotificationService
+NotificationService ..|> INotificationService
+NotificationService --> NotificationRepository
+NotificationService --> ReminderRepository
+NotificationService --> NotificationChannel
+NotificationService --> ReminderText
+NotificationService --> Config : reminder lead time
+NotificationService --> Catalogue : test name, room, preparation
+NotificationService --> Audit : inbox reads
+EmailChannelStub ..|> NotificationChannel
+EmailChannelStub ..> ChannelUnavailableException : throws when down
+NotificationRepository --> Notification
+ReminderRepository --> Reminder
+Notification --> DeliveryStatus
+Reminder --> ReminderStatus
+ReminderJob --> INotificationService : sendDueReminders()
+@enduml
