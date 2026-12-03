@@ -57,7 +57,7 @@ public class SchedulingService {
     private final IConfigurationService configuration;
     private final IRequestService requests;
     private final IPatientService patients;
-    private final ObjectProvider<INotificationService> notifications;
+    private final INotificationService notifications;
     private final IAuditService audit;
     private final Clock clock;
     private final List<ReentrantLock> bookingLocks = IntStream.range(0, 64)
@@ -65,7 +65,7 @@ public class SchedulingService {
 
     public SchedulingService(AppointmentRepository appointments, ICatalogueService catalogue,
                              IConfigurationService configuration, IRequestService requests, IPatientService patients,
-                             ObjectProvider<INotificationService> notifications, IAuditService audit,
+                             INotificationService notifications, IAuditService audit,
                              ObjectProvider<Clock> clocks) {
         this.appointments = appointments;
         this.catalogue = catalogue;
@@ -100,7 +100,6 @@ public class SchedulingService {
         Slot slot = new Slot(roomCode, startsAt, startsAt.plusMinutes(type.durationMinutes()));
         checkSlot(slot, type.durationMinutes(), now);
 
-        INotificationService notificationService = notifications.getObject();
         Appointment appointment = appointments.save(Appointment.book(requestId, request.patientId(),
                 type.code(), slot, now.toInstant()));
         try {
@@ -111,9 +110,9 @@ public class SchedulingService {
         String actor = CurrentUser.requireUserId();
         audit.recordInCurrentTransaction(new UserRef(actor, actor, Role.ADMISSIONS), "BOOK",
                 "appointment/" + appointment.getId());
-        notificationService.notify(request.patientId(), NotificationType.APPOINTMENT_BOOKED,
+        notifications.notify(request.patientId(), NotificationType.APPOINTMENT_BOOKED,
                 "Your " + type.name() + " appointment is booked for " + startsAt + " in room " + roomCode + ".");
-        notificationService.scheduleReminder(appointment.getId(), request.patientId(), type.code(), startsAt);
+        notifications.scheduleReminder(appointment.getId(), request.patientId(), type.code(), startsAt);
         return new AppointmentDto(appointment.getId(), requestId, request.patientId(), type.code(),
                 new SlotDto(roomCode, startsAt, slot.endsAt()), appointment.getBookedAt(),
                 appointment.getStatus(), Optional.empty());

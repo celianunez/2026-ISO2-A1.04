@@ -1,11 +1,9 @@
 package es.uclm.sescam.scheduling.web;
 
-import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.BookingRejectedException;
 import es.uclm.sescam.scheduling.api.SlotDto;
 import es.uclm.sescam.scheduling.application.SchedulingService;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -29,11 +26,9 @@ import java.util.Map;
 public class SchedulingController {
 
     private final SchedulingService scheduling;
-    private final ObjectProvider<INotificationService> notifications;
 
-    public SchedulingController(SchedulingService scheduling, ObjectProvider<INotificationService> notifications) {
+    public SchedulingController(SchedulingService scheduling) {
         this.scheduling = scheduling;
-        this.notifications = notifications;
     }
 
     @GetMapping("/slots")
@@ -48,9 +43,6 @@ public class SchedulingController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('ADMISSIONS')")
     public AppointmentDto book(@RequestBody BookingInput input) {
-        if (notifications.getIfAvailable() == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Booking notifications are unavailable");
-        }
         return scheduling.book(input.requestId(), input.roomCode(), input.startsAt());
     }
 
