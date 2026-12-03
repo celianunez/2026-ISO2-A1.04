@@ -10,6 +10,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-scheduling
 - CU-01: let patients list, confirm, cancel and request changes to their future appointments.
 - CU-13: persist booked appointments and check overlapping slots in the same room.
+- CU-13: let admissions search available slots and book a pending request, with booking audit, notification and a pending reminder recorded in the same transaction.
 - CU-26-S (#139), first part: admissions reads the appointments of any patient and the pending change requests (oldest first), rejects a change request with an answer for the patient, and cancels an appointment without the patient's deadline (slot freed, pending change closed, `markUnscheduled`, reminder cancelled, patient notified). Endpoints under `/api/appointments/admissions`, role `ADMISSIONS`. Rescheduling and accepting a change wait for the booking rules of CU-13-S.
 
 ### radio-notification
