@@ -75,6 +75,7 @@ export async function startSchedulingPage(document, {request, requireUser}) {
             await findSlots(selected);
             show(slots.length ? 'Select one of the available slots.' : 'No free slots. Choose another period.');
         } catch (failure) {
+            if (failure.status === 401) return;
             show(failure.message, true);
         } finally {
             fields.disabled = false;
@@ -97,31 +98,37 @@ export async function startSchedulingPage(document, {request, requireUser}) {
 
         fields.disabled = true;
         show('Booking the appointment…');
+        let booked;
         try {
-            const booked = await request(APPOINTMENTS, {method: 'POST', body: {
+            booked = await request(APPOINTMENTS, {method: 'POST', body: {
                 requestId: selected.id, roomCode: slot.roomCode, startsAt: slot.startsAt,
             }});
-            pending = pending.filter(item => item.id !== selected.id);
-            renderRequests();
-            clearSlots();
-            show('Appointment #' + booked.id + ' booked for ' + booked.slot.startsAt.slice(0, 16).replace('T', ' ')
-                + ' in room ' + booked.slot.roomCode + '.');
         } catch (failure) {
             clearSlots();
+            if (failure.status === 401) return;
             let message = failure.message;
             if (failure.status === 400 || failure.status === 404) {
                 try {
                     pending = await request(PENDING);
                     renderRequests(String(selected.id));
                     if (requestChoice.value) await findSlots(selected);
-                } catch {
+                } catch (refreshFailure) {
+                    if (refreshFailure.status === 401) return;
                     message += ' The available options could not be refreshed. Search again to retry.';
                 }
             }
             show(message, true);
+            return;
         } finally {
             fields.disabled = false;
         }
+
+        pending = pending.filter(item => item.id !== selected.id);
+        renderRequests();
+        clearSlots();
+        const appointment = booked?.id == null ? 'Appointment' : 'Appointment #' + booked.id;
+        show(appointment + ' booked for ' + slot.startsAt.slice(0, 16).replace('T', ' ')
+            + ' in room ' + slot.roomCode + '.');
     });
 
     try {
@@ -131,6 +138,7 @@ export async function startSchedulingPage(document, {request, requireUser}) {
         form.hidden = false;
         show(pending.length ? 'Choose a request and search for free slots.' : 'No pending requests.');
     } catch (failure) {
+        if (failure.status === 401) return;
         show(failure.message, true);
     }
 }
