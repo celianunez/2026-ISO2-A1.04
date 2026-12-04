@@ -19,6 +19,13 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByPatientIdAndStatusNotAndStartsAtAfterOrderByStartsAtAscIdAsc(
             String patientId, AppointmentStatus excludedStatus, LocalDateTime now);
 
+    /**
+     * Reads only the request of an appointment, without loading the appointment into the persistence context: a
+     * later {@link #findForUpdate} then returns the state committed when the lock is acquired, not an older copy.
+     */
+    @Query("select a.requestId from Appointment a where a.id = :id")
+    Optional<Long> findRequestIdById(@Param("id") long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Appointment a where a.id = :id")
     Optional<Appointment> findForUpdate(@Param("id") long id);

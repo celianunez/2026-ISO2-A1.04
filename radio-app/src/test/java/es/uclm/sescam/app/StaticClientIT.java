@@ -29,9 +29,9 @@ class StaticClientIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"/", "/index.html", "/app.html", "/css/app.css", "/js/api.js", "/js/menu.js",
-            "/js/login.js", "/js/app.js", "/cu-06/index.html", "/cu-06/cu-06.js", "/cu-12/index.html", "/cu-12/cu-12.js", "/cu-18/index.html", "/cu-18/cu-18.js", "/cu-19/index.html",
+            "/js/login.js", "/js/app.js", "/cu-02/index.html", "/cu-02/cu-02.js", "/cu-06/index.html", "/cu-06/cu-06.js", "/cu-12/index.html", "/cu-12/cu-12.js", "/cu-18/index.html", "/cu-18/cu-18.js", "/cu-19/index.html",
             "/cu-19/cu-19.js", "/cu-23/index.html",
-            "/cu-23/cu-23.js"})
+            "/cu-23/cu-23.js", "/cu-26/index.html", "/cu-26/cu-26.js"})
     void theClientFilesArePublic(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isOk());
     }

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My notifications - SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .inbox { display: grid; gap: 1rem; }
+        .messages { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+        .message { padding: .9rem 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .message header { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; margin-bottom: .35rem; }
+        .message .type { font-weight: 600; }
+        .message time { color: var(--muted); font-size: .9rem; }
+        .message .text { margin: 0; white-space: pre-line; word-break: break-word; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>My notifications</h1>
+        <p class="muted">Notices about your appointments and reminders before each test, with its preparation. Newest first.</p>
+        <p id="cu-02-status" class="status" role="status" aria-live="polite">Loading...</p>
+        <section id="cu-02-inbox" class="inbox" aria-label="My notifications" hidden>
+            <p><button id="cu-02-refresh" type="button">Refresh</button></p>
+            <p id="cu-02-summary" class="muted"></p>
+            <ol id="cu-02-messages" class="messages"></ol>
+        </section>
+    </main>
+    <script type="module" src="./cu-02.js"></script>
+</body>
+</html>

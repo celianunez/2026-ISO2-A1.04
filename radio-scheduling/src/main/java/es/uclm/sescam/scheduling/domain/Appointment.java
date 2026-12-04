@@ -110,4 +110,20 @@ public class Appointment {
     public void cancel() {
         status = AppointmentStatus.CANCELLED;
     }
+
+    /**
+     * Moves the appointment to another slot already validated by the booking rules (CU-26). The appointment is
+     * {@link AppointmentStatus#BOOKED} again, even if the patient had confirmed the old slot, and {@code bookedAt}
+     * records the move.
+     *
+     * @param slot    the new slot
+     * @param movedAt when it was moved
+     */
+    public void moveTo(Slot slot, Instant movedAt) {
+        this.roomCode = slot.roomCode();
+        this.startsAt = slot.startsAt();
+        this.endsAt = slot.endsAt();
+        this.bookedAt = Objects.requireNonNull(movedAt, "The time of the move is required");
+        this.status = AppointmentStatus.BOOKED;
+    }
 }
