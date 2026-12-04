@@ -148,6 +148,31 @@ test('C6 · Refresh asks for the inbox again and shows the new messages', async 
     assert.deepEqual(server.requests, ['/api/auth/me', '/api/notifications', '/api/notifications']);
 });
 
+test('C7 · if the first load of the inbox fails (503), the inbox stays on screen and Refresh tries again',
+    async () => {
+        const page = fixture();
+        let down = true;
+        const request = async path => {
+            if (path === '/api/auth/me') return PATIENT;
+            if (down) throw Object.assign(new Error('The service is not available. Try again later.'), {status: 503});
+            return [BOOKED];
+        };
+        await startInboxPage(page.document, request);
+
+        assert.equal(page.el['cu-02-inbox'].hidden, false);
+        assert.equal(page.el['cu-02-status'].attributes.role, 'alert');
+        assert.equal(page.el['cu-02-status'].textContent, 'The service is not available. Try again later.');
+        assert.equal(page.el['cu-02-summary'].textContent,
+            'Your notifications could not be loaded. Use Refresh to try again.');
+        assert.equal(page.el['cu-02-refresh'].disabled, false);
+
+        down = false;
+        await page.el['cu-02-refresh'].events.click();
+        assert.equal(page.messages().length, 1);
+        assert.equal(page.el['cu-02-summary'].textContent, '1 notification.');
+        assert.equal(page.el['cu-02-status'].textContent, '');
+    });
+
 test('a 401 leaves the redirect to api.js (no local error)', async () => {
     const page = fixture();
     const ended = Object.assign(new Error('ended'), {status: 401});

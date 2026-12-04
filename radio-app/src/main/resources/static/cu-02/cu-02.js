@@ -109,9 +109,18 @@ export async function startInboxPage(document, request, options = {}) {
 
     try {
         await requireUser(['PATIENT']);
-        await load();
-        inbox.hidden = false;
     } catch (error) {
+        showError(error);
+        return;
+    }
+    // The role is checked: the inbox is shown even if it fails to load, so Refresh can try again.
+    inbox.hidden = false;
+    try {
+        await load();
+    } catch (error) {
+        if (error.status !== 401 && error.status !== 403) {
+            summary.textContent = 'Your notifications could not be loaded. Use Refresh to try again.';
+        }
         showError(error);
     }
 }

@@ -8,7 +8,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ## [Unreleased]
 
 ### radio-app
-- CU-02-C (#141): page `cu-02/` with the inbox of the patient, newest first, read from `GET /api/notifications` (#146) for the user of the session; menu entry *My notifications* for patients. Demo mode `?demo=patient`.
+- CU-02-C (#141): page `cu-02/` with the inbox of the patient, newest first, read from `GET /api/notifications` (#146) for the user of the session; menu entry *My notifications* for patients. Demo mode `?demo=patient`. If the first load of the inbox fails (for example 503), the inbox stays on screen so *Refresh* can try again.
 
 ### radio-scheduling
 - CU-01: let patients list, confirm, cancel and request changes to their future appointments.
