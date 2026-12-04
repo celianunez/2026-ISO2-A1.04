@@ -221,9 +221,8 @@ public class AdmissionsAppointmentService {
     @Transactional
     public AppointmentDto acceptChange(long changeRequestId, String roomCode, LocalDateTime startsAt) {
         UserRef actor = admissions();
-        long appointmentId = changes.findById(changeRequestId)
-                .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"))
-                .getAppointment().getId();
+        long appointmentId = changes.findAppointmentIdById(changeRequestId)
+                .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"));
         Appointment appointment = lockForMove(appointmentId, roomCode, startsAt);
         AppointmentChangeRequest change = changes.findForUpdate(changeRequestId)
                 .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"));
@@ -242,14 +241,17 @@ public class AdmissionsAppointmentService {
      * Takes the booking locks of the request and the new room (the same as {@code book}), then the row of the
      * appointment. The in-memory locks always come first, so a move cannot deadlock with a booking or with a
      * cancellation of the patient, which only locks the row.
+     *
+     * <p>Before the locks only identifiers are read, never the entities: an entity already in the persistence context
+     * would be returned as it was, not as the cancellation or decision that held the lock left it, and the move would
+     * end in an optimistic locking failure instead of {@code CANCELLED_APPOINTMENT} or {@code CHANGE_NOT_PENDING}.
      */
     private Appointment lockForMove(long appointmentId, String roomCode, LocalDateTime startsAt) {
         if (roomCode == null || roomCode.isBlank() || startsAt == null) {
             throw new DomainException("A room and a start time are required");
         }
-        long requestId = appointments.findById(appointmentId)
-                .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"))
-                .getRequestId();
+        long requestId = appointments.findRequestIdById(appointmentId)
+                .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"));
         bookingRules.lock(requestId, roomCode);
         return appointments.findForUpdate(appointmentId)
                 .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"));

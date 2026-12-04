@@ -56,6 +56,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -78,15 +79,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -101,7 +105,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * CU-26 for admissions (test cases S1–S11, W1–W4, I1 and R1–R12 of #139). H2, the real repositories and the real
+ * CU-26 for admissions (test cases S1–S11, W1–W4, I1 and R1–R13 of #139). H2, the real repositories and the real
  * {@link BookingRules};
  * the other modules are mocked. The advice mirrors the mapping of {@code radio-app} so that HTTP statuses are asserted.
  */
@@ -566,6 +570,28 @@ class AdmissionsAppointmentsTest {
     }
 
     @Test
+    @DisplayName("R10 · a cancellation and a move of the same appointment at once: if the cancellation wins, the move is "
+            + "CANCELLED_APPOINTMENT")
+    void aMoveWaitingForACancellationSeesItCancelled() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        CountDownLatch cancellationHoldsTheRow = new CountDownLatch(1);
+        CountDownLatch commitCancellation = new CountDownLatch(1);
+        pauseBeforeCommit(NotificationType.APPOINTMENT_CANCELLED, cancellationHoldsTheRow, commitCancellation);
+
+        ResultActions[] results = race(cancel(appointment.getId(), "{\"reason\":\"Room out of service\"}"),
+                cancellationHoldsTheRow, commitCancellation, reschedule(appointment.getId(), "RX-1", MONDAY_10_30));
+
+        results[0].andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        results[1].andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("CANCELLED_APPOINTMENT"));
+        Appointment stored = appointments.findById(appointment.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(AppointmentStatus.CANCELLED);
+        assertThat(stored.getSlot()).isEqualTo(appointment.getSlot());
+        verify(notifications, never()).scheduleReminder(anyLong(), anyString(), anyString(), any());
+        verify(notifications, never()).notify(anyString(), eq(NotificationType.APPOINTMENT_RESCHEDULED), anyString());
+        verify(audit, never()).recordInCurrentTransaction(any(), eq("RESCHEDULE"), anyString());
+    }
+
+    @Test
     @DisplayName("R11 · a booking and a move to the same slot at the same time: only one of them wins")
     void aBookingAndAMoveShareTheLocks() throws Exception {
         Appointment appointment = book(PATIENT, 48);
@@ -611,6 +637,79 @@ class AdmissionsAppointmentsTest {
         assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot()).isEqualTo(appointment.getSlot());
         assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.PENDING);
         verify(audit, never()).recordInCurrentTransaction(any(), eq("ACCEPT_CHANGE"), anyString());
+    }
+
+    @Test
+    @DisplayName("R13 · a rejection and an acceptance of the same change at once: if the rejection wins, the acceptance "
+            + "is CHANGE_NOT_PENDING")
+    void anAcceptanceWaitingForARejectionSeesItRejected() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Afternoons", NOW);
+        CountDownLatch rejectionHoldsTheRow = new CountDownLatch(1);
+        CountDownLatch commitRejection = new CountDownLatch(1);
+        pauseBeforeCommit(NotificationType.CHANGE_REQUEST_RESOLVED, rejectionHoldsTheRow, commitRejection);
+
+        ResultActions[] results = race(reject(change.getId(), "{\"answer\":\"No afternoon slots\"}"),
+                rejectionHoldsTheRow, commitRejection, accept(change.getId(), "RX-1", MONDAY_10_30));
+
+        results[0].andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        results[1].andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("CHANGE_NOT_PENDING"));
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.REJECTED);
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot())
+                .isEqualTo(appointment.getSlot());
+        verify(notifications, never()).scheduleReminder(anyLong(), anyString(), anyString(), any());
+        verify(audit, never()).recordInCurrentTransaction(any(), eq("ACCEPT_CHANGE"), anyString());
+    }
+
+    /**
+     * Makes the first notice of a type wait, inside its transaction and with its row locked, until {@code commit} is
+     * opened.
+     */
+    private void pauseBeforeCommit(NotificationType type, CountDownLatch holdsTheRow, CountDownLatch commit) {
+        doAnswer(invocation -> {
+            holdsTheRow.countDown();
+            assertThat(commit.await(15, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(notifications).notify(eq(PATIENT), eq(type), anyString());
+    }
+
+    /**
+     * Sends {@code winner} until it holds its row lock, then {@code loser} until it waits for that lock in a
+     * {@code findForUpdate}, and only then lets the winner commit. Returns both results, the winner's first.
+     */
+    private ResultActions[] race(MockHttpServletRequestBuilder winner, CountDownLatch winnerHoldsTheRow,
+            CountDownLatch commitWinner, MockHttpServletRequestBuilder loser) throws Exception {
+        ExecutorService workers = Executors.newFixedThreadPool(2);
+        AtomicReference<Thread> loserThread = new AtomicReference<>();
+        try {
+            Future<ResultActions> first = workers.submit(() -> mvc.perform(winner));
+            assertThat(winnerHoldsTheRow.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<ResultActions> second = workers.submit(() -> {
+                loserThread.set(Thread.currentThread());
+                return mvc.perform(loser);
+            });
+            awaitRowLockWait(loserThread, second);
+            commitWinner.countDown();
+            return new ResultActions[]{first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)};
+        } finally {
+            commitWinner.countDown();
+            workers.shutdownNow();
+        }
+    }
+
+    private static void awaitRowLockWait(AtomicReference<Thread> thread, Future<?> task) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline && !task.isDone()) {
+            Thread waiting = thread.get();
+            if (waiting != null && (waiting.getState() == Thread.State.WAITING
+                    || waiting.getState() == Thread.State.TIMED_WAITING)
+                    && Arrays.stream(waiting.getStackTrace())
+                            .anyMatch(frame -> frame.getMethodName().equals("findForUpdate"))) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        fail("The second operation never waited for the row lock of the first one");
     }
 
     /** Runs an operation as admissions in a worker thread; empty if it succeeds, the reason if it is rejected. */
