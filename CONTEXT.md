@@ -55,7 +55,7 @@ Allowed dependencies between modules (architecture proposal v1.0 §5, which matc
 | patient | hce-adapter, audit |
 | image | pacs-adapter, audit |
 | request | patient, catalogue, configuration, audit (D-41) |
-| notification | configuration, catalogue |
+| notification | configuration, catalogue, audit (D-46) |
 | scheduling | request, patient, catalogue, configuration, notification, audit (D-42) |
 | jobs | notification, request |
 | execution | scheduling, request |

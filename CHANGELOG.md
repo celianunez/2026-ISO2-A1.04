@@ -23,7 +23,8 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - CU-13-C (#132): add Assign appointments to the admissions menu so staff can select a pending request, search compatible free slots and book a slot.
 
 ### Documentation
-- Architecture proposal v1.0, the architecture baseline of Alpha 2 (#143): components, real `api` interfaces and the real dependency table of the module POMs on `develop`, `radio-common` and the `web` package; the `api` contracts of CFG-03 are frozen (§4.1, D-26). `CONTEXT.md` §3 points to it.
+- Architecture proposal v1.0, the architecture baseline of Alpha 2 (#143): components, real `api` interfaces and the real dependency table of the 13 Maven modules on `develop` (11 components, `radio-common` and `radio-app`), and the `web` package; the `api` contracts of CFG-03 are frozen (§4.1, D-26). `CONTEXT.md` §3 points to it.
+- D-46: `radio-notification` depends on `radio-audit` (the reads of the inbox are audited, D-10), added by CU-02-S (#146); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (#143).
 
 ## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
 

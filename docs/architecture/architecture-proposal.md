@@ -5,7 +5,7 @@
 | **Author** | Alejandro Aceña |
 | **Group** | ISO II – 3A1.04 |
 | **Status** | v1.0 – architecture baseline of Alpha 2 (CFG-03 `0.4.0-alpha.2`), architecture review #143 |
-| **Date** | 03/12/2026 |
+| **Date** | 04/12/2026 |
 | **Inputs** | `user_stories.xlsx` (26 user stories, 45 use cases), Pablo's feedback on the Maven structure (02/11/2026), the code on `develop` after the iteration 3 contracts (#116) |
 
 ### History
@@ -13,7 +13,7 @@
 | Version | Date | Author | Changes |
 |---------|------|--------|---------|
 | v0.3 | 04/11/2026 | A. Aceña | 17 component modules, one `api` per module, table of dependencies and coverage of the use cases (see *Changes since v0.2*). |
-| v1.0 | 03/12/2026 | A. Aceña | Architecture baseline of Alpha 2 (#143). Sections 2–5, 7 and 8 describe the 12 modules that exist on `develop`: the real `api` interfaces (§4.1), the real dependency table of the module POMs (§5), `radio-common` and the `web` package. The `api` contracts of §4.1 are frozen for CFG-03: changing them needs a decision in `DECISIONS.md` (D-26). The modules that do not exist yet keep their draft interfaces (§4.2). |
+| v1.0 | 04/12/2026 | A. Aceña | Architecture baseline of Alpha 2 (#143). Sections 2–5, 7 and 8 describe the 13 Maven modules on `develop` (11 components, `radio-common` and `radio-app`): the real `api` interfaces (§4.1), the real dependency table of the module POMs (§5), `radio-common` and the `web` package. The `api` contracts of §4.1 are frozen for CFG-03: changing them needs a decision in `DECISIONS.md` (D-26). The modules that do not exist yet keep their draft interfaces (§4.2). |
 
 ## 1. Purpose
 
@@ -48,7 +48,7 @@ Version 1.0 is the architecture review of Alpha 2 (#143): the proposal now descr
 
 ## 3. Components (= Maven modules)
 
-*On `develop`*: ✅ the module exists in CFG-03; ⏳ planned (draft interface in §4.2). The REST paths are the ones of the controllers on `develop`; a planned path is in italics.
+The parent POM on `develop` has **13 Maven modules**: the 11 components marked ✅ below, `radio-common` and `radio-app`. *On `develop`*: ✅ the module exists in CFG-03; ⏳ planned (draft interface in §4.2). The REST paths are the ones of the controllers on `develop`; a planned path is in italics.
 
 | ID | Maven module | Component | Responsibility | Provides | REST api | User stories | On `develop` |
 |----|--------------|-----------|----------------|----------|----------|--------------|:---:|
@@ -57,15 +57,15 @@ Version 1.0 is the architecture review of Alpha 2 (#143): the proposal now descr
 | C3 | `radio-catalogue` | Test Catalogue & Guides | Test types and their attributes (modality, room/equipment, duration, preparation, contrast/consent, restrictions, follow-up suitability). Clinical guides. Logical deactivation. | `ICatalogueService` | `/api/catalogue/test-types` | HU-23, HU-05 | ✅ |
 | C4 | `radio-patient` | Patients | Register, update and deactivate patients (logical deactivation, no duplicates). Gets data from HCE/admission. | `IPatientService` | `/api/patients` | HU-12, HU-21 | ✅ |
 | C5 | `radio-request` | Diagnostic Requests | Prescribing tests, follow-up series, priority changes, filters, follow-up calendar. **Owns the request status.** | `IRequestService` | `/api/requests` | HU-06, HU-07, HU-08, HU-05, HU-15 | ✅ |
-| C6 | `radio-scheduling` | Scheduling | Agenda and free slots, booking without overlaps, confirm/cancel/reschedule, change requests, daily worklists, waiting list, proposing freed slots. | `ISchedulingService` | *`/api/appointments`* (CU-13, CU-01, CU-26 in iteration 3) | HU-01, HU-13, HU-26, HU-14, HU-15, HU-08 | ✅ contract |
+| C6 | `radio-scheduling` | Scheduling | Agenda and free slots, booking without overlaps, confirm/cancel/reschedule, change requests, daily worklists, waiting list, proposing freed slots. | `ISchedulingService` | `/api/appointments` (CU-13, CU-01, CU-26) | HU-01, HU-13, HU-26, HU-14, HU-15, HU-08 | ✅ |
 | C7 | `radio-execution` | Exam Execution | Records how the exam was performed (actual time, room/equipment, notes) and its incidents. | `IExecutionService` | *`/api/executions`* | HU-10 | ⏳ |
 | C8 | `radio-report` | Diagnostic Reports | Draft, edit, review and sign reports. Signed reports are versioned and never overwritten. Patient's test history. | `IReportService` | *`/api/reports`* | HU-09, HU-03 | ⏳ |
 | C9 | `radio-image` | Image Access | Opens the DICOM web viewer from the report, applies the image access policy, shows a clear message if the PACS is down. | `IImageService` | *`/api/images`* | HU-25, HU-24 | ⏳ |
 | C10 | `radio-feedback` | Incidents & Surveys | Patient incidents, and a satisfaction survey only once per completed test. | `IFeedbackService` | *`/api/feedback`* | HU-04 | ⏳ |
 | C11 | `radio-metrics` | Metrics & Statistics | One metrics engine for physician metrics, operational reports and global statistics. Filters by period and export. | `IMetricsService` | *`/api/metrics`* | HU-11, HU-16, HU-22 | ⏳ |
-| C12 | `radio-notification` | Notifications | Notifications, reminders, preparation instructions, patient inbox. Contains the email/push channel (a stub at first). | `INotificationService` | *`/api/notifications`* (CU-02 in iteration 3) | HU-02 | ✅ contract |
+| C12 | `radio-notification` | Notifications | Notifications, reminders, preparation instructions, patient inbox. Contains the email/push channel (a stub at first). | `INotificationService` | `/api/notifications` (patient inbox, CU-02) | HU-02 | ✅ |
 | C13 | `radio-audit` | Audit | Records user, date, action and resource for every access to clinical data, and lets the administrator query it. Records cannot be edited or deleted. | `IAuditService` | `/api/audit` | HU-19 | ✅ |
-| C14 | `radio-jobs` | Job Scheduler | The "timer" actor: sends due reminders and generates follow-up requests. | – | – | HU-02, HU-07 | ✅ skeleton |
+| C14 | `radio-jobs` | Job Scheduler | The "timer" actor: sends due reminders (`ReminderJob`, CU-02) and, later, generates follow-up requests. | – | – | HU-02, HU-07 | ✅ |
 | C15 | `radio-sso-adapter` | SSO Adapter | Connection to the corporate SSO, plus a simulator. | `ISsoGateway` | – | HU-20 | ✅ simulator |
 | C16 | `radio-hce-adapter` | HCE / Admission Adapter | FHIR/HL7 connection to HCE and admission, plus a simulator. | `IHceGateway` | `/api/hce` (status page of CU-21) | HU-21 | ✅ simulator |
 | C17 | `radio-pacs-adapter` | RIS/PACS Adapter | DICOM query and retrieve, plus a simulator. Images are never copied. | `IPacsGateway` | – | HU-24 | ⏳ CFG-04 |
@@ -84,13 +84,13 @@ These are the interfaces on `develop` for Alpha 2. From CFG-03 on, changing one 
 |-----------|--------|---------|------------|-------------------------------|
 | `IAuthenticationService` | C1 auth | UI (`/api/auth`) | `loginWithSso(token)`, `currentUser()`, `logout()` | `AuthenticatedUserDto`, `AuthenticationFailedException` |
 | `IAuthorizationService` | C1 auth | UI (`/api/users`) | `assignRole(userId, role)`, `removeRole(userId, role)`, `getRoles(userId)`, `hasPermission(userId, permission)` (the checks are done by Spring Security, D-09) | – |
-| `IConfigurationService` | C2 configuration | C5, *C6*, *C12* | `getRoomSchedule(room, date)`, `getAppointmentPolicy()`, `getPriorityLevels()`, `getReminderLeadTime()`, `updateRoomSchedule(room, schedule, validFrom)`, `updateAppointmentPolicy(policy, validFrom)`, `updatePriorityLevels(levels, validFrom)`, `updateReminderLeadTime(leadTime, validFrom)` | `AppointmentPolicyDto`, `OpeningHoursDto`, `PriorityLevelDto`, `InvalidParameterException` |
-| `ICatalogueService` | C3 catalogue | C5, *C6*, *C12* | `findTestType(code)`, `listActiveTestTypes()`, `isRequestable(code)`, `getGuides(testTypeCode)`, `create(code, data)`, `update(code, data)`, `deactivate(code)` | `TestTypeDto`, `TestTypeData`, `Modality`, `ClinicalGuideDto`, `DuplicateTestTypeException`, `InvalidTestTypeException` |
-| `IPatientService` | C4 patient | C5, *C6* | `lookUp(identifier)`, `register(identifier, data)`, `update(identifier, data)`, `deactivate(identifier)`, `findById(identifier)`, `search(criteria)` | `PatientDto`, `PatientDataDto`, `PatientLookupDto`, `LookupOutcome`, `PatientSearchCriteria`, `Sex`, `DuplicatePatientException`, `InvalidPatientException` |
-| `IRequestService` | C5 request | *C6*, *C14* | `create(request)`, `find(filters)`, `getPendingForScheduling()`, `findById(requestId)`, `markScheduled(requestId)`, `markUnscheduled(requestId)`. `markPerformed` and `markReported` arrive with the contracts of iteration 4 (D-26) | `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException`, `IllegalStatusTransitionException` |
-| `ISchedulingService` | C6 scheduling | UI (*`/api/appointments`*); later C7, C10 | `findFreeSlots(testTypeCode, from, to)`, `book(requestId, roomCode, startsAt)`, `getPatientAppointments(patientId)`, `confirm(appointmentId)`, `cancel(appointmentId, reason)`, `requestChange(appointmentId, reason)`, `reschedule(appointmentId, roomCode, startsAt)`, `getPendingChangeRequests()`, `acceptChange(changeRequestId, roomCode, startsAt)`, `rejectChange(changeRequestId, answer)`. Worklists (CU-14) and the waiting list (CU-15) come in iteration 5 | `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException` |
-| `INotificationService` | C12 notification | *C6*, *C14* | `notify(patientId, type, text)`, `scheduleReminder(appointmentId, patientId, testTypeCode, startsAt)`, `cancelReminder(appointmentId)`, `sendDueReminders()`, `getInbox(patientId)` (the first three join the transaction of the caller, D-43) | `NotificationDto`, `NotificationType` |
-| `IAuditService` | C13 audit | C1, C2, C3, C4, C5, *C6* (D-42) | `record(user, action, resource)`, `record(user, action, resource, result)`, `recordInCurrentTransaction(user, action, resource)` (D-45), `query(filters)`; constants `MAX_RESOURCE_LENGTH` (D-37) and `ANONYMOUS_USER_ID`. There is no update or delete (D-10) | `AuditEntryDto`, `AuditQuery`, `AuditResult`, `InvalidAuditQueryException` |
+| `IConfigurationService` | C2 configuration | C5, C6, C12 | `getRoomSchedule(room, date)`, `getAppointmentPolicy()`, `getPriorityLevels()`, `getReminderLeadTime()`, `updateRoomSchedule(room, schedule, validFrom)`, `updateAppointmentPolicy(policy, validFrom)`, `updatePriorityLevels(levels, validFrom)`, `updateReminderLeadTime(leadTime, validFrom)` | `AppointmentPolicyDto`, `OpeningHoursDto`, `PriorityLevelDto`, `InvalidParameterException` |
+| `ICatalogueService` | C3 catalogue | C5, C6, C12 | `findTestType(code)`, `listActiveTestTypes()`, `isRequestable(code)`, `getGuides(testTypeCode)`, `create(code, data)`, `update(code, data)`, `deactivate(code)` | `TestTypeDto`, `TestTypeData`, `Modality`, `ClinicalGuideDto`, `DuplicateTestTypeException`, `InvalidTestTypeException` |
+| `IPatientService` | C4 patient | C5, C6 | `lookUp(identifier)`, `register(identifier, data)`, `update(identifier, data)`, `deactivate(identifier)`, `findById(identifier)`, `search(criteria)` | `PatientDto`, `PatientDataDto`, `PatientLookupDto`, `LookupOutcome`, `PatientSearchCriteria`, `Sex`, `DuplicatePatientException`, `InvalidPatientException` |
+| `IRequestService` | C5 request | C6; later *C14* (follow-up requests) | `create(request)`, `find(filters)`, `getPendingForScheduling()`, `findById(requestId)`, `markScheduled(requestId)`, `markUnscheduled(requestId)`. `markPerformed` and `markReported` arrive with the contracts of iteration 4 (D-26) | `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException`, `IllegalStatusTransitionException` |
+| `ISchedulingService` | C6 scheduling | UI (`/api/appointments`), through the services of CU-13, CU-01 and CU-26 that the shared facade implementing it delegates to (*#156*, CU-13); later C7, C10 | `findFreeSlots(testTypeCode, from, to)`, `book(requestId, roomCode, startsAt)`, `getPatientAppointments(patientId)`, `confirm(appointmentId)`, `cancel(appointmentId, reason)`, `requestChange(appointmentId, reason)`, `reschedule(appointmentId, roomCode, startsAt)`, `getPendingChangeRequests()`, `acceptChange(changeRequestId, roomCode, startsAt)`, `rejectChange(changeRequestId, answer)`. Worklists (CU-14) and the waiting list (CU-15) come in iteration 5 | `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException` |
+| `INotificationService` | C12 notification | C6, C14 | `notify(patientId, type, text)`, `scheduleReminder(appointmentId, patientId, testTypeCode, startsAt)`, `cancelReminder(appointmentId)`, `sendDueReminders()`, `getInbox(patientId)` (the first three join the transaction of the caller, D-43) | `NotificationDto`, `NotificationType` |
+| `IAuditService` | C13 audit | C1, C2, C3, C4, C5, C6 (D-42), C12 (D-46) | `record(user, action, resource)`, `record(user, action, resource, result)`, `recordInCurrentTransaction(user, action, resource)` (D-45), `query(filters)`; constants `MAX_RESOURCE_LENGTH` (D-37) and `ANONYMOUS_USER_ID`. There is no update or delete (D-10) | `AuditEntryDto`, `AuditQuery`, `AuditResult`, `InvalidAuditQueryException` |
 | `ISsoGateway` | C15 sso-adapter | C1 | `authenticate(token)`, `getCorporateIdentity(token)` | `CorporateIdentityDto`, `InvalidSsoTokenException`, `SsoUnavailableException` |
 | `IHceGateway` | C16 hce-adapter | C4 | `findPatient(identifier)`, `getStatus()` | `HcePatientDto`, `HceStatusDto`, `IntegrationFailureDto`, `HceUnavailableException` |
 
@@ -127,14 +127,14 @@ This table is the list of `<dependency>` entries between our modules in each `po
 | C9 `radio-image` | pacs-adapter, audit | `IPacsGateway`, `IAuditService` | ⏳ |
 | C10 `radio-feedback` | scheduling | `ISchedulingService` | ⏳ |
 | C11 `radio-metrics` | – | read-only queries (decision D-06) | ⏳ |
-| C12 `radio-notification` | configuration, catalogue | `IConfigurationService`, `ICatalogueService` | ✅ |
+| C12 `radio-notification` | configuration, catalogue, audit (D-46) | `IConfigurationService`, `ICatalogueService`, `IAuditService` | ✅ |
 | C13 `radio-audit` | – | – | ✅ |
 | C14 `radio-jobs` | notification, request | `INotificationService`, `IRequestService` | ✅ |
 | C15 `radio-sso-adapter`, C16 `radio-hce-adapter` | – | – | ✅ |
 | C17 `radio-pacs-adapter` | – | – | ⏳ |
 | `radio-app` | every module | – | ✅ |
 
-The dependencies of the POMs on `develop` are exactly the ones of this table: none is missing and there is no other one (checked for #143 on 03/12/2026).
+The dependencies of the POMs on `develop` are exactly the ones of this table: none is missing and there is no other one (checked for #143 on 04/12/2026, with the iteration 3 PRs merged by then: #146, #147, #148, #151, #145 and #152). The only one that was not in v0.3, `radio-notification` → `radio-audit` (#146, the reads of the inbox are audited, D-10), is recorded as D-46; `radio-notification` stays at level 2.
 
 **There are no cycles.** Ordering the modules by levels shows it: each module only depends on modules of lower levels. This is also a valid build order.
 
@@ -247,6 +247,7 @@ flowchart TB
     FBK -.->|ISchedulingService| SCH
     NOT -.->|IConfigurationService| CONF
     NOT -.->|ICatalogueService| CAT
+    NOT -.->|IAuditService| AUD
     JOB -.->|INotificationService| NOT
     JOB -.->|IRequestService| REQ
     BUS -.->|IAuditService| AUD
@@ -261,7 +262,7 @@ flowchart TB
     NOT -->|"SMTP / push - stub"| MAIL
 ```
 
-*Dashed arrow = Maven dependency: the module uses the interface named on the arrow. Solid arrow = communication protocol. `IAuditService` is used by C1, C2, C3, C4, C5 and C6 (D-42), and later by C8 and C9; the diagram shows it as a single arrow. C7–C11 and C17 are planned (§3); in CFG-03 the adapters only have their simulators (D-08). Every module also uses `radio-common`, which is not drawn.*
+*Dashed arrow = Maven dependency: the module uses the interface named on the arrow. Solid arrow = communication protocol. `IAuditService` is used by C1, C2, C3, C4, C5, C6 (D-42) and C12 (D-46), and later by C8 and C9; the diagram shows it as a single arrow. C7–C11 and C17 are planned (§3); in CFG-03 the adapters only have their simulators (D-08). Every module also uses `radio-common`, which is not drawn.*
 
 ## 8. Maven project structure
 
