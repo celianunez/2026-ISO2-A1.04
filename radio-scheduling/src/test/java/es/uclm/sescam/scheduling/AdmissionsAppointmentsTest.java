@@ -26,6 +26,7 @@ import es.uclm.sescam.scheduling.api.BookingRejectedException;
 import es.uclm.sescam.scheduling.api.ChangeRequestStatus;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
 import es.uclm.sescam.scheduling.application.BookingRules;
+import es.uclm.sescam.scheduling.application.PatientAppointmentService;
 import es.uclm.sescam.scheduling.application.SchedulingService;
 import es.uclm.sescam.scheduling.domain.Appointment;
 import es.uclm.sescam.scheduling.domain.AppointmentChangeRequest;
@@ -33,6 +34,7 @@ import es.uclm.sescam.scheduling.domain.Slot;
 import es.uclm.sescam.scheduling.infrastructure.AppointmentChangeRequestRepository;
 import es.uclm.sescam.scheduling.infrastructure.AppointmentRepository;
 import es.uclm.sescam.scheduling.web.AdmissionsAppointmentsController;
+import es.uclm.sescam.scheduling.web.PatientAppointmentsController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,7 +107,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * CU-26 for admissions (test cases S1–S11, W1–W4, I1 and R1–R13 of #139). H2, the real repositories and the real
+ * CU-26 for admissions (test cases S1–S11, W1–W4, I1 and R1–R17 of #139). H2, the real repositories and the real
  * {@link BookingRules};
  * the other modules are mocked. The advice mirrors the mapping of {@code radio-app} so that HTTP statuses are asserted.
  */
@@ -132,7 +134,8 @@ class AdmissionsAppointmentsTest {
     @EntityScan(basePackageClasses = Appointment.class)
     @EnableJpaRepositories(basePackageClasses = AppointmentRepository.class)
     @Import({AdmissionsAppointmentService.class, AdmissionsAppointmentsController.class, BookingRules.class,
-        SchedulingService.class, ErrorAdvice.class})
+        SchedulingService.class, PatientAppointmentService.class, PatientAppointmentsController.class,
+        ErrorAdvice.class})
     static class TestApplication {
 
         @Bean
@@ -659,6 +662,89 @@ class AdmissionsAppointmentsTest {
                 .isEqualTo(appointment.getSlot());
         verify(notifications, never()).scheduleReminder(anyLong(), anyString(), anyString(), any());
         verify(audit, never()).recordInCurrentTransaction(any(), eq("ACCEPT_CHANGE"), anyString());
+    }
+
+    @Test
+    @DisplayName("R14 · a rejection and a cancellation of the same appointment at once: if the rejection wins, the "
+            + "cancellation keeps the answer and does not close the change")
+    void aCancellationWaitingForARejectionKeepsIt() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Afternoons", NOW);
+        CountDownLatch rejectionHoldsTheRows = new CountDownLatch(1);
+        CountDownLatch commitRejection = new CountDownLatch(1);
+        pauseBeforeCommit(NotificationType.CHANGE_REQUEST_RESOLVED, rejectionHoldsTheRows, commitRejection);
+
+        ResultActions[] results = race(reject(change.getId(), "{\"answer\":\"No afternoon slots\"}"),
+                rejectionHoldsTheRows, commitRejection, cancel(appointment.getId(), ""));
+
+        results[0].andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        results[1].andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.changeRequest").value("REJECTED"));
+        AppointmentChangeRequest stored = changes.findById(change.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(ChangeRequestStatus.REJECTED);
+        assertThat(stored.getAnswer()).isEqualTo("No afternoon slots");
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getStatus())
+                .isEqualTo(AppointmentStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("R15 · a cancellation and a rejection of the same appointment at once: if the cancellation wins, the "
+            + "rejection is CHANGE_NOT_PENDING")
+    void aRejectionWaitingForACancellationSeesTheChangeClosed() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Afternoons", NOW);
+        CountDownLatch cancellationHoldsTheRow = new CountDownLatch(1);
+        CountDownLatch commitCancellation = new CountDownLatch(1);
+        pauseBeforeCommit(NotificationType.APPOINTMENT_CANCELLED, cancellationHoldsTheRow, commitCancellation);
+
+        ResultActions[] results = race(cancel(appointment.getId(), ""), cancellationHoldsTheRow, commitCancellation,
+                reject(change.getId(), "{\"answer\":\"No afternoon slots\"}"));
+
+        results[0].andExpect(status().isOk()).andExpect(jsonPath("$.changeRequest").value("CLOSED"));
+        results[1].andExpect(status().isBadRequest()).andExpect(jsonPath("$.reason").value("CHANGE_NOT_PENDING"));
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.CLOSED);
+        verify(notifications, never()).notify(anyString(), eq(NotificationType.CHANGE_REQUEST_RESOLVED), anyString());
+        verify(audit, never()).recordInCurrentTransaction(any(), eq("REJECT_CHANGE"), anyString());
+    }
+
+    @Test
+    @DisplayName("R16 · a rejection and a reschedule of the same appointment at once: if the rejection wins, the "
+            + "appointment is moved and the change stays rejected")
+    void aMoveWaitingForARejectionKeepsIt() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Afternoons", NOW);
+        CountDownLatch rejectionHoldsTheRows = new CountDownLatch(1);
+        CountDownLatch commitRejection = new CountDownLatch(1);
+        pauseBeforeCommit(NotificationType.CHANGE_REQUEST_RESOLVED, rejectionHoldsTheRows, commitRejection);
+
+        ResultActions[] results = race(reject(change.getId(), "{\"answer\":\"No afternoon slots\"}"),
+                rejectionHoldsTheRows, commitRejection, reschedule(appointment.getId(), "RX-1", MONDAY_10_30));
+
+        results[0].andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        results[1].andExpect(status().isOk()).andExpect(jsonPath("$.slot.startsAt").value("2026-12-07T10:30:00"))
+                .andExpect(jsonPath("$.changeRequest").value("REJECTED"));
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.REJECTED);
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot().startsAt())
+                .isEqualTo(MONDAY_10_30);
+    }
+
+    @Test
+    @DisplayName("R17 · a rejection and a cancellation by the patient (CU-01) at once: if the rejection wins, the "
+            + "patient's cancellation keeps it")
+    void aPatientCancellationWaitingForARejectionKeepsIt() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        AppointmentChangeRequest change = change(appointment, "Afternoons", NOW);
+        CountDownLatch rejectionHoldsTheRows = new CountDownLatch(1);
+        CountDownLatch commitRejection = new CountDownLatch(1);
+        pauseBeforeCommit(NotificationType.CHANGE_REQUEST_RESOLVED, rejectionHoldsTheRows, commitRejection);
+
+        ResultActions[] results = race(reject(change.getId(), "{\"answer\":\"No afternoon slots\"}"),
+                rejectionHoldsTheRows, commitRejection, post("/api/appointments/{id}/cancel", appointment.getId())
+                        .with(user(PATIENT).roles("PATIENT")).with(csrf()));
+
+        results[0].andExpect(status().isOk());
+        results[1].andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(changes.findById(change.getId()).orElseThrow().getStatus()).isEqualTo(ChangeRequestStatus.REJECTED);
     }
 
     /**

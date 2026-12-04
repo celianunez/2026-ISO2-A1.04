@@ -49,6 +49,11 @@ import static es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException.R
  *
  * <p>Rescheduling and accepting a change request use the same {@link BookingRules} as booking (CU-13): the same
  * locks on the request and the room, and the same checks, so a booking and a move cannot take the same slot.
+ *
+ * <p>Lock order, the same in every operation: the booking locks (moves only), then the row of the appointment, then
+ * the row of its change request. The row of the appointment guards its change requests: every operation that changes
+ * one takes it first (here, and the cancellation and change request of the patient in CU-01), so two operations on
+ * the same appointment run one after the other and the second one reads what the first one committed.
  */
 @Service
 public class AdmissionsAppointmentService {
@@ -128,10 +133,13 @@ public class AdmissionsAppointmentService {
     @Transactional
     public ChangeRequestDto rejectChange(long changeRequestId, String answer) {
         UserRef actor = admissions();
+        long appointmentId = changes.findAppointmentIdById(changeRequestId)
+                .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"));
+        Appointment appointment = appointments.findForUpdate(appointmentId)
+                .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"));
         AppointmentChangeRequest change = changes.findForUpdate(changeRequestId)
                 .orElseThrow(() -> new NotFoundException("Change request " + changeRequestId + " was not found"));
         change.reject(answer);
-        Appointment appointment = change.getAppointment();
         notifications.notify(appointment.getPatientId(), NotificationType.CHANGE_REQUEST_RESOLVED,
                 "Your request to change the appointment for " + appointment.getTestTypeCode() + " on "
                         + DATE_TIME.format(appointment.getSlot().startsAt()) + " has been rejected: "
