@@ -7,6 +7,21 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-scheduling
+- CU-01: let patients list, confirm, cancel and request changes to their future appointments.
+- CU-13: persist booked appointments and check overlapping slots in the same room.
+- CU-13: let admissions search available slots and book a pending request, with booking audit, notification and a pending reminder recorded in the same transaction.
+
+### radio-notification
+- CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
+
+### radio-jobs
+- CU-02-S (#142): `ReminderJob` calls `sendDueReminders()` every `radio.jobs.reminders.interval` (default `PT1M`); a failed run never stops the timer. `JobsSchedulingConfig` enables `@Scheduled` in this module (`radio.jobs.enabled=false` switches it off).
+
+### radio-app
+- CU-01: add My appointments for patients to view, confirm, cancel and request changes to their future appointments.
+- CU-13-C (#132): add Assign appointments to the admissions menu so staff can select a pending request, search compatible free slots and book a slot.
+
 ### Documentation
 - Architecture proposal v1.0, the architecture baseline of Alpha 2 (#143): components, real `api` interfaces and the real dependency table of the module POMs on `develop`, `radio-common` and the `web` package; the `api` contracts of CFG-03 are frozen (§4.1, D-26). `CONTEXT.md` §3 points to it.
 
