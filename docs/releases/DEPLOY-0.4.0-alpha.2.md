@@ -120,6 +120,13 @@ mvn -B clean verify
 java -jar radio-app/target/radio-app-0.4.0-alpha.2.jar --spring.profiles.active=demo
 ```
 
+Verified on 04/12/2026 on a clean clone of `release/0.4.0-alpha.2` (`fdde3a1`), with Apache Maven 3.8.7
+and OpenJDK 21 (target Java 17): BUILD SUCCESS, 14 reactor modules, **589 tests, 0 failures, 0 errors,
+0 skipped**; `ArchitectureTest` 2 rules, 0 violations; enforcer passes; JaCoCo `check` passes with the
+thresholds `0.60` / `0.45` in every module with `domain` or `application` code (lowest package:
+`configuration.application`, branches 0.64); client tests (`node --test radio-app/src/test/js/`)
+**192 / 192**. Produces `radio-app/target/radio-app-0.4.0-alpha.2.jar`.
+
 The `demo` profile keeps the data in `./data/radio.mv.db`, so it survives a restart. After the
 first start, stop the application and keep a copy of `data/` with this configuration
 (`data-cfg-iter03/`): it is the copy that a rollback to CFG-03 restores (`scm-plan.md` §4.5).
