@@ -37,6 +37,17 @@ export function formatStart(startsAt) {
     return day && month && year ? `${day}/${month}/${year} ${time.slice(0, 5)}` : String(startsAt || '');
 }
 
+const REQUESTED_AT = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit',
+    year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+
+/** "2026-12-03T08:00:00Z" (an instant) → "03/12/2026 09:00", in hospital time like the slots. */
+export function formatInstant(instant) {
+    const date = new Date(instant);
+    if (instant == null || Number.isNaN(date.getTime())) return String(instant ?? '');
+    const part = type => REQUESTED_AT.formatToParts(date).find(item => item.type === type).value;
+    return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
+}
+
 function slotText(slot) {
     return slot ? `${formatStart(slot.startsAt)} · room ${slot.roomCode}` : '';
 }
@@ -136,7 +147,7 @@ export async function startAgendaPage(document, request, options = {}) {
         const title = make(document, 'span', `${change.testTypeCode} · ${slotText(change.slot)}`);
         title.className = 'title';
         const meta = make(document, 'span', `Patient ${change.patientId} · requested `
-            + new Date(change.requestedAt).toLocaleString());
+            + formatInstant(change.requestedAt));
         meta.className = 'meta';
         header.append(title, meta);
         const reason = make(document, 'p', change.reason ? 'Reason: ' + change.reason : 'No reason given.');
@@ -196,7 +207,7 @@ export async function startAgendaPage(document, request, options = {}) {
             return;
         }
         await request(`${BASE}/change-requests/${change.id}/reject`, {method: 'POST', body: {answer}});
-        await loadChanges();
+        await Promise.all([loadChanges(), searchedPatient ? loadAppointments(searchedPatient) : Promise.resolve()]);
         show('Change request rejected. The patient has been notified.');
     }
 
@@ -216,7 +227,12 @@ export async function startAgendaPage(document, request, options = {}) {
         slotsSummary.textContent = '';
     }
 
+    /**
+     * Opens the picker for an appointment or a change request. Not while a call is running: the free slots or the
+     * move on the way belong to the current target, and must not end up under another one.
+     */
     function openPicker(chosen) {
+        if (busy) return;
         target = chosen;
         pickerTitle.textContent = (chosen.kind === 'accept' ? 'Accept the change of ' : 'Reschedule ')
             + `${chosen.testTypeCode} · ${slotText(chosen.slot)} · patient ${chosen.patientId}`;
@@ -247,8 +263,10 @@ export async function startAgendaPage(document, request, options = {}) {
             show('Choose a valid period: the first day must not be after the last one.', true);
             return;
         }
-        const query = new URLSearchParams({testTypeCode: target.testTypeCode, from: first, to: last});
+        const searched = target;
+        const query = new URLSearchParams({testTypeCode: searched.testTypeCode, from: first, to: last});
         const data = await request(`${SLOTS}?${query}`);
+        if (target !== searched) return; // The picker was closed or opened for another one meanwhile.
         const list = Array.isArray(data) ? data : [];
         slotList.replaceChildren(...list.map(renderSlot));
         slotsSummary.textContent = list.length
@@ -292,7 +310,9 @@ export async function startAgendaPage(document, request, options = {}) {
         event?.preventDefault?.();
         return run(findSlots);
     });
-    closePicker.addEventListener('click', hidePicker);
+    closePicker.addEventListener('click', () => {
+        if (!busy) hidePicker();
+    });
     refresh.addEventListener('click', () => run(async () => {
         await loadChanges();
         show('');

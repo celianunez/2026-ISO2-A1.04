@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const source = await readFile(
     new URL('../../main/resources/static/cu-26/cu-26.js', import.meta.url), 'utf8',
 );
-const { createDemoRequest, formatStart, startAgendaPage } = await import(
+const { createDemoRequest, formatInstant, formatStart, startAgendaPage } = await import(
     'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
 
@@ -119,7 +119,7 @@ test('K1 · admissions sees the pending change requests oldest first, with patie
         assert.equal(page.el['cu-26-admissions'].hidden, false);
         const [first, second] = page.changes();
         assert.equal(first.title, 'US-ABDOMEN · 09/12/2026 10:00 · room US-1');
-        assert.match(first.meta, /^Patient DEMO-PATIENT-002 · requested /);
+        assert.equal(first.meta, 'Patient DEMO-PATIENT-002 · requested 02/12/2026 09:00');
         assert.equal(first.text, 'No reason given.');
         assert.equal(second.title, 'RX-THORAX · 05/12/2026 09:00 · room RX-1');
         assert.equal(second.text, 'Reason: Mornings only');
@@ -342,6 +342,64 @@ test('K11 · accepting a change: choose a slot, confirm and the request leaves t
         'Change accepted. The patient has been notified of the new date.');
 });
 
+test('K16 · while the free slots are on the way, no other picker opens and the picker does not close, so the '
+    + 'slots and the move stay with their appointment', async () => {
+    const page = fixture();
+    let slotsArrive;
+    const slotsOnTheWay = new Promise(resolve => { slotsArrive = resolve; });
+    const api = server({
+        [`GET ${BASE}/change-requests`]: [CHANGE_OLD],
+        [`GET ${BASE}?patientId=DEMO-PATIENT-001`]: [APPOINTMENT],
+        [`GET ${SLOTS_RX}`]: FREE,
+        [`POST ${BASE}/13/reschedule`]: () => ({...APPOINTMENT, slot: {...FREE[0]}}),
+    });
+    const slow = async (path, options) => {
+        if (path === SLOTS_RX) await slotsOnTheWay;
+        return api.request(path, options);
+    };
+    await startAgendaPage(page.document, slow, {today: TODAY, confirm: () => true});
+    await page.search('DEMO-PATIENT-001');
+
+    page.appointments()[0].move.events.click();
+    const searching = page.findSlots();
+    page.changes()[0].move.events.click();
+    page.el['cu-26-picker-close'].events.click();
+    assert.equal(page.el['cu-26-picker'].hidden, false);
+    assert.match(page.el['cu-26-picker-title'].textContent, /^Reschedule RX-THORAX/);
+
+    slotsArrive();
+    await searching;
+    assert.equal(page.slots().length, 2);
+    await page.slots()[0].choose.events.click();
+    assert.deepEqual(api.posts(), [{method: 'POST', path: `${BASE}/13/reschedule`,
+        body: {roomCode: 'RX-1', startsAt: '2026-12-07T10:30:00'}}]);
+});
+
+test('K17 · rejecting a change of the patient on screen also refreshes their appointments', async () => {
+    const page = fixture();
+    let pending = [CHANGE_NEW];
+    let upcoming = [APPOINTMENT];
+    const api = server({
+        [`GET ${BASE}/change-requests`]: () => pending,
+        [`GET ${BASE}?patientId=DEMO-PATIENT-001`]: () => upcoming,
+        [`POST ${BASE}/change-requests/5/reject`]: body => {
+            pending = [];
+            upcoming = [{...APPOINTMENT, changeRequest: 'REJECTED'}];
+            return {...CHANGE_NEW, status: 'REJECTED', answer: body.answer};
+        },
+    });
+    await startAgendaPage(page.document, api.request);
+    await page.search('DEMO-PATIENT-001');
+    assert.equal(page.appointments()[0].meta, 'Booked · Change requested');
+
+    const change = page.changes()[0];
+    change.field.value = 'No morning slots';
+    await change.button.events.click();
+
+    assert.equal(page.appointments()[0].meta, 'Booked · Change rejected');
+    assert.deepEqual(page.changes(), []);
+});
+
 test('K12 · an empty period or a first day after the last one warns and asks for nothing', async () => {
     const page = fixture();
     const api = server({[`GET ${BASE}/change-requests`]: [CHANGE_NEW]});
@@ -451,6 +509,13 @@ test('a 401 leaves the redirect to api.js (no local error)', async () => {
 test('formatStart shows the hospital time without converting time zones', () => {
     assert.equal(formatStart('2026-12-05T09:00:00'), '05/12/2026 09:00');
     assert.equal(formatStart(undefined), '');
+});
+
+test('formatInstant shows an instant in hospital time, winter and summer', () => {
+    assert.equal(formatInstant('2026-12-03T08:00:00Z'), '03/12/2026 09:00');
+    assert.equal(formatInstant('2026-07-01T08:00:00Z'), '01/07/2026 10:00');
+    assert.equal(formatInstant('not a date'), 'not a date');
+    assert.equal(formatInstant(undefined), '');
 });
 
 test('the demo transport answers like the server for admissions and refuses other roles', async () => {
