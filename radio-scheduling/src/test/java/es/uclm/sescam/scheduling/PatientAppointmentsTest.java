@@ -2,6 +2,7 @@ package es.uclm.sescam.scheduling;
 
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.ForbiddenOperationException;
+import es.uclm.sescam.common.api.NotFoundException;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.configuration.api.AppointmentPolicyDto;
@@ -33,10 +34,14 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -83,7 +88,7 @@ class PatientAppointmentsTest {
             "es.uclm.sescam.notification.infrastructure"})
     @ComponentScan(basePackages = {"es.uclm.sescam.notification.application",
             "es.uclm.sescam.notification.infrastructure"})
-    @Import({PatientAppointmentService.class, PatientAppointmentsController.class})
+    @Import({PatientAppointmentService.class, PatientAppointmentsController.class, NotFoundAdvice.class})
     static class TestApplication {
 
         @Bean
@@ -226,6 +231,46 @@ class PatientAppointmentsTest {
     }
 
     @Test
+    void unknownAppointmentActionsReturnNotFoundWithoutSideEffects() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+        notifications.scheduleReminder(appointment.getId(), PATIENT, "RX-THORAX", appointment.getSlot().startsAt());
+        long unknownId = appointment.getId() + 1;
+
+        for (String endpoint : new String[]{"confirm", "cancel", "request-change"}) {
+            mvc.perform(post(ROOT + "/{id}/{action}", unknownId, endpoint)
+                    .with(user(PATIENT).roles("PATIENT")).with(csrf()))
+                    .andExpect(status().isNotFound());
+        }
+
+        assertThat(appointments.findAll()).singleElement()
+                .satisfies(stored -> {
+                    assertThat(stored.getId()).isEqualTo(appointment.getId());
+                    assertThat(stored.getStatus()).isEqualTo(AppointmentStatus.BOOKED);
+                });
+        assertThat(changes.count()).isZero();
+        assertThat(reminderStatus(appointment)).isEqualTo("PENDING");
+        assertThat(database.queryForObject("select count(*) from notification", Long.class)).isZero();
+        verifyNoInteractions(audit, requests);
+    }
+
+    @Test
+    void everyPatientAppointmentEndpointRequiresASession() throws Exception {
+        Appointment appointment = book(PATIENT, 48);
+
+        mvc.perform(get(ROOT + "/mine")).andExpect(status().isUnauthorized());
+        for (String endpoint : new String[]{"confirm", "cancel", "request-change"}) {
+            mvc.perform(post(ROOT + "/{id}/{action}", appointment.getId(), endpoint).with(csrf()))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getStatus())
+                .isEqualTo(AppointmentStatus.BOOKED);
+        assertThat(changes.count()).isZero();
+        assertThat(database.queryForObject("select count(*) from notification", Long.class)).isZero();
+        verifyNoInteractions(audit, requests);
+    }
+
+    @Test
     void pastAppointmentsAndLateCancellationsHaveNoSideEffects() {
         Appointment past = book(PATIENT, -1);
         Appointment tooLate = book(PATIENT, 23);
@@ -282,5 +327,15 @@ class PatientAppointmentsTest {
 
     private static String resource(Appointment appointment) {
         return "patient/" + PATIENT + "/appointment/" + appointment.getId();
+    }
+
+    /** Mirrors the 404 mapping from radio-app, which is not on this module's test classpath. */
+    @RestControllerAdvice(assignableTypes = PatientAppointmentsController.class)
+    static class NotFoundAdvice {
+
+        @ExceptionHandler(NotFoundException.class)
+        @ResponseStatus(HttpStatus.NOT_FOUND)
+        void notFound() {
+        }
     }
 }
