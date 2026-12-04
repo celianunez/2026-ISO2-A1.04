@@ -8,6 +8,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ## [Unreleased]
 
 ### radio-scheduling
+- CU-01: let patients list, confirm, cancel and request changes to their future appointments.
 - CU-13: persist booked appointments and check overlapping slots in the same room.
 
 ### radio-notification
