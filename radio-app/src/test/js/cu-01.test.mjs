@@ -78,16 +78,19 @@ test('going back sends no mutation; confirming cancellation removes the appointm
     assert.equal(button.focused, true);
 
     page.choose('Cancel appointment');
-    page.elements.reason.value = '  Demo conflict  ';
+    assert.equal(page.elements.reason.hidden, true);
+    assert.equal(page.elements['reason-label'].hidden, true);
     await page.submit();
     assert.deepEqual(page.calls.at(-1), ['/api/appointments/1/cancel',
-        {method: 'POST', body: {reason: 'Demo conflict'}}]);
+        {method: 'POST', body: undefined}]);
     assert.equal(page.elements.list.children.length, 0);
 });
 
 test('shows a pending change request and removes the duplicate request action', async () => {
     const page = await start();
     page.choose('Request a change');
+    assert.equal(page.elements.reason.hidden, false);
+    assert.equal(page.elements['reason-label'].hidden, false);
     await page.submit();
 
     assert.deepEqual(page.calls.at(-1), ['/api/appointments/1/request-change',
@@ -95,6 +98,16 @@ test('shows a pending change request and removes the duplicate request action', 
     const labels = page.elements.list.children[0].children.map(node => node.textContent);
     assert.ok(labels.includes('Change request: PENDING'));
     assert.ok(!labels.includes('Request a change'));
+});
+
+test('sends the optional reason only with a change request', async () => {
+    const page = await start();
+    page.choose('Request a change');
+    page.elements.reason.value = '  Mornings if available  ';
+    await page.submit();
+
+    assert.deepEqual(page.calls.at(-1), ['/api/appointments/1/request-change',
+        {method: 'POST', body: {reason: 'Mornings if available'}}]);
 });
 
 test('does not disclose appointments to an unsupported role', async () => {

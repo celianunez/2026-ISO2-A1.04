@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-app
+- CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
+
 ## [0.4.0-alpha.2] - 2026-12-04 — CFG-03 · Alpha 2
 
 Second alpha and architecture baseline (D-16): appointment booking without overlaps (CU-13), reschedule, cancellation and change requests by admissions (CU-26), patient self-service (CU-01) and notifications and reminders (CU-02), so the core path *prescribe → book → notify* works end to end through `radio-app`, on top of CFG-02. The `api` contracts of the 11 modules are frozen (architecture proposal v1.0, #143). Known open defects, fixed in CFG-04: #157 (minor, the cancellation reason of the patient is not kept) and #159 (trivial, wording of the architecture baseline).
