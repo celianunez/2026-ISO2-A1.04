@@ -7,6 +7,10 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-app
+- CU-02-C (#141): page `cu-02/` with the inbox of the patient, newest first, read from `GET /api/notifications` (#146) for the user of the session; menu entry *My notifications* for patients. Demo mode `?demo=patient`. If the first load of the inbox fails (for example 503), the inbox stays on screen so *Refresh* can try again.
+- CU-26-C (#138): page `cu-26/` *Agenda and change requests* for admissions: the queue of pending change requests with *Accept change* or *Reject* with an answer for the patient, and the appointments of a patient with *Reschedule* or *Cancel* with an optional reason. *Reschedule* and *Accept change* open a slot picker that searches the free slots of the test type in a period (`GET /api/appointments/slots` of CU-13, #151) and asks for confirmation before moving. Uses the endpoints of #139. Demo mode `?demo=admissions`. While a search or a move is on the way the picker cannot be opened for another item or closed, so the free slots and the move stay with their appointment; rejecting a change also refreshes the appointments on screen, and the time of a change request is shown in hospital time (review of #154); the picker closes when its change request or appointment leaves the lists, and if the first load of the queue fails the agenda stays on screen so *Refresh* can try again.
+
 ### radio-scheduling
 - CU-13-S (#133): register the shared scheduling service for booking, patient appointments and admissions changes.
 - CU-01: let patients list, confirm, cancel and request changes to their future appointments.
