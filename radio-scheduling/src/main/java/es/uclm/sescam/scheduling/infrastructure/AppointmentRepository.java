@@ -29,6 +29,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                 slot.roomCode(), AppointmentStatus.CANCELLED, slot.endsAt(), slot.startsAt());
     }
 
+    /** Checks for overlap with any occupied appointment other than the one being moved. */
+    default boolean existsOverlapExcluding(Slot slot, long appointmentId) {
+        return existsByRoomCodeAndStatusNotAndStartsAtLessThanAndEndsAtGreaterThanAndIdNot(
+                slot.roomCode(), AppointmentStatus.CANCELLED, slot.endsAt(), slot.startsAt(), appointmentId);
+    }
+
+    boolean existsByRoomCodeAndStatusNotAndStartsAtLessThanAndEndsAtGreaterThanAndIdNot(
+            String roomCode, AppointmentStatus excludedStatus, LocalDateTime end, LocalDateTime start, long id);
+
     boolean existsByRoomCodeAndStatusNotAndStartsAtLessThanAndEndsAtGreaterThan(
             String roomCode, AppointmentStatus excludedStatus, LocalDateTime end, LocalDateTime start);
 }
