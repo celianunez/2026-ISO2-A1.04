@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Assign appointments · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        #booking-fields { display: grid; gap: .85rem; }
+        .date-range { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+        .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Assign appointments</h1>
+        <p id="booking-status" class="status" role="status" aria-live="polite">Loading pending requests…</p>
+        <form id="booking-form" hidden>
+            <fieldset id="booking-fields">
+                <legend>Book a diagnostic appointment</legend>
+                <div>
+                    <label for="booking-request">Pending request</label>
+                    <select id="booking-request" required></select>
+                </div>
+                <div class="date-range">
+                    <div>
+                        <label for="booking-from">First day</label>
+                        <input id="booking-from" type="date" required>
+                    </div>
+                    <div>
+                        <label for="booking-to">Last day</label>
+                        <input id="booking-to" type="date" required>
+                    </div>
+                </div>
+                <div><button id="booking-search" type="submit">Find free slots</button></div>
+                <section id="booking-results" aria-label="Available slots" hidden>
+                    <label for="booking-slot">Available slot (hospital time)</label>
+                    <select id="booking-slot"></select>
+                    <div class="actions">
+                        <button id="booking-confirm" type="button" disabled>Confirm appointment</button>
+                        <button id="booking-cancel" class="secondary" type="button">Cancel selection</button>
+                    </div>
+                </section>
+            </fieldset>
+        </form>
+    </main>
+    <script type="module" src="./cu-13.js"></script>
+</body>
+</html>
