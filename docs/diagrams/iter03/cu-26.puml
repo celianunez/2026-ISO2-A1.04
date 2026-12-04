@@ -1,0 +1,274 @@
+@startuml cu-26-analysis
+title CU-26 - Reschedule and cancel appointments and resolve change requests (analysis)
+left to right direction
+
+actor Admissions
+boundary "Agenda and change requests page" as Page
+boundary "Authenticated session (CU-20)" as Session
+control "Manage the agenda" as Manage
+control "Booking rules (CU-13)" as Rules
+entity "Appointment" as Appointment
+entity "Change request" as Change
+entity "Test type" as TestType
+entity "Room schedule and booking policy (CU-17)" as Schedule
+entity "Diagnostic request" as Request
+entity "Notification and reminder (CU-02)" as Notice
+entity "Audit entry" as Audit
+
+Admissions --> Page : reviews requests and appointments
+Page --> Manage : list, reschedule, accept, reject, cancel
+Manage --> Session : checks ADMISSIONS
+Manage --> Change : lists pending requests and resolves them
+Manage --> Appointment : moves or cancels the appointment
+Manage --> Rules : checks the new slot with the rules of booking
+Rules --> TestType : compatible room and duration
+Rules --> Schedule : opening hours, booking window
+Rules --> Appointment : no overlap, excluding the appointment itself
+Manage --> Request : a cancellation returns a scheduled request to pending
+Manage --> Notice : informs the patient and replaces or cancels the reminder
+Manage --> Audit : records every read and change
+Appointment "1" -- "0..*" Change : tracks
+
+note bottom of Manage
+  Main flow: choose a free slot and move the appointment (booked again).
+  A pending change request of that appointment becomes CLOSED.
+  A1: cancel with an optional reason; no cancellation deadline for admissions.
+  A2: accept a change request by choosing a new slot (ACCEPTED).
+  A3: reject a change request with an answer for the patient (REJECTED).
+  A4: admissions does not confirm: nothing changes.
+  E1: past or cancelled appointment.  E2: the slot breaks a booking rule
+  or was taken meanwhile.  E3: the request is no longer pending or the
+  answer is empty.  Only admissions staff (403 otherwise).
+  Every rejection is a 400 with the message only: the reason field waits
+  for the BookingRejectedException handler in radio-app (#151 follow-up).
+  The freed slot does not start the CU-15 flow yet: planned for Iteration 5.
+end note
+@enduml
+
+@startuml cu-26-sequence
+title CU-26-S - Reschedule, accept, reject and cancel
+hide footbox
+autonumber
+
+actor Admissions
+boundary "AdmissionsAppointmentsController" as Controller
+control "AdmissionsAppointmentService" as Service
+control "BookingRules" as Rules
+database "Appointment store" as Appointments
+database "Change request store" as Changes
+participant "Catalogue and\nConfiguration APIs" as Config
+participant "Request API" as Requests
+participant "Notification API" as Notifications
+participant "Audit API" as Audit
+
+note over Controller, Service
+  @PreAuthorize ADMISSIONS on the controller, checked again in the
+  service (D-09). Each operation is one transaction (D-42, D-43).
+  Lock order, the same in every operation: booking locks (moves only),
+  then the appointment row, then its change request. The appointment
+  row guards its change requests (also for the patient's CU-01).
+end note
+
+== Reschedule (main flow) or accept a change (A2) ==
+Admissions -> Controller : POST /{id}/reschedule or\n/change-requests/{id}/accept {roomCode, startsAt}
+Controller -> Service : reschedule(id, room, start) or acceptChange(id, room, start)
+alt Room or start missing
+  Service --> Controller : DomainException (400)
+end
+opt acceptChange
+  Service -> Changes : findAppointmentIdById(changeId)
+end
+Service -> Appointments : findRequestIdById(id)
+note right of Appointments
+  Only identifiers before the locks: an entity loaded here would be
+  returned unchanged by findForUpdate after a concurrent cancel.
+end note
+Service -> Rules : lock(requestId, roomCode)
+note right of Rules
+  The same in-memory locks as book(), in a fixed order, released
+  after the transaction. They come before the row lock, so a move
+  cannot deadlock with a booking or a patient cancellation.
+end note
+Service -> Appointments : findForUpdate(id)
+opt acceptChange
+  Service -> Changes : findForUpdate(changeId)
+  Service -> Changes : requirePending()
+end
+Service -> Service : requireUpcoming (E1: PAST / CANCELLED)
+Service -> Rules : requireCompatibleTestType(testTypeCode, roomCode)
+Rules -> Config : findTestType
+Service -> Rules : check(slot, duration, now, appointmentId)
+Rules -> Config : getAppointmentPolicy, getRoomSchedule
+Rules -> Appointments : existsOverlapExcluding(slot, appointmentId)
+alt A booking rule is broken (E2)
+  Rules --> Controller : BookingRejectedException (400, message only)
+else Slot accepted
+  Service -> Appointments : moveTo(slot, now): BOOKED again
+  alt reschedule
+    Service -> Changes : pending change becomes CLOSED
+  else acceptChange
+    Service -> Changes : accept(): ACCEPTED
+  end
+  Service -> Notifications : scheduleReminder(id, patient, test, startsAt)\n(replaces the reminder)
+  Service -> Notifications : notify(APPOINTMENT_RESCHEDULED or\nCHANGE_REQUEST_RESOLVED, new date)
+  Service -> Audit : recordInCurrentTransaction(RESCHEDULE or ACCEPT_CHANGE,\npatient/<pid>/appointment/<id>)
+  Service --> Controller : AppointmentDto
+end
+note over Service, Requests : The diagnostic request stays SCHEDULED.
+
+== Reject a change (A3) ==
+Admissions -> Controller : POST /change-requests/{id}/reject {answer}
+Controller -> Service : rejectChange(id, answer)
+Service -> Changes : findAppointmentIdById(id)
+Service -> Appointments : findForUpdate(appointmentId)
+Service -> Changes : findForUpdate(id)
+Service -> Changes : reject(answer)
+alt Not pending, or blank answer (E3)
+  Service --> Controller : AppointmentChangeRejectedException (400, message only)
+else Rejected
+  Service -> Notifications : notify(CHANGE_REQUEST_RESOLVED, answer)
+  Service -> Audit : recordInCurrentTransaction(REJECT_CHANGE, ...)
+  Service --> Controller : ChangeRequestDto (REJECTED)
+end
+
+== Cancel (A1) ==
+Admissions -> Controller : POST /{id}/cancel {reason?}
+Controller -> Service : cancel(id, reason)
+Service -> Appointments : findForUpdate(id), requireUpcoming (E1)
+Service -> Changes : pending change becomes CLOSED
+opt Request still SCHEDULED
+  Service -> Requests : markUnscheduled(requestId)
+end
+Service -> Appointments : cancel(): slot freed
+note right of Appointments : CU-15 freed-slot flow: Iteration 5.
+Service -> Notifications : cancelReminder(id)
+Service -> Notifications : notify(APPOINTMENT_CANCELLED, reason)
+Service -> Audit : recordInCurrentTransaction(CANCEL, ...)
+Service --> Controller : AppointmentDto (CANCELLED)
+
+Controller --> Admissions : result, or the error with its message (400 without\nthe reason field until the handler moves to radio-app)
+@enduml
+
+@startuml cu-26-classes
+title CU-26-S - Design classes (radio-scheduling)
+hide empty members
+skinparam classAttributeIconSize 0
+
+package web {
+  class AdmissionsAppointmentsController {
+    +patientAppointments(patientId): List<AppointmentDto>
+    +pendingChangeRequests(): List<ChangeRequestDto>
+    +rejectChange(id, AnswerBody): ChangeRequestDto
+    +acceptChange(id, SlotBody): AppointmentDto
+    +reschedule(id, SlotBody): AppointmentDto
+    +cancel(id, ReasonBody): AppointmentDto
+  }
+}
+
+package application {
+  class AdmissionsAppointmentService {
+    +getPatientAppointments(patientId): List<AppointmentDto>
+    +getPendingChangeRequests(): List<ChangeRequestDto>
+    +rejectChange(id, answer): ChangeRequestDto
+    +acceptChange(id, roomCode, startsAt): AppointmentDto
+    +reschedule(id, roomCode, startsAt): AppointmentDto
+    +cancel(id, reason): AppointmentDto
+    -lockForMove(id, roomCode, startsAt): Appointment
+    -move(appointment, roomCode, startsAt): TestTypeDto
+  }
+  class BookingRules <<CU-13>> {
+    +lock(requestId, roomCode)
+    +requireCompatibleTestType(testTypeCode, roomCode): TestTypeDto
+    +check(slot, duration, now)
+    +check(slot, duration, now, appointmentId)
+  }
+  class SchedulingService <<CU-13>> {
+    +book(requestId, roomCode, startsAt)
+  }
+}
+
+package domain {
+  class Appointment {
+    -requestId: long
+    -patientId: String
+    -testTypeCode: String
+    -roomCode: String
+    -startsAt: LocalDateTime
+    -endsAt: LocalDateTime
+    -bookedAt: Instant
+    -status: AppointmentStatus
+    +getSlot(): Slot
+    +confirm()
+    +cancel()
+    +moveTo(slot, movedAt)
+  }
+  class AppointmentChangeRequest {
+    -reason: String
+    -requestedAt: Instant
+    -status: ChangeRequestStatus
+    -answer: String
+    +close()
+    +accept()
+    +reject(answer)
+    +requirePending()
+  }
+  class Slot <<record>> {
+    roomCode: String
+    startsAt: LocalDateTime
+    endsAt: LocalDateTime
+    +overlaps(other): boolean
+  }
+}
+
+package infrastructure {
+  interface AppointmentRepository {
+    +findRequestIdById(id): Optional<Long>
+    +findForUpdate(id)
+    +existsOverlapExcluding(slot, appointmentId): boolean
+  }
+  interface AppointmentChangeRequestRepository {
+    +findByStatusOldestFirst(status)
+    +findAppointmentIdById(id): Optional<Long>
+    +findForUpdate(id)
+    +findFirstByAppointmentIdOrderByIdDesc(appointmentId)
+  }
+}
+
+package api {
+  class AppointmentDto <<record>>
+  class ChangeRequestDto <<record>>
+  class BookingRejectedException
+  class AppointmentChangeRejectedException
+}
+
+interface "IRequestService\n(radio-request)" as Requests
+interface "INotificationService\n(radio-notification)" as Notifications
+interface "IAuditService\n(radio-audit)" as Audit
+interface "ICatalogueService / IConfigurationService" as Config
+class "CurrentUser\n(radio-common)" as CurrentUser
+
+AdmissionsAppointmentsController --> AdmissionsAppointmentService
+AdmissionsAppointmentService --> BookingRules : same locks and checks as book
+SchedulingService --> BookingRules
+AdmissionsAppointmentService --> AppointmentRepository
+AdmissionsAppointmentService --> AppointmentChangeRequestRepository
+AdmissionsAppointmentService --> CurrentUser : ADMISSIONS role
+AdmissionsAppointmentService --> Requests : markUnscheduled on cancel
+AdmissionsAppointmentService --> Notifications : notify, scheduleReminder, cancelReminder
+AdmissionsAppointmentService --> Audit : recordInCurrentTransaction
+AdmissionsAppointmentService ..> AppointmentDto
+AdmissionsAppointmentService ..> ChangeRequestDto
+AdmissionsAppointmentService ..> AppointmentChangeRejectedException : throws
+BookingRules ..> BookingRejectedException : throws
+BookingRules --> AppointmentRepository
+BookingRules --> Config
+AppointmentRepository --> Appointment
+AppointmentChangeRequestRepository --> AppointmentChangeRequest
+Appointment "1" -- "0..*" AppointmentChangeRequest
+Appointment ..> Slot
+
+note bottom of AdmissionsAppointmentService
+  Same shape as PatientAppointmentService (CU-01). The facade that
+  implements ISchedulingService delegates to these services (CU-13 gate).
+end note
+@enduml

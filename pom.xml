@@ -6,7 +6,7 @@
 
     <groupId>es.uclm.sescam</groupId>
     <artifactId>sescam-parent</artifactId>
-    <version>0.3.0-alpha.1</version>
+    <version>0.4.0-alpha.2</version>
     <packaging>pom</packaging>
     <name>SESCAM Radiodiagnostics - parent</name>
 
@@ -51,8 +51,8 @@
 
         <!-- Quality gates per release (sqa-plan.md 5.2.1, D-17). Report-only (0.00) until the
              first gate; each release/* branch raises them to the value of its row in the table. -->
-        <coverage.line.minimum>0.50</coverage.line.minimum>
-        <coverage.branch.minimum>0.40</coverage.branch.minimum>
+        <coverage.line.minimum>0.60</coverage.line.minimum>
+        <coverage.branch.minimum>0.45</coverage.branch.minimum>
     </properties>
 
     <dependencyManagement>

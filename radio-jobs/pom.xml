@@ -7,7 +7,7 @@
     <parent>
         <groupId>es.uclm.sescam</groupId>
         <artifactId>sescam-parent</artifactId>
-        <version>0.3.0-alpha.1</version>
+        <version>0.4.0-alpha.2</version>
     </parent>
 
     <artifactId>radio-jobs</artifactId>
@@ -29,6 +29,17 @@
         <dependency>
             <groupId>es.uclm.sescam</groupId>
             <artifactId>radio-common</artifactId>
+        </dependency>
+        <!-- @EnableScheduling and @Scheduled (the timer of the reminders). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

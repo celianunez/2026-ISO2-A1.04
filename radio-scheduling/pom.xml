@@ -7,7 +7,7 @@
     <parent>
         <groupId>es.uclm.sescam</groupId>
         <artifactId>sescam-parent</artifactId>
-        <version>0.3.0-alpha.1</version>
+        <version>0.4.0-alpha.2</version>
     </parent>
 
     <artifactId>radio-scheduling</artifactId>
@@ -49,6 +49,22 @@
         <dependency>
             <groupId>es.uclm.sescam</groupId>
             <artifactId>radio-common</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>
