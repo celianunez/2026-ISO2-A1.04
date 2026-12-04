@@ -13,6 +13,7 @@ import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.PatientDto;
 import es.uclm.sescam.patient.api.Sex;
 import es.uclm.sescam.request.api.IRequestService;
+import es.uclm.sescam.request.api.IllegalStatusTransitionException;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
@@ -70,7 +71,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -276,6 +279,36 @@ class SchedulingBookingIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.reason").value("SLOT_TAKEN"));
         assertThat(appointments.count()).isEqualTo(1);
+    }
+
+    @Test
+    void requestAlreadyScheduledReturns400AndCreatesNoAppointment() throws Exception {
+        when(requests.findById(1)).thenReturn(Optional.of(new RequestDto(1, PATIENT, TYPE, "Demo indication",
+                "Demo justification", "URGENT", RequestStatus.SCHEDULED, "demo-physician", clock.instant())));
+
+        mvc.perform(post("/api/appointments").with(user("demo-admissions").roles("ADMISSIONS")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(bookingJson(1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("REQUEST_NOT_PENDING"));
+        assertThat(appointments.count()).isZero();
+        verifyNoInteractions(notifications);
+        verify(audit, never()).recordInCurrentTransaction(any(), eq("BOOK"), any());
+    }
+
+    @Test
+    void requestScheduledWhileBookingReturns400AndRollsBackTheAppointment() throws Exception {
+        doThrow(new IllegalStatusTransitionException(1, RequestStatus.SCHEDULED, RequestStatus.SCHEDULED))
+                .when(requests).markScheduled(1);
+
+        mvc.perform(post("/api/appointments").with(user("demo-admissions").roles("ADMISSIONS")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(bookingJson(1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("REQUEST_NOT_PENDING"));
+        assertThat(appointments.count()).isZero();
+        authenticateAs("ADMISSIONS");
+        assertThat(starts()).contains(ORIGINAL_START);
+        verifyNoInteractions(notifications);
+        verify(audit, never()).recordInCurrentTransaction(any(), eq("BOOK"), any());
     }
 
     private static String bookingJson(long requestId) {
