@@ -121,6 +121,8 @@ export async function startAgendaPage(document, request, options = {}) {
     let busy = false;
     let searchedPatient = '';
     let target = null;
+    let changeIds = new Set();
+    let appointmentIds = new Set();
 
     function show(message, isError = false) {
         status.setAttribute('role', isError ? 'alert' : 'status');
@@ -184,20 +186,36 @@ export async function startAgendaPage(document, request, options = {}) {
     async function loadChanges() {
         const data = await request(BASE + '/change-requests');
         const list = Array.isArray(data) ? data : [];
+        changeIds = new Set(list.map(change => change.id));
         changeList.replaceChildren(...list.map(renderChange));
         changesSummary.textContent = list.length
             ? list.length + (list.length === 1 ? ' pending change request.' : ' pending change requests.')
             : 'There are no pending change requests.';
+        closeIfGone();
     }
 
     async function loadAppointments(patientId) {
         const data = await request(BASE + '?patientId=' + encodeURIComponent(patientId));
         const list = Array.isArray(data) ? data : [];
         searchedPatient = patientId;
+        appointmentIds = new Set(list.map(appointment => appointment.id));
         appointmentList.replaceChildren(...list.map(renderAppointment));
         appointmentsSummary.textContent = list.length
             ? `${list.length} upcoming ${list.length === 1 ? 'appointment' : 'appointments'} of ${patientId}.`
             : `${patientId} has no upcoming appointments.`;
+        closeIfGone();
+    }
+
+    /**
+     * Closes the picker if its change request left the queue (rejected, or closed by a cancellation) or its
+     * appointment left the list of its patient (cancelled), so nothing can be moved for an item that is gone.
+     */
+    function closeIfGone() {
+        if (!target) return;
+        const gone = target.kind === 'accept'
+            ? !changeIds.has(target.id)
+            : searchedPatient === target.patientId && !appointmentIds.has(target.id);
+        if (gone) hidePicker();
     }
 
     async function reject(change, field) {
@@ -332,10 +350,19 @@ export async function startAgendaPage(document, request, options = {}) {
 
     try {
         await requireUser(['ADMISSIONS']);
+    } catch (error) {
+        showError(error);
+        return;
+    }
+    // The role is checked: the agenda is shown even if the queue fails to load, so Refresh can try again.
+    admissions.hidden = false;
+    try {
         await loadChanges();
-        admissions.hidden = false;
         show('');
     } catch (error) {
+        if (error.status !== 401 && error.status !== 403) {
+            changesSummary.textContent = 'The change requests could not be loaded. Use Refresh to try again.';
+        }
         showError(error);
     }
 }

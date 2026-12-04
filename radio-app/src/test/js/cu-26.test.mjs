@@ -400,6 +400,88 @@ test('K17 · rejecting a change of the patient on screen also refreshes their ap
     assert.deepEqual(page.changes(), []);
 });
 
+test('K18 · rejecting the change request whose picker is open closes the picker; rejecting another one does not',
+    async () => {
+        const page = fixture();
+        let pending = [CHANGE_OLD, CHANGE_NEW];
+        const reject = id => () => {
+            const rejected = pending.find(change => change.id === id);
+            pending = pending.filter(change => change !== rejected);
+            return {...rejected, status: 'REJECTED'};
+        };
+        const api = server({
+            [`GET ${BASE}/change-requests`]: () => pending,
+            [`POST ${BASE}/change-requests/4/reject`]: reject(4),
+            [`POST ${BASE}/change-requests/5/reject`]: reject(5),
+        });
+        await startAgendaPage(page.document, api.request, {today: TODAY});
+
+        page.changes()[1].move.events.click();
+        const other = page.changes()[0];
+        other.field.value = 'No slots';
+        await other.button.events.click();
+        assert.equal(page.el['cu-26-picker'].hidden, false);
+        assert.match(page.el['cu-26-picker-title'].textContent, /^Accept the change of RX-THORAX/);
+
+        const same = page.changes()[0];
+        same.field.value = 'No morning slots';
+        await same.button.events.click();
+        assert.deepEqual(page.changes(), []);
+        assert.equal(page.el['cu-26-picker'].hidden, true);
+        assert.equal(page.el['cu-26-status'].textContent, 'Change request rejected. The patient has been notified.');
+    });
+
+test('K19 · cancelling an appointment closes the picker open to reschedule it or to accept its change request',
+    async () => {
+        for (const opens of ['reschedule', 'accept']) {
+            const page = fixture();
+            let pending = [CHANGE_NEW];
+            let upcoming = [APPOINTMENT];
+            const api = server({
+                [`GET ${BASE}/change-requests`]: () => pending,
+                [`GET ${BASE}?patientId=DEMO-PATIENT-001`]: () => upcoming,
+                [`POST ${BASE}/13/cancel`]: () => {
+                    pending = [];
+                    upcoming = [];
+                    return {...APPOINTMENT, status: 'CANCELLED', changeRequest: 'CLOSED'};
+                },
+            });
+            await startAgendaPage(page.document, api.request, {today: TODAY, confirm: () => true});
+            await page.search('DEMO-PATIENT-001');
+
+            (opens === 'reschedule' ? page.appointments() : page.changes())[0].move.events.click();
+            assert.equal(page.el['cu-26-picker'].hidden, false, opens);
+            await page.appointments()[0].button.events.click();
+            assert.equal(page.el['cu-26-picker'].hidden, true, opens);
+        }
+    });
+
+test('K20 · if the first load of the queue fails (503), the agenda stays on screen and Refresh tries again',
+    async () => {
+        const page = fixture();
+        let down = true;
+        const api = server({
+            [`GET ${BASE}/change-requests`]: () => {
+                if (down) throw Object.assign(new Error('The service is not available. Try again later.'), {status: 503});
+                return [CHANGE_NEW];
+            },
+        });
+        await startAgendaPage(page.document, api.request);
+
+        assert.equal(page.el['cu-26-admissions'].hidden, false);
+        assert.equal(page.el['cu-26-status'].attributes.role, 'alert');
+        assert.equal(page.el['cu-26-status'].textContent, 'The service is not available. Try again later.');
+        assert.equal(page.el['cu-26-changes-summary'].textContent,
+            'The change requests could not be loaded. Use Refresh to try again.');
+        assert.equal(page.el['cu-26-refresh'].disabled, false);
+
+        down = false;
+        await page.el['cu-26-refresh'].events.click();
+        assert.equal(page.changes().length, 1);
+        assert.equal(page.el['cu-26-changes-summary'].textContent, '1 pending change request.');
+        assert.equal(page.el['cu-26-status'].textContent, '');
+    });
+
 test('K12 · an empty period or a first day after the last one warns and asks for nothing', async () => {
     const page = fixture();
     const api = server({[`GET ${BASE}/change-requests`]: [CHANGE_NEW]});
