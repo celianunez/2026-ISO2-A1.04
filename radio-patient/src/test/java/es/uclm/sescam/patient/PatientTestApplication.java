@@ -27,7 +27,7 @@ import java.time.ZoneId;
 @EnableJpaRepositories(basePackages = {"es.uclm.sescam.patient.infrastructure", "es.uclm.sescam.audit.infrastructure"})
 @ComponentScan(basePackages = {"es.uclm.sescam.audit", "es.uclm.sescam.hceadapter"})
 @Import({PatientService.class, PatientController.class})
-class PatientTestApplication {
+public class PatientTestApplication {
 
     @Bean
     Clock clock() {

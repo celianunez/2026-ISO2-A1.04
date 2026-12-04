@@ -122,7 +122,7 @@ export async function startRolesPage(document, request, confirmChange = message 
 /** Fictitious transport to try the page without a server (`?demo=admin` or `?demo=patient`). */
 export function createDemoRequest(sessionRole = 'ADMINISTRATOR') {
     const users = [
-        {id: 'patient01', displayName: 'Demo Patient One', active: true, roles: ['PATIENT']},
+        {id: 'DEMO-PATIENT-001', displayName: 'Demo Patient One', active: true, roles: ['PATIENT']},
         {id: 'physician01', displayName: 'Demo Physician One', active: true, roles: ['PHYSICIAN']},
         {id: 'norole01', displayName: 'Demo No Role', active: true, roles: []},
     ];

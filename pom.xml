@@ -6,7 +6,7 @@
 
     <groupId>es.uclm.sescam</groupId>
     <artifactId>sescam-parent</artifactId>
-    <version>0.3.0-SNAPSHOT</version>
+    <version>0.4.0-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>SESCAM Radiodiagnostics - parent</name>
 
@@ -25,6 +25,10 @@
         <module>radio-hce-adapter</module>
         <module>radio-patient</module>
         <module>radio-request</module>
+        <!-- Iteration 3 (CFG-03): created by the iteration 3 contracts. -->
+        <module>radio-notification</module>
+        <module>radio-scheduling</module>
+        <module>radio-jobs</module>
         <module>radio-app</module>
     </modules>
 
@@ -47,8 +51,8 @@
 
         <!-- Quality gates per release (sqa-plan.md 5.2.1, D-17). Report-only (0.00) until the
              first gate; each release/* branch raises them to the value of its row in the table. -->
-        <coverage.line.minimum>0.00</coverage.line.minimum>
-        <coverage.branch.minimum>0.00</coverage.branch.minimum>
+        <coverage.line.minimum>0.50</coverage.line.minimum>
+        <coverage.branch.minimum>0.40</coverage.branch.minimum>
     </properties>
 
     <dependencyManagement>
@@ -117,6 +121,21 @@
             <dependency>
                 <groupId>es.uclm.sescam</groupId>
                 <artifactId>radio-request</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-notification</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-scheduling</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-jobs</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

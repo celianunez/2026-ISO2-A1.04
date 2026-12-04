@@ -70,10 +70,10 @@ test('an administrator can assign and remove a role after confirming', async () 
     chooser.value = 'PHYSICIAN';
     await page.button('Assign role to Demo Patient One').events.click();
     assert.match(page.status.textContent, /next session/);
-    assert.deepEqual((await demo('/api/users?query=patient01'))[0].roles, ['PATIENT', 'PHYSICIAN']);
+    assert.deepEqual((await demo('/api/users?query=DEMO-PATIENT-001'))[0].roles, ['PATIENT', 'PHYSICIAN']);
 
     await page.button('Remove Physician from Demo Patient One').events.click();
-    assert.deepEqual((await demo('/api/users?query=patient01'))[0].roles, ['PATIENT']);
+    assert.deepEqual((await demo('/api/users?query=DEMO-PATIENT-001'))[0].roles, ['PATIENT']);
     assert.equal(confirmations.length, 2);
 });
 
@@ -89,7 +89,7 @@ test('cancelling a role change makes no write request', async () => {
     await page.button('Remove Patient from Demo Patient One').events.click();
 
     assert.deepEqual(writes, []);
-    assert.deepEqual((await demo('/api/users?query=patient01'))[0].roles, ['PATIENT']);
+    assert.deepEqual((await demo('/api/users?query=DEMO-PATIENT-001'))[0].roles, ['PATIENT']);
 });
 
 test('patient sessions never see or load the user controls', async () => {
@@ -109,7 +109,7 @@ test('patient sessions never see or load the user controls', async () => {
 
 test('the demo searches by corporate ID or display name without leaking mutable records', async () => {
     const demo = createDemoRequest();
-    const byId = await demo('/api/users?query=PATIENT01');
+    const byId = await demo('/api/users?query=demo-patient-001');
     assert.equal(byId[0].displayName, 'Demo Patient One');
     byId[0].roles.length = 0;
 
@@ -123,7 +123,7 @@ test('a missing account leaves the role editor open and shows the server error',
     const demo = createDemoRequest();
     const message = 'User not found.';
     await startRolesPage(page.document, (path, options) => {
-        if (path === '/api/users/patient01/roles/PATIENT' && options?.method === 'DELETE') {
+        if (path === '/api/users/DEMO-PATIENT-001/roles/PATIENT' && options?.method === 'DELETE') {
             return Promise.reject(Object.assign(new Error(message), {status: 404}));
         }
         return demo(path, options);
@@ -142,7 +142,7 @@ test('a forbidden role change hides the editor and clears the displayed accounts
     const demo = createDemoRequest();
     const message = 'You are not allowed to do this.';
     await startRolesPage(page.document, (path, options) => {
-        if (path === '/api/users/patient01/roles/PATIENT' && options?.method === 'DELETE') {
+        if (path === '/api/users/DEMO-PATIENT-001/roles/PATIENT' && options?.method === 'DELETE') {
             return Promise.reject(Object.assign(new Error(message), {status: 403}));
         }
         return demo(path, options);

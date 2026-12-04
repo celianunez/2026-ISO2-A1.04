@@ -12,10 +12,10 @@ entity "Test type (CU-23)" as TestType
 entity "Priority level (CU-17)" as Priority
 entity "Audit entry" as Audit
 
-Physician --> Page : selects patient and test type,\nenters indication, justification and priority
-Page --> Controller : finds the patient, loads the active test types\nand priority levels, submits the prescription
+Physician --> Page : enters the patient identifier, chooses the test type,\nenters indication, justification and priority
+Page --> Controller : loads the active test types and priority levels,\nsubmits the prescription with the patient identifier
 Controller --> Service : checks the physician role and forwards the request
-Service --> Patient : finds the patient and checks that it is active
+Service --> Patient : on submission, finds the patient by identifier\nand checks that it exists and is active
 Service --> TestType : reads the active test types and their warnings,\nchecks that the test type can be requested
 Service --> Priority : reads the configured levels,\nchecks the chosen priority
 Service --> Request : creates it as pending appointment
@@ -25,17 +25,185 @@ Request "0..*" -- "1" TestType : of
 Request "0..*" -- "1" Priority : with
 
 note bottom of Page
-  Main flow: select patient, choose an active test type, read the safety,
-  contrast and consent warnings, enter indication, justification and
-  priority, confirm; the request appears in the pending list of admissions.
+  Main flow: enter the patient identifier (the page does not look it up),
+  choose an active test type, read the safety, contrast and consent
+  warnings, enter indication, justification and priority, confirm; the
+  server checks the patient and the request appears in the pending list
+  of admissions.
   A1: the physician cancels before confirming; nothing is created.
   E1: missing indication, justification or priority (client and server).
-  E2: inactive patient or test type that cannot be requested: rejected.
+  E2: unknown or inactive patient, or test type that cannot be requested:
+  rejected by the server when the prescription is submitted.
   E3: the caller is not a physician: the server denies it.
 end note
 
 note bottom of Request
   Status: PENDING_APPOINTMENT -> SCHEDULED -> PERFORMED -> REPORTED,
   CANCELLED before PERFORMED. Only this module changes it (D-07).
+end note
+@enduml
+
+@startuml cu-06-sequence
+' CU-06 · Prescribe a diagnostic test — design sequence (client and server), as merged in #123 and #124.
+title CU-06 - Prescribe a diagnostic test (main flow, A1, E1-E3)
+actor Physician
+boundary "Prescription page\n(cu-06.js)" as Page
+control "RequestController" as Controller
+participant "Spring Security" as Security
+control "RequestService" as Service
+participant "IPatientService" as Patients
+participant "ICatalogueService" as Catalogue
+participant "IConfigurationService" as Configuration
+participant "DiagnosticRequestRepository" as Store
+participant "IAuditService" as Audit
+
+Physician -> Page : Open "Prescribe a test"
+Page -> Page : GET /api/auth/me, PHYSICIAN role
+alt E3: not a physician
+    Page --> Physician : Message of the server, no form
+else Physician
+    Page -> Page : GET /api/catalogue/test-types (CU-23)\nGET /api/config/priority-levels (CU-17)
+    Page --> Physician : Form; priorities most urgent first
+end
+
+Physician -> Page : Patient identifier, test type
+Page --> Physician : Warnings of the test type\n(restrictions, contrast, consent)
+Physician -> Page : Indication, justification, priority
+
+alt A1: cancel
+    Physician -> Page : Cancel
+    Page --> Physician : Form cleared, nothing sent
+else Confirm
+    Physician -> Page : Confirm
+    Page -> Page : validate(): the five mandatory fields
+    alt E1: a field is missing
+        Page --> Physician : Names the missing fields, nothing sent
+    else Fields present
+        Page -> Controller : POST /api/requests {patientId, testTypeCode,\nclinicalIndication, justification, priority}
+        Controller -> Security : @PreAuthorize PHYSICIAN
+        alt E3: caller is not a physician
+            Security --> Page : 403
+            Page --> Physician : Message; form and result hidden
+        else Authorized
+            Controller -> Service : create(NewRequestDto)
+            Service -> Service : Same five checks as the client (E1)
+            Service -> Patients : findById(patientId)
+            Service -> Catalogue : isRequestable(testTypeCode)
+            Service -> Configuration : getPriorityLevels()
+            alt E1 / E2: field missing, patient unknown or inactive,\ntest type not requestable, priority not configured
+                Service --> Controller : InvalidRequestException(field, message)
+                Controller --> Page : 400 {error, message, field}
+                Page --> Physician : Message of the server; the form keeps what was typed
+            else Valid
+                group One transaction
+                    Service -> Store : saveAndFlush(DiagnosticRequest PENDING_APPOINTMENT)
+                    Service -> Audit : recordInCurrentTransaction(physician, CREATE,\npatient/{id}/request/{id})
+                end
+                Service --> Controller : RequestDto
+                Controller --> Page : 201 RequestDto
+                Page --> Physician : Request shown as "Pending appointment"
+            end
+        end
+    end
+end
+
+note over Service, Audit
+  Admissions sees the new request in GET /api/requests/pending
+  (getPendingForScheduling: most urgent level of CU-17 first, then the oldest).
+  Every request returned by a list or by findById writes a READ entry (D-10).
+end note
+@enduml
+
+@startuml cu-06-classes
+' CU-06 · Prescribe a diagnostic test — design classes, as merged in #123 and #124.
+title CU-06 - Design classes (client and server)
+hide empty members
+
+package "radio-app (client)" {
+    class "cu-06.js" as Page <<page>> {
+        +validate(data): string[]
+        +warningsFor(testType): string[]
+        +startPrescriptionPage(document, request, options)
+        +createDemoRequest(sessionRole)
+    }
+}
+
+package radio-request {
+    class RequestController <<web>> {
+        +create(NewRequestDto): RequestDto
+        +find(patientId, status, priority): List<RequestDto>
+        +pending(): List<RequestDto>
+    }
+    interface IRequestService <<api>> {
+        +create(NewRequestDto): RequestDto
+        +find(RequestFilter): List<RequestDto>
+        +getPendingForScheduling(): List<RequestDto>
+        +findById(requestId): Optional<RequestDto>
+        +markScheduled(requestId): void
+        +markUnscheduled(requestId): void
+    }
+    class RequestService <<application>>
+    interface DiagnosticRequestRepository <<infrastructure>> {
+        +search(physicianId, patientId, status, priority)
+        +findByStatusOrderByCreatedAtAscIdAsc(status)
+    }
+    class DiagnosticRequest <<domain>> {
+        -id: Long
+        -version: Long
+        -patientId: String
+        -testTypeCode: String
+        -clinicalIndication: String
+        -justification: String
+        -priority: String
+        -status: RequestStatus
+        -physicianId: String
+        -createdAt: Instant
+        +schedule()
+        +unschedule()
+        +toDto(): RequestDto
+    }
+    enum RequestStatus <<api>> {
+        PENDING_APPOINTMENT
+        SCHEDULED
+        PERFORMED
+        REPORTED
+        CANCELLED
+    }
+    class NewRequestDto <<api>>
+    class RequestDto <<api>>
+    class InvalidRequestException <<api>> {
+        +field(): String
+    }
+}
+
+package radio-patient {
+    interface IPatientService <<api>>
+}
+package radio-catalogue {
+    interface ICatalogueService <<api>>
+}
+package radio-configuration {
+    interface IConfigurationService <<api>>
+}
+package radio-audit {
+    interface IAuditService <<api>>
+}
+
+Page ..> RequestController : POST /api/requests\n(via js/api.js)
+RequestController --> IRequestService
+RequestService ..|> IRequestService
+RequestService --> DiagnosticRequestRepository
+DiagnosticRequestRepository --> DiagnosticRequest : persists
+DiagnosticRequest --> RequestStatus
+RequestService --> IPatientService : findById: exists and active
+RequestService --> ICatalogueService : isRequestable
+RequestService --> IConfigurationService : getPriorityLevels (D-41)
+RequestService --> IAuditService : CREATE, SCHEDULE, UNSCHEDULE\nin the transaction; READ per request (D-10)
+
+note bottom of DiagnosticRequest
+  Only radio-request changes the status (D-07):
+  PENDING_APPOINTMENT <-> SCHEDULED through
+  markScheduled / markUnscheduled (iteration 3 contracts, #116);
+  any other move throws IllegalStatusTransitionException.
 end note
 @enduml

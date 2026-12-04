@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.4.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>radio-scheduling</artifactId>
+    <name>SESCAM Radiodiagnostics - scheduling</name>
+    <description>Agenda, appointments and change requests (HU-01, HU-13, HU-26; later HU-14 and HU-15). Skeleton and
+        contract created by the iteration 3 contracts; the code is CU-13 (Celia), CU-01 (Carlos) and CU-26 (Orhan).</description>
+
+    <dependencies>
+        <!-- Pending requests and their move to SCHEDULED (D-07). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-request</artifactId>
+        </dependency>
+        <!-- The patient must be active (CU-12). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-patient</artifactId>
+        </dependency>
+        <!-- Room and duration of the test type (CU-23). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-catalogue</artifactId>
+        </dependency>
+        <!-- Room schedules and appointment policy (CU-17). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-configuration</artifactId>
+        </dependency>
+        <!-- Inbox message and reminder written in the booking transaction (CU-02). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-notification</artifactId>
+        </dependency>
+        <!-- Records every booking and change of an appointment (D-10, D-42). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-audit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
