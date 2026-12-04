@@ -1,0 +1,241 @@
+@startuml cu-01-analysis
+title CU-01 - Manage my appointments
+left to right direction
+skinparam classAttributeIconSize 0
+
+actor Patient
+boundary "My appointments page" as Page
+boundary "Authenticated session (CU-20)" as Session
+control "Manage my appointments" as Manage
+entity "Appointment" as Appointment
+entity "Change request" as Change
+entity "Cancellation policy (CU-17)" as Policy
+entity "Diagnostic request" as Request
+entity "Notification and reminder" as Notice
+entity "Audit entry" as Audit
+
+Patient --> Page : lists and manages their appointments
+Page --> Manage : list, confirm, cancel, request change
+Manage --> Session : checks PATIENT and gets the CU-12 identifier (D-44)
+Manage --> Appointment : reads and changes owned appointments
+Manage --> Change : creates a pending request and shows its status
+Manage --> Policy : checks whether the patient may cancel
+Manage --> Request : a cancellation returns a scheduled request to pending
+Manage --> Notice : requests cancellation notice and reminder removal
+Manage --> Audit : records clinical data access and updates
+Appointment "1" -- "0..*" Change : tracks
+
+note bottom of Manage
+  Show future, non-cancelled appointments with the test,
+  date, time, room, status and latest change-request status.
+  Confirm attendance, cancel within the configured deadline,
+  or request a new date for admissions to resolve (CU-26).
+  Deny access to another patient's appointments.
+  Reject changes to past or cancelled appointments.
+  An overdue cancellation is handled by admissions (D-32).
+  Cancellation closes any pending change request for that appointment.
+  The CU-15 freed-slot follow-up is planned for Iteration 5.
+end note
+@enduml
+
+@startuml cu-01-server-sequence
+title CU-01-S - Appointment access and changes
+hide footbox
+
+actor Patient
+boundary "My appointments page" as Page
+control "PatientAppointmentsController" as Controller
+boundary "Authenticated session (CU-20)" as Session
+control "PatientAppointmentService" as Scheduling
+database "Appointment repositories" as Store
+participant "CU-17 appointment policy" as Policy
+participant "Request API" as Request
+participant "Notification API" as Notification
+participant "Audit API" as Audit
+participant "ReminderJob (radio-jobs)" as Job
+participant "Notification channel" as Channel
+
+Patient -> Page : Open My appointments or choose an action
+Page -> Controller : List mine or submit action for an appointment ID
+Controller -> Session : Require an authenticated PATIENT session
+note over Controller, Session
+  D-44: the PATIENT session id is the CU-12 health-card identifier.
+  Only listMine reads it in the controller. Mutations check it in the service.
+end note
+
+alt No authenticated session
+    Controller --> Page : 401 - redirect to the CU-20 login
+else Authenticated without the PATIENT role
+    Controller --> Page : 403 - access denied
+else List own appointments
+    Controller -> Session : requireUserId()
+    Controller -> Scheduling : getPatientAppointments(patientId)
+    Scheduling -> Session : Verify requested patientId against the session
+    Scheduling -> Store : Find owned future, non-cancelled appointments
+    Scheduling -> Store : Find the latest change request for each appointment
+    Scheduling -> Audit : Record patient-data reads
+    Scheduling --> Controller : Appointments ordered by start
+    Controller --> Page : Show appointments and latest change status
+else Confirm, cancel, or request a change
+    Controller -> Scheduling : confirm(id), cancel(id, reason), or requestChange(id, reason)
+    Scheduling -> Session : Read authenticated patientId (D-44)
+    Scheduling -> Store : Lock and load appointment by id
+    Scheduling -> Scheduling : Verify ownership and current state
+    alt Appointment does not exist
+        Scheduling --> Controller : NotFoundException (404)
+        Controller --> Page : Report missing appointment
+    else Appointment belongs to another patient
+        Scheduling --> Controller : ForbiddenOperationException (403)
+        Controller --> Page : Deny action
+        note over Controller, Page
+          404 for an unknown id and 403 for another patient's appointment
+          follow the current contract and allow the two cases to be distinguished.
+        end note
+    else Appointment is past or cancelled
+        Scheduling --> Controller : Reject the attempted action
+        Controller --> Page : Explain the reason
+    else Valid owned appointment
+        alt Confirm attendance
+            alt Appointment already confirmed
+                Scheduling -> Audit : Record a READ
+            else First confirmation
+                Scheduling -> Store : Save CONFIRMED
+                Scheduling -> Audit : Record the change in the transaction
+            end
+        else Request a date change
+            alt A change request is already pending
+                Scheduling --> Controller : 400 - CHANGE_ALREADY_PENDING
+                Controller --> Page : Show the rejection
+            else No change request pending
+                Scheduling -> Store : Save a PENDING change request with the optional reason
+                Scheduling -> Audit : Record the change in the transaction
+            end
+        else Cancel
+            Scheduling -> Policy : Check the configured cancellation deadline
+            alt Deadline passed
+                Scheduling --> Controller : Reject patient cancellation
+                Controller --> Page : Send patient to admissions
+            else Cancellation allowed
+                note over Controller, Scheduling
+                  The shared cancel signature accepts an optional reason.
+                  Patient cancellations do not persist or include it in the notice.
+                end note
+                group Single transaction (D-42, D-43 and D-45)
+                    Scheduling -> Store : Save CANCELLED and free the slot
+                    opt Appointment has a pending change request
+                        Scheduling -> Store : Set the change request to CLOSED
+                    end
+                    Scheduling -> Request : Read the diagnostic request status
+                    opt Diagnostic request is still SCHEDULED
+                        Scheduling -> Request : markUnscheduled(requestId)
+                    end
+                    Scheduling -> Notification : Cancel reminder and save inbox notice
+                    Scheduling -> Audit : Record the cancellation in the transaction
+                end
+                alt Slot release or a transactional write fails (E2)
+                    Scheduling --> Controller : Roll back cancellation and related writes
+                    Controller --> Page : Show failure; appointment remains unchanged
+                else Cancellation committed
+                    note over Scheduling, Store
+                      The slot is free. The CU-15 freed-slot follow-up
+                      is planned for Iteration 5.
+                    end note
+                end
+            end
+        end
+        opt Action committed
+            Scheduling --> Controller : Return updated appointment or change request
+            Controller --> Page : Show the updated status
+        end
+    end
+end
+
+note over Scheduling, Notification
+  During Iteration 3, only patient cancellation writes a CU-02 notice.
+  Confirmation and requesting a change are audited and shown on the page.
+  Admissions' resolution is notified by CU-26.
+end note
+
+opt Asynchronous delivery of a committed cancellation notice
+    Job -> Notification : sendDueReminders()
+    Notification -> Channel : Deliver pending notice
+    alt Delivery fails after commit (E3)
+        Channel --> Notification : Delivery failure
+        Notification --> Job : Keep the notice pending
+        Job -> Notification : Retry on the next run (D-43)
+    end
+end
+@enduml
+
+@startuml cu-01-server-classes
+title CU-01-S - Server design classes
+hide empty members
+skinparam classAttributeIconSize 0
+
+class "PatientAppointmentsController" as Controller <<web>> {
+  +listMine(): List<AppointmentDto>
+  +confirm(id: long): AppointmentDto
+  +cancel(id: long, body: ReasonBody): AppointmentDto
+  +requestChange(id: long, body: ReasonBody): ChangeRequestDto
+}
+
+class "PatientAppointmentService" as Service <<application>> {
+  +getPatientAppointments(patientId: String): List<AppointmentDto>
+  +confirm(id: long): AppointmentDto
+  +cancel(id: long, reason: String): AppointmentDto
+  +requestChange(id: long, reason: String): ChangeRequestDto
+}
+
+class "CurrentUser" as Identity <<common API>>
+interface "AppointmentRepository" as Appointments <<infrastructure>>
+interface "AppointmentChangeRequestRepository" as Changes <<infrastructure>>
+
+class Appointment <<domain>> {
+  -id: Long
+  -patientId: String
+  -requestId: long
+  -status: AppointmentStatus
+  +confirm()
+  +cancel()
+}
+
+class "AppointmentChangeRequest" as ChangeRequest <<domain>> {
+  -id: Long
+  -reason: String
+  -requestedAt: Instant
+  -status: ChangeRequestStatus
+  +close()
+}
+
+interface "IConfigurationService" as Policy <<external API>>
+interface "IRequestService" as Requests <<external API>>
+interface "INotificationService" as Notifications <<external API>>
+interface "IAuditService" as Audit <<external API>>
+
+Controller --> Service : calls patient operations
+Controller --> Identity : reads session ID for listMine
+Service --> Identity : validates role and ownership
+Service --> Appointments : reads or locks appointments
+Service --> Changes : reads or saves change requests
+Appointments --> Appointment
+Changes --> ChangeRequest
+Appointment "1" <-- "0..*" ChangeRequest : belongs to
+Service --> Policy : checks the cancellation deadline
+Service --> Requests : returns a scheduled request to pending
+Service --> Notifications : cancels the reminder and saves the notice
+Service --> Audit : audits reads and changes
+
+note right of Identity
+  D-44: the PATIENT user id is the
+  CU-12 health-card identifier.
+end note
+
+note bottom of Service
+  An appointment change and its audit commit together.
+  Cancellation also closes any pending change request,
+  updates a still-scheduled diagnostic request,
+  cancels the reminder and saves the inbox notice.
+  The optional cancellation reason is accepted by the shared signature;
+  the patient cancellation path does not store or send it.
+end note
+@enduml
