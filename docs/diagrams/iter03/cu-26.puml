@@ -61,6 +61,9 @@ participant "Audit API" as Audit
 note over Controller, Service
   @PreAuthorize ADMISSIONS on the controller, checked again in the
   service (D-09). Each operation is one transaction (D-42, D-43).
+  Lock order, the same in every operation: booking locks (moves only),
+  then the appointment row, then its change request. The appointment
+  row guards its change requests (also for the patient's CU-01).
 end note
 
 == Reschedule (main flow) or accept a change (A2) ==
@@ -69,7 +72,14 @@ Controller -> Service : reschedule(id, room, start) or acceptChange(id, room, st
 alt Room or start missing
   Service --> Controller : DomainException (400)
 end
-Service -> Appointments : findById (requestId of the appointment)
+opt acceptChange
+  Service -> Changes : findAppointmentIdById(changeId)
+end
+Service -> Appointments : findRequestIdById(id)
+note right of Appointments
+  Only identifiers before the locks: an entity loaded here would be
+  returned unchanged by findForUpdate after a concurrent cancel.
+end note
 Service -> Rules : lock(requestId, roomCode)
 note right of Rules
   The same in-memory locks as book(), in a fixed order, released
@@ -106,6 +116,8 @@ note over Service, Requests : The diagnostic request stays SCHEDULED.
 == Reject a change (A3) ==
 Admissions -> Controller : POST /change-requests/{id}/reject {answer}
 Controller -> Service : rejectChange(id, answer)
+Service -> Changes : findAppointmentIdById(id)
+Service -> Appointments : findForUpdate(appointmentId)
 Service -> Changes : findForUpdate(id)
 Service -> Changes : reject(answer)
 alt Not pending, or blank answer (E3)
@@ -206,11 +218,13 @@ package domain {
 
 package infrastructure {
   interface AppointmentRepository {
+    +findRequestIdById(id): Optional<Long>
     +findForUpdate(id)
     +existsOverlapExcluding(slot, appointmentId): boolean
   }
   interface AppointmentChangeRequestRepository {
     +findByStatusOldestFirst(status)
+    +findAppointmentIdById(id): Optional<Long>
     +findForUpdate(id)
     +findFirstByAppointmentIdOrderByIdDesc(appointmentId)
   }
