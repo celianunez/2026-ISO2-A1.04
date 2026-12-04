@@ -38,15 +38,15 @@ end note
 @enduml
 
 @startuml cu-01-server-sequence
-title CU-01-S - Proposed appointment access and changes
+title CU-01-S - Appointment access and changes
 hide footbox
 
 actor Patient
 boundary "My appointments page" as Page
-control "Appointment controller" as Controller
+control "PatientAppointmentsController" as Controller
 boundary "Authenticated session (CU-20)" as Session
-control "Scheduling service (#116)" as Scheduling
-database "Appointment store" as Store
+control "PatientAppointmentService" as Scheduling
+database "Appointment repositories" as Store
 participant "CU-17 appointment policy" as Policy
 participant "Request API" as Request
 participant "Notification API" as Notification
@@ -73,8 +73,12 @@ else List own appointments
 else Confirm, cancel, or request a change
     Controller -> Scheduling : confirm(id), cancel(id, reason), or requestChange(id, reason)
     Scheduling -> Session : Read authenticated patientId (D-44)
-    Scheduling -> Store : Load appointment and check ownership and current state
-    alt Appointment belongs to another patient
+    Scheduling -> Store : Lock and load appointment by id
+    Scheduling -> Scheduling : Verify ownership and current state
+    alt Appointment does not exist
+        Scheduling --> Controller : NotFoundException (404)
+        Controller --> Page : Report missing appointment
+    else Appointment belongs to another patient
         Scheduling --> Controller : ForbiddenOperationException (403)
         Controller --> Page : Deny action
     else Appointment is past or cancelled, or a duplicate change is requested
@@ -82,13 +86,15 @@ else Confirm, cancel, or request a change
         Controller --> Page : Explain the reason
     else Valid owned appointment
         alt Confirm attendance
-            opt Appointment is not already confirmed
+            alt Appointment already confirmed
+                Scheduling -> Audit : Record a READ
+            else First confirmation
                 Scheduling -> Store : Save CONFIRMED
-                Scheduling -> Audit : Record the committed change
+                Scheduling -> Audit : Record the change in the transaction
             end
         else Request a date change
             Scheduling -> Store : Save a PENDING change request
-            Scheduling -> Audit : Record the committed change
+            Scheduling -> Audit : Record the change in the transaction
         else Cancel
             Scheduling -> Policy : Check the configured cancellation deadline
             alt Deadline passed
@@ -118,69 +124,72 @@ end
 @enduml
 
 @startuml cu-01-server-classes
-title CU-01-S - Proposed server design classes
+title CU-01-S - Server design classes
 hide empty members
 skinparam classAttributeIconSize 0
 
 class "PatientAppointmentsController" as Controller <<web>> {
-  +listMine()
-  +confirm(appointmentId)
-  +cancel(appointmentId, reason)
-  +requestChange(appointmentId, reason)
+  +listMine(): List<AppointmentDto>
+  +confirm(id: long): AppointmentDto
+  +cancel(id: long, body: ReasonBody): AppointmentDto
+  +requestChange(id: long, body: ReasonBody): ChangeRequestDto
 }
 
-interface "ISchedulingService" as SchedulingApi <<api>> {
-  +getPatientAppointments(patientId): List<AppointmentDto>
-  +confirm(appointmentId): AppointmentDto
-  +cancel(appointmentId, reason): AppointmentDto
-  +requestChange(appointmentId, reason): ChangeRequestDto
+class "PatientAppointmentService" as Service <<application>> {
+  +getPatientAppointments(patientId: String): List<AppointmentDto>
+  +confirm(id: long): AppointmentDto
+  +cancel(id: long, reason: String): AppointmentDto
+  +requestChange(id: long, reason: String): ChangeRequestDto
 }
 
-class "SchedulingService" as Scheduling <<application>>
-class "CurrentUser" as Identity <<radio-common API>> {
-  +hasRole(PATIENT)
-  +requireUserId(): String
-}
-interface "Appointment repository" as Repository <<infrastructure>>
+class "CurrentUser" as Identity <<common API>>
+interface "AppointmentRepository" as Appointments <<infrastructure>>
+interface "AppointmentChangeRequestRepository" as Changes <<infrastructure>>
+
 class Appointment <<domain>> {
-  -id: long
+  -id: Long
   -patientId: String
   -requestId: long
   -status: AppointmentStatus
+  +confirm()
+  +cancel()
 }
-class "Appointment change request" as ChangeRequest <<domain>> {
-  -id: long
+
+class "AppointmentChangeRequest" as ChangeRequest <<domain>> {
+  -id: Long
+  -reason: String
+  -requestedAt: Instant
   -status: ChangeRequestStatus
+  +close()
 }
-class "CU-17 cancellation policy" as Policy <<external API>>
+
+interface "IConfigurationService" as Policy <<external API>>
 interface "IRequestService" as Requests <<external API>>
-interface "INotificationService" as Notifications <<api>>
+interface "INotificationService" as Notifications <<external API>>
 interface "IAuditService" as Audit <<external API>>
 
-Controller --> SchedulingApi : patient endpoints
-Controller --> Identity : checks PATIENT and provides session ID for the list
-Scheduling ..|> SchedulingApi
-Scheduling --> Identity : checks ownership before access
-Scheduling --> Repository : reads and updates shared CU-13 / CU-26 records
-Repository --> Appointment
-Appointment "1" -- "0..*" ChangeRequest
-Scheduling --> Policy : validates the patient cancellation deadline
-Scheduling --> Requests : returns the diagnostic request to pending if scheduled
-Scheduling --> Notifications : removes reminder and records cancellation notice
-Scheduling --> Audit : audits reads and changes
+Controller --> Service : calls patient operations
+Controller --> Identity : reads session ID for listMine
+Service --> Identity : validates role and ownership
+Service --> Appointments : reads or locks appointments
+Service --> Changes : reads or saves change requests
+Appointments --> Appointment
+Changes --> ChangeRequest
+Appointment "1" <-- "0..*" ChangeRequest : belongs to
+Service --> Policy : checks the cancellation deadline
+Service --> Requests : returns a scheduled request to pending
+Service --> Notifications : cancels the reminder and saves the notice
+Service --> Audit : audits reads and changes
 
 note right of Identity
-  D-44 in #116 defines the PATIENT account id as
-  the CU-12 health-card identifier. Reject access
-  to any appointment owned by another patient (403).
+  D-44: the PATIENT user id is the
+  CU-12 health-card identifier.
 end note
 
-note bottom of Scheduling
-  Reuse scheduling records shared with CU-13 and CU-26.
-  A patient action verifies ownership and appointment
-  state before saving. Cancellation side effects and
-  the success audit commit with the appointment change.
-  The cancellation reason may be empty; any pending
-  appointment change request becomes CLOSED.
+note bottom of Service
+  An appointment change and its audit commit together.
+  Cancellation also closes any pending change request,
+  updates a still-scheduled diagnostic request,
+  cancels the reminder and saves the inbox notice.
 end note
 @enduml
