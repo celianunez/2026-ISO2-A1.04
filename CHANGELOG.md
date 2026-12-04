@@ -21,6 +21,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-app
 - CU-01: add My appointments for patients to view, confirm, cancel and request changes to their future appointments.
 - CU-13-C (#132): add Assign appointments to the admissions menu so staff can select a pending request, search compatible free slots and book a slot.
+- CU-13-C (#132): keep successful bookings confirmed when slot details are absent from the response and let the login redirect handle expired sessions.
 
 ## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
 
