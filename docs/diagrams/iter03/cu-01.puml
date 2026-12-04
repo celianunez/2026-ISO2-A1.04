@@ -34,6 +34,7 @@ note bottom of Manage
   Reject changes to past or cancelled appointments.
   An overdue cancellation is handled by admissions (D-32).
   Cancellation closes any pending change request for that appointment.
+  The CU-15 freed-slot follow-up is planned for Iteration 5.
 end note
 @enduml
 
@@ -51,22 +52,27 @@ participant "CU-17 appointment policy" as Policy
 participant "Request API" as Request
 participant "Notification API" as Notification
 participant "Audit API" as Audit
+participant "ReminderJob (radio-jobs)" as Job
+participant "Notification channel" as Channel
 
 Patient -> Page : Open My appointments or choose an action
 Page -> Controller : List mine or submit action for an appointment ID
-Controller -> Session : Check hasRole(PATIENT) and read requireUserId()
+Controller -> Session : Require an authenticated PATIENT session
 note over Controller, Session
-  D-44 in #116: the PATIENT user id is the
-  CU-12 health-card identifier. Use the session
-  value as patientId for every patient operation.
+  D-44: the PATIENT session id is the CU-12 health-card identifier.
+  Only listMine reads it in the controller. Mutations check it in the service.
 end note
 
-alt No authenticated session or missing patient role
-    Controller --> Page : Deny access
+alt No authenticated session
+    Controller --> Page : 401 - redirect to the CU-20 login
+else Authenticated without the PATIENT role
+    Controller --> Page : 403 - access denied
 else List own appointments
+    Controller -> Session : requireUserId()
     Controller -> Scheduling : getPatientAppointments(patientId)
     Scheduling -> Session : Verify requested patientId against the session
     Scheduling -> Store : Find owned future, non-cancelled appointments
+    Scheduling -> Store : Find the latest change request for each appointment
     Scheduling -> Audit : Record patient-data reads
     Scheduling --> Controller : Appointments ordered by start
     Controller --> Page : Show appointments and latest change status
@@ -81,7 +87,11 @@ else Confirm, cancel, or request a change
     else Appointment belongs to another patient
         Scheduling --> Controller : ForbiddenOperationException (403)
         Controller --> Page : Deny action
-    else Appointment is past or cancelled, or a duplicate change is requested
+        note over Controller, Page
+          404 for an unknown id and 403 for another patient's appointment
+          follow the current contract and allow the two cases to be distinguished.
+        end note
+    else Appointment is past or cancelled
         Scheduling --> Controller : Reject the attempted action
         Controller --> Page : Explain the reason
     else Valid owned appointment
@@ -93,14 +103,23 @@ else Confirm, cancel, or request a change
                 Scheduling -> Audit : Record the change in the transaction
             end
         else Request a date change
-            Scheduling -> Store : Save a PENDING change request
-            Scheduling -> Audit : Record the change in the transaction
+            alt A change request is already pending
+                Scheduling --> Controller : 400 - CHANGE_ALREADY_PENDING
+                Controller --> Page : Show the rejection
+            else No change request pending
+                Scheduling -> Store : Save a PENDING change request with the optional reason
+                Scheduling -> Audit : Record the change in the transaction
+            end
         else Cancel
             Scheduling -> Policy : Check the configured cancellation deadline
             alt Deadline passed
                 Scheduling --> Controller : Reject patient cancellation
                 Controller --> Page : Send patient to admissions
             else Cancellation allowed
+                note over Controller, Scheduling
+                  The shared cancel signature accepts an optional reason.
+                  Patient cancellations do not persist or include it in the notice.
+                end note
                 group Single transaction (D-42, D-43 and D-45)
                     Scheduling -> Store : Save CANCELLED and free the slot
                     opt Appointment has a pending change request
@@ -113,12 +132,37 @@ else Confirm, cancel, or request a change
                     Scheduling -> Notification : Cancel reminder and save inbox notice
                     Scheduling -> Audit : Record the cancellation in the transaction
                 end
+                alt Slot release or a transactional write fails (E2)
+                    Scheduling --> Controller : Roll back cancellation and related writes
+                    Controller --> Page : Show failure; appointment remains unchanged
+                else Cancellation committed
+                    note over Scheduling, Store
+                      The slot is free. The CU-15 freed-slot follow-up
+                      is planned for Iteration 5.
+                    end note
+                end
             end
         end
         opt Action committed
             Scheduling --> Controller : Return updated appointment or change request
             Controller --> Page : Show the updated status
         end
+    end
+end
+
+note over Scheduling, Notification
+  During Iteration 3, only patient cancellation writes a CU-02 notice.
+  Confirmation and requesting a change are audited and shown on the page.
+  Admissions' resolution is notified by CU-26.
+end note
+
+opt Asynchronous delivery of a committed cancellation notice
+    Job -> Notification : sendDueReminders()
+    Notification -> Channel : Deliver pending notice
+    alt Delivery fails after commit (E3)
+        Channel --> Notification : Delivery failure
+        Notification --> Job : Keep the notice pending
+        Job -> Notification : Retry on the next run (D-43)
     end
 end
 @enduml
@@ -191,5 +235,7 @@ note bottom of Service
   Cancellation also closes any pending change request,
   updates a still-scheduled diagnostic request,
   cancels the reminder and saves the inbox notice.
+  The optional cancellation reason is accepted by the shared signature;
+  the patient cancellation path does not store or send it.
 end note
 @enduml
