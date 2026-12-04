@@ -25,7 +25,8 @@ class Element {
     replaceChildren(...children) { this.children = children; }
 }
 
-async function setup({forbidden = false, pending = [REQUEST], slots = [SLOT], failure = null} = {}) {
+async function setup({forbidden = false, pending = [REQUEST], slots = [SLOT], failure = null,
+    booked = {id: 61, slot: SLOT}, authFailure, searchFailure} = {}) {
     const names = ['form', 'fields', 'request', 'from', 'to', 'search', 'status', 'results', 'slot', 'confirm', 'cancel'];
     const fields = Object.fromEntries(names.map(name => [name, new Element()]));
     const document = {getElementById: id => fields[id.slice('booking-'.length)], createElement: () => new Element()};
@@ -33,16 +34,19 @@ async function setup({forbidden = false, pending = [REQUEST], slots = [SLOT], fa
     await startSchedulingPage(document, {
         requireUser: async roles => {
             assert.deepEqual(roles, ['ADMISSIONS']);
+            if (authFailure) throw authFailure;
             if (forbidden) throw Object.assign(new Error('You are not allowed.'), {status: 403});
         },
         request: async (path, init) => {
             calls.push([path, init]);
             switch (path) {
                 case PENDING: return pending;
-                case SEARCH: return slots;
+                case SEARCH:
+                    if (searchFailure) throw searchFailure;
+                    return slots;
                 case APPOINTMENTS:
                     if (failure) throw failure;
-                    return {id: 61, slot: SLOT};
+                    return booked;
                 default: throw new Error('Unexpected request: ' + path);
             }
         },
@@ -94,6 +98,47 @@ test('booking sends the selected request and slot, then removes the request from
     }}]]);
     assert.match(fields.status.textContent, /Appointment #61 booked/);
     assert.deepEqual(fields.request.children.map(item => item.value), ['']);
+});
+
+test('a successful booking without a returned slot still confirms the selected slot', async () => {
+    const {fields, calls, search, selectSlot} = await setup({booked: {id: 61}});
+    await search();
+    selectSlot();
+    await fields.confirm.events.click();
+
+    assert.equal(fields.status.textContent, 'Appointment #61 booked for 2026-12-07 10:00 in room RX-1.');
+    assert.equal(fields.status.attributes.role, 'status');
+    assert.deepEqual(fields.request.children.map(item => item.value), ['']);
+    assert.equal(fields.results.hidden, true);
+    assert.deepEqual(calls.map(([path]) => path), [PENDING, SEARCH, APPOINTMENTS]);
+});
+
+test('an expired session shows no alert while the API redirects to login', async t => {
+    const expired = Object.assign(new Error('Your session has ended.'), {status: 401});
+
+    await t.test('when opening the page', async () => {
+        const {fields, calls} = await setup({authFailure: expired});
+        assert.equal(fields.form.hidden, true);
+        assert.equal(fields.status.textContent, '');
+        assert.deepEqual(calls, []);
+    });
+
+    await t.test('when searching for slots', async () => {
+        const {fields, search} = await setup({searchFailure: expired});
+        await search();
+        assert.equal(fields.status.attributes.role, 'status');
+        assert.equal(fields.fields.disabled, false);
+    });
+
+    await t.test('when confirming a booking', async () => {
+        const {fields, calls, search, selectSlot} = await setup({failure: expired});
+        await search();
+        selectSlot();
+        await fields.confirm.events.click();
+        assert.equal(fields.status.attributes.role, 'status');
+        assert.equal(fields.fields.disabled, false);
+        assert.deepEqual(calls.map(([path]) => path), [PENDING, SEARCH, APPOINTMENTS]);
+    });
 });
 
 test('an occupied slot displays the rejection and reloads the queue and slots', async () => {

@@ -8,29 +8,43 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ## [Unreleased]
 
 ### radio-app
+- CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
+
+## [0.4.0-alpha.2] - 2026-12-04 — CFG-03 · Alpha 2
+
+Second alpha and architecture baseline (D-16): appointment booking without overlaps (CU-13), reschedule, cancellation and change requests by admissions (CU-26), patient self-service (CU-01) and notifications and reminders (CU-02), so the core path *prescribe → book → notify* works end to end through `radio-app`, on top of CFG-02. The `api` contracts of the 11 modules are frozen (architecture proposal v1.0, #143). Known open defects, fixed in CFG-04: #157 (minor, the cancellation reason of the patient is not kept) and #159 (trivial, wording of the architecture baseline).
+
+### radio-app
+- CU-02-C (#141): page `cu-02/` with the inbox of the patient, newest first, read from `GET /api/notifications` (#146) for the user of the session; menu entry *My notifications* for patients. Demo mode `?demo=patient`. If the first load of the inbox fails (for example 503), the inbox stays on screen so *Refresh* can try again.
 - CU-26-C (#138): page `cu-26/` *Agenda and change requests* for admissions: the queue of pending change requests with *Accept change* or *Reject* with an answer for the patient, and the appointments of a patient with *Reschedule* or *Cancel* with an optional reason. *Reschedule* and *Accept change* open a slot picker that searches the free slots of the test type in a period (`GET /api/appointments/slots` of CU-13, #151) and asks for confirmation before moving. Uses the endpoints of #139. Demo mode `?demo=admissions`. While a search or a move is on the way the picker cannot be opened for another item or closed, so the free slots and the move stay with their appointment; rejecting a change also refreshes the appointments on screen, and the time of a change request is shown in hospital time (review of #154); the picker closes when its change request or appointment leaves the lists, and if the first load of the queue fails the agenda stays on screen so *Refresh* can try again.
+- CU-01: add My appointments for patients to view, confirm, cancel and request changes to their future appointments.
+- CU-13-C (#132): add Assign appointments to the admissions menu so staff can select a pending request, search compatible free slots and book a slot.
+- CU-13-C (#132): keep successful bookings confirmed when slot details are absent from the response and let the login redirect handle expired sessions.
 
 ### radio-scheduling
+- CU-13-S (#133): register the shared scheduling service for booking, patient appointments and admissions changes.
 - CU-01: let patients list, confirm, cancel and request changes to their future appointments.
+- CU-01-S (#162): cover unknown appointments and missing sessions in the patient appointment API tests.
 - CU-13: persist booked appointments and check overlapping slots in the same room.
 - CU-13: let admissions search available slots and book a pending request, with booking audit, notification and a pending reminder recorded in the same transaction.
 - CU-26-S (#139), first part: admissions reads the appointments of any patient and the pending change requests (oldest first), rejects a change request with an answer for the patient, and cancels an appointment without the patient's deadline (slot freed, pending change closed, `markUnscheduled`, reminder cancelled, patient notified). Endpoints under `/api/appointments/admissions`, role `ADMISSIONS`. Rescheduling and accepting a change wait for the booking rules of CU-13-S.
 - CU-26-S (#139), second part: admissions reschedules an appointment and accepts a change request with the booking rules of CU-13 (`BookingRules`: same locks on the request and the room, overlap excluding the appointment itself). The appointment is booked again, a pending change is closed or accepted, the reminder is replaced and the patient is notified. Endpoints `POST /api/appointments/admissions/{id}/reschedule` and `POST /api/appointments/admissions/change-requests/{id}/accept`. Before taking the locks a move reads only identifiers, so a move that waits for a cancellation or a decision on the same appointment or change request sees its result and answers `CANCELLED_APPOINTMENT` / `CHANGE_NOT_PENDING` instead of an optimistic locking error (review of #153). Rejecting a change request locks its appointment first, the same order as every other operation on the appointment, so a rejection and a cancellation (by admissions or the patient) or a reschedule of the same appointment run one after the other.
+- Document CU-26 in `docs/diagrams/iter03/cu-26.puml` (with PNG): analysis (robustness, D-33), sequence of the server (reschedule and accept with the locks and checks of `BookingRules`, reject, cancel; main flow, A1–A3, E1–E3) and design classes of `radio-scheduling`, as implemented in #153 and its second part (#137, #139).
 
 ### radio-notification
 - CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
+- Document CU-02 in `docs/diagrams/iter03/cu-02.puml` (with PNG): analysis (robustness, D-33), sequence (messages and reminders in the caller's transaction, the timer, the inbox; main flow, A1, E1, E2) and design classes of `radio-notification`, as merged in #146 (#141, #142).
 
 ### radio-jobs
 - CU-02-S (#142): `ReminderJob` calls `sendDueReminders()` every `radio.jobs.reminders.interval` (default `PT1M`); a failed run never stops the timer. `JobsSchedulingConfig` enables `@Scheduled` in this module (`radio.jobs.enabled=false` switches it off).
 
-### radio-app
-- CU-01: add My appointments for patients to view, confirm, cancel and request changes to their future appointments.
-- CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
-- CU-13-C (#132): add Assign appointments to the admissions menu so staff can select a pending request, search compatible free slots and book a slot.
+### Build
+- Release `0.4.0-alpha.2`: version without `SNAPSHOT` in the 14 POMs; coverage thresholds of `domain` + `application` raised to `0.60` (lines) and `0.45` (branches), the gate of Alpha 2 (`sqa-plan.md` §5.2.1, D-17).
 
 ### Documentation
 - Architecture proposal v1.0, the architecture baseline of Alpha 2 (#143): components, real `api` interfaces and the real dependency table of the 13 Maven modules on `develop` (11 components, `radio-common` and `radio-app`), and the `web` package; the `api` contracts of CFG-03 are frozen (§4.1, D-26). `CONTEXT.md` §3 points to it.
 - D-46: `radio-notification` depends on `radio-audit` (the reads of the inbox are audited, D-10), added by CU-02-S (#146); dependency tables of `CONTEXT.md` §3 and of the architecture proposal §5 updated (#143).
+- `docs/releases/DEPLOY-0.4.0-alpha.2.md`: contents, dependencies, deployment with the `demo` profile and rollback of this configuration.
 
 ## [0.3.0-alpha.1] - 2026-12-02 — CFG-02 · Alpha 1
 
@@ -177,7 +191,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...develop
+[0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03
 [0.3.0-alpha.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...cfg-iter02
 [0.2.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...cfg-iter01
 [0.1.0]: https://github.com/celianunez/2026-ISO2-A1.04/releases/tag/v0.1.0
