@@ -30,10 +30,13 @@ note bottom of Notify
   transaction (D-43); nothing is sent there. The timer turns due reminders
   into messages and delivers every pending message.
   A1: a moved appointment replaces its reminder; a cancelled one cancels it.
+  A2: the test type needs preparation: the reminder text includes it.
   E1: the channel is down: the message stays PENDING, the attempt is counted
   and it is retried on the next run.
-  E2: the appointment started before the reminder was sent: EXPIRED.
-  Only the patient reads their own inbox (403 otherwise).
+  E2: a patient asks for the inbox of another patient: 403.
+  E3: the caller is not a patient: 403.
+  Not a flow of the use case: a reminder whose appointment has already
+  started is never sent (EXPIRED).
 end note
 @enduml
 
@@ -77,11 +80,11 @@ end note
 Job -> Service : sendDueReminders()
 Service -> Reminders : findByStatusAndDueAtLessThanEqual(PENDING, now)
 loop each due reminder
-  alt The appointment has already started (E2)
+  alt The appointment has already started (not sent)
     Service -> Reminders : markExpired()
   else Due
     Service -> Catalogue : findTestType(testTypeCode)
-    Service -> Notifications : save APPOINTMENT_REMINDER with name, room, time, preparation
+    Service -> Notifications : save APPOINTMENT_REMINDER with name, room, time,\nand the preparation if the test needs it (A2)
     Service -> Reminders : markSent()
   end
 end
@@ -98,9 +101,13 @@ Service --> Job : number delivered
 note right of Job : A failure is logged and the next run tries again.
 
 == Inbox ==
-Patient -> Controller : GET /api/notifications
-Controller -> Service : getInbox(session user id)
-alt Not PATIENT, or another patient's id
+Patient -> Controller : GET /api/notifications[?patientId]
+alt Not PATIENT (E3)
+  Controller --> Patient : 403 (@PreAuthorize)
+else Patient
+  Controller -> Service : getInbox(patientId, or the session user id)
+end
+alt Another patient's id (E2)
   Service --> Controller : ForbiddenOperationException (403)
 else Own inbox
   Service -> Notifications : findByPatientId, newest first

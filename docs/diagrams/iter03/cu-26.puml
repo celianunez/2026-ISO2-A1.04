@@ -39,6 +39,9 @@ note bottom of Manage
   E1: past or cancelled appointment.  E2: the slot breaks a booking rule
   or was taken meanwhile.  E3: the request is no longer pending or the
   answer is empty.  Only admissions staff (403 otherwise).
+  Every rejection is a 400 with the message only: the reason field waits
+  for the BookingRejectedException handler in radio-app (#151 follow-up).
+  The freed slot does not start the CU-15 flow yet: planned for Iteration 5.
 end note
 @enduml
 
@@ -98,7 +101,7 @@ Service -> Rules : check(slot, duration, now, appointmentId)
 Rules -> Config : getAppointmentPolicy, getRoomSchedule
 Rules -> Appointments : existsOverlapExcluding(slot, appointmentId)
 alt A booking rule is broken (E2)
-  Rules --> Controller : BookingRejectedException (400, reason)
+  Rules --> Controller : BookingRejectedException (400, message only)
 else Slot accepted
   Service -> Appointments : moveTo(slot, now): BOOKED again
   alt reschedule
@@ -121,7 +124,7 @@ Service -> Appointments : findForUpdate(appointmentId)
 Service -> Changes : findForUpdate(id)
 Service -> Changes : reject(answer)
 alt Not pending, or blank answer (E3)
-  Service --> Controller : AppointmentChangeRejectedException (400)
+  Service --> Controller : AppointmentChangeRejectedException (400, message only)
 else Rejected
   Service -> Notifications : notify(CHANGE_REQUEST_RESOLVED, answer)
   Service -> Audit : recordInCurrentTransaction(REJECT_CHANGE, ...)
@@ -137,12 +140,13 @@ opt Request still SCHEDULED
   Service -> Requests : markUnscheduled(requestId)
 end
 Service -> Appointments : cancel(): slot freed
+note right of Appointments : CU-15 freed-slot flow: Iteration 5.
 Service -> Notifications : cancelReminder(id)
 Service -> Notifications : notify(APPOINTMENT_CANCELLED, reason)
 Service -> Audit : recordInCurrentTransaction(CANCEL, ...)
 Service --> Controller : AppointmentDto (CANCELLED)
 
-Controller --> Admissions : result, or the error with its reason
+Controller --> Admissions : result, or the error with its message (400 without\nthe reason field until the handler moves to radio-app)
 @enduml
 
 @startuml cu-26-classes
