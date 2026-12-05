@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Record execution · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Record execution</h1>
+        <p id="cu-10-status" class="status" role="status" aria-live="polite">Checking your session…</p>
+        <fieldset id="cu-10-panel" hidden>
+            <legend>Diagnostic requests</legend>
+            <label for="cu-10-queue">Scheduled request</label>
+            <select id="cu-10-queue"></select>
+            <p><button id="cu-10-refresh" type="button" class="secondary">Refresh scheduled requests</button></p>
+            <form id="cu-10-record" hidden>
+                <p id="cu-10-slot"></p>
+                <label for="cu-10-start">Actual start (hospital time)</label>
+                <input id="cu-10-start" type="datetime-local" required>
+                <label for="cu-10-end">Actual end (hospital time)</label>
+                <input id="cu-10-end" type="datetime-local" required>
+                <label for="cu-10-room">Room or equipment used</label>
+                <input id="cu-10-room" required>
+                <label for="cu-10-observations">Observations</label>
+                <textarea id="cu-10-observations"></textarea>
+                <button type="submit">Save execution</button>
+            </form>
+            <form id="cu-10-lookup">
+                <label for="cu-10-request-id">Request ID for a recorded execution</label>
+                <input id="cu-10-request-id" inputmode="numeric" pattern="[1-9][0-9]*" required>
+                <button type="submit">Find execution</button>
+            </form>
+            <section id="cu-10-details" aria-label="Recorded execution" hidden>
+                <h2>Recorded execution</h2>
+                <p id="cu-10-summary"></p>
+                <p id="cu-10-notes"></p>
+                <h3>Incidents</h3>
+                <ul id="cu-10-incidents"></ul>
+                <form id="cu-10-incident">
+                    <label for="cu-10-type">Incident type</label>
+                    <select id="cu-10-type" required>
+                        <option value="">Choose a type</option>
+                        <option value="TECHNICAL">Technical</option>
+                        <option value="CLINICAL">Clinical</option>
+                        <option value="PATIENT_ABSENT">Patient absent</option>
+                    </select>
+                    <label for="cu-10-incident-time">Time (hospital time)</label>
+                    <input id="cu-10-incident-time" type="datetime-local" required>
+                    <label for="cu-10-description">Description</label>
+                    <textarea id="cu-10-description" required></textarea>
+                    <button type="submit">Add incident</button>
+                </form>
+            </section>
+        </fieldset>
+    </main>
+    <script type="module" src="./cu-10.js"></script>
+</body>
+</html>
