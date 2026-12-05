@@ -8,6 +8,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ## [Unreleased]
 
 ### radio-app
+- CU-09-C (#178): add the physician report editor, version history and draft-signing confirmation.
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
 
 ## [0.4.0-alpha.2] - 2026-12-04 — CFG-03 · Alpha 2
