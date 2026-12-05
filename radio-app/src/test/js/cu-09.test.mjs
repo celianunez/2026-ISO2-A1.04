@@ -97,6 +97,16 @@ test('signing uses the exact saved revision, and unsaved edits must be saved and
     assert.equal(page.elements.sign.disabled, true);
 });
 
+test('refreshing the queue retains the selection and updates its report state after a save', async () => {
+    const page = await setup();
+    await page.select();
+    page.input('findings', 'Unsaved findings');
+    await page.elements.refresh.events.click();
+    assert.equal(page.elements.findings.value, 'Unsaved findings');
+    await page.save();
+    assert.match(page.elements.requests.children[1].textContent, /Draft v1/);
+});
+
 test('declining confirmation sends no signing request', async () => {
     const page = await setup({getReport: () => ({report: DRAFT})}, {confirm: () => false});
     await page.select();

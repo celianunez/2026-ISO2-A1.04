@@ -115,7 +115,10 @@ export async function startReportsPage(document, api, {
 
     async function refreshRequests() {
         requests = await api.listRequests();
-        if (selected && !requests.some(item => item.requestId === selected.requestId)) clearDetails();
+        if (selected) {
+            selected = requests.find(item => item.requestId === selected.requestId);
+            if (!selected) clearDetails();
+        }
         renderQueue();
         announce(requests.length ? '' : 'No performed or reported requests.');
     }
