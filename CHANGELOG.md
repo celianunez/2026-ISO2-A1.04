@@ -9,6 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-pacs-adapter
 - New module (iteration 4): `pom.xml` and packages. `IPacsGateway` contract (`findStudies`, `getViewerUrl` with an empty result for an unknown study UID, `getStatus`), `PacsStudyDto`, `PacsStatusDto`, `PacsFailureDto`, `PacsUnavailableException` (#167).
+- CU-24-S (#170): `SimulatedPacsGateway` (fictitious studies per request, viewer URL per study, modes `up` / `unavailable` / `timeout` / `error` via `radio.pacs.simulator.mode` plus the legacy `radio.pacs.simulator.down`), failure log with `lastCheck`, `GET /api/pacs/status` for administrators only, contract test of `IPacsGateway` and simulator, property and web tests (401 / 403).
 
 ### radio-image
 - New module (iteration 4): `pom.xml` and packages. `IImageService` contract (`openViewer`: `AVAILABLE` with the studies and their viewer URLs, `NO_IMAGES` or `PACS_UNAVAILABLE`, never an exception to the UI), `ImageViewerDto`, `ViewerStudyDto`, `ViewerStatus` (#167).
