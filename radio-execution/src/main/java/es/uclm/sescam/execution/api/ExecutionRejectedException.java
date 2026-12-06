@@ -18,9 +18,11 @@ public class ExecutionRejectedException extends DomainException {
         APPOINTMENT_CANCELLED,
         /** The appointment has not started yet. */
         APPOINTMENT_NOT_STARTED,
-        /** The appointment does not belong to the request it is recorded for. */
-        APPOINTMENT_OF_ANOTHER_REQUEST,
-        /** The appointment already has an execution (repeated or concurrent submission). */
+        /**
+         * The appointment already has an execution (repeated or concurrent submission). It takes precedence over
+         * {@link #REQUEST_NOT_SCHEDULED}, which a repeated submission would also meet because the request is already
+         * {@code PERFORMED}.
+         */
         ALREADY_RECORDED
     }
 

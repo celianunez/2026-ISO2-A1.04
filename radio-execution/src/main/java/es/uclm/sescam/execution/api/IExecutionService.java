@@ -18,8 +18,10 @@ public interface IExecutionService {
      * change of status ({@code IRequestService.markPerformed}) and the audit entry are written in one transaction: if
      * one fails, nothing is saved. There is at most one execution per appointment: a repeated or concurrent submission
      * for the same appointment is rejected with {@link ExecutionRejectedException.Reason#ALREADY_RECORDED} and leaves no
-     * second execution, status change or success audit. Late documentation after the slot has ended is allowed while
-     * the request is still {@code SCHEDULED}.
+     * second execution, status change or success audit. {@code ALREADY_RECORDED} takes precedence over
+     * {@code REQUEST_NOT_SCHEDULED}: when the appointment already has an execution, that is the reason given, although
+     * the request is {@code PERFORMED} by then. Late documentation after the slot has ended is allowed while the
+     * request is still {@code SCHEDULED}.
      *
      * @param appointmentId identifier of the appointment, which must belong to a request of the current physician
      * @param data          actual start and end, room or equipment, and observations
