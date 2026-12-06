@@ -19,6 +19,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByPatientIdAndStatusNotAndStartsAtAfterOrderByStartsAtAscIdAsc(
             String patientId, AppointmentStatus excludedStatus, LocalDateTime now);
 
+    /** The newest appointment of a request that is not in the excluded status (D-49: the current one). */
+    Optional<Appointment> findFirstByRequestIdAndStatusNotOrderByIdDesc(long requestId,
+            AppointmentStatus excludedStatus);
+
     /**
      * Reads only the request of an appointment, without loading the appointment into the persistence context: a
      * later {@link #findForUpdate} then returns the state committed when the lock is acquired, not an older copy.

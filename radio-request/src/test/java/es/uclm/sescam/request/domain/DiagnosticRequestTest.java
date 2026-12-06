@@ -55,6 +55,38 @@ class DiagnosticRequestTest {
     }
 
     @Test
+    @DisplayName("9e SCHEDULED → PERFORMED → REPORTED (iteration 4)")
+    void isPerformedAndThenReported() {
+        DiagnosticRequest request = newRequest();
+        request.schedule();
+
+        request.perform();
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.PERFORMED);
+
+        request.report();
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.REPORTED);
+    }
+
+    @Test
+    @DisplayName("9f only a scheduled request is performed and only a performed one is reported")
+    void rejectsPerformAndReportFromTheWrongStatus() {
+        DiagnosticRequest pending = newRequest();
+        assertThatThrownBy(pending::perform).isInstanceOf(IllegalStatusTransitionException.class)
+                .hasMessageContaining("PENDING_APPOINTMENT to PERFORMED");
+        assertThatThrownBy(pending::report).isInstanceOf(IllegalStatusTransitionException.class)
+                .hasMessageContaining("PENDING_APPOINTMENT to REPORTED");
+
+        DiagnosticRequest reported = newRequest();
+        reported.schedule();
+        reported.perform();
+        reported.report();
+        assertThatThrownBy(reported::perform).isInstanceOf(IllegalStatusTransitionException.class);
+        assertThatThrownBy(reported::report).isInstanceOf(IllegalStatusTransitionException.class)
+                .hasMessageContaining("REPORTED to REPORTED");
+        assertThat(reported.getStatus()).isEqualTo(RequestStatus.REPORTED);
+    }
+
+    @Test
     @DisplayName("9d the DTO carries every field")
     void exposesItsFieldsInTheDto() {
         assertThat(newRequest().toDto()).satisfies(dto -> {
