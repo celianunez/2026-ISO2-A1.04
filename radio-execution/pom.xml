@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.5.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>radio-execution</artifactId>
+    <name>SESCAM Radiodiagnostics - exam execution</name>
+    <description>How a test was performed and its incidents (HU-10). Skeleton and contract created by the iteration 4 contracts
+        (#167); the code is CU-10 (George).</description>
+
+    <dependencies>
+        <!-- Owner and status of the request, markPerformed (D-07, D-47). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-request</artifactId>
+        </dependency>
+        <!-- The appointment of the request: room, start and status (D-49). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-scheduling</artifactId>
+        </dependency>
+        <!-- Every execution, incident and read is audited (D-10, D-48). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-audit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

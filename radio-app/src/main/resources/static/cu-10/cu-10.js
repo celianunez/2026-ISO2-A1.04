@@ -1,7 +1,7 @@
 const EXECUTIONS = '/api/executions';
 const INCIDENT_TYPES = Object.freeze({TECHNICAL: 'Technical', CLINICAL: 'Clinical', PATIENT_ABSENT: 'Patient absent'});
 
-// Provisional HTTP adapter until the CU-10-S endpoint and payload examples are available in #173.
+// HTTP endpoints of CU-10-S.
 export function createExecutionApi(request) {
     return {
         listScheduled: () => request(EXECUTIONS + '/scheduled'),
@@ -119,7 +119,7 @@ export async function startExecutionPage(document, api, {
             const actualStart = field('start').value;
             const actualEnd = field('end').value;
             const roomOrEquipment = field('room').value.trim();
-            if (!actualStart || !actualEnd || actualEnd < actualStart || !roomOrEquipment) {
+            if (!actualStart || !actualEnd || actualEnd <= actualStart || !roomOrEquipment) {
                 announce('Enter a room or equipment and valid actual times.', true);
                 return;
             }

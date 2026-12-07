@@ -7,9 +7,36 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-pacs-adapter
+- New module (iteration 4): `pom.xml` and packages. `IPacsGateway` contract (`findStudies`, `getViewerUrl` with an empty result for an unknown study UID, `getStatus`), `PacsStudyDto`, `PacsStatusDto`, `PacsFailureDto`, `PacsUnavailableException` (#167).
+
+### radio-image
+- New module (iteration 4): `pom.xml` and packages. `IImageService` contract (`openViewer`: `AVAILABLE` with the studies and their viewer URLs, `NO_IMAGES` or `PACS_UNAVAILABLE`, never an exception to the UI), `ImageViewerDto`, `ViewerStudyDto`, `ViewerStatus` (#167).
+
+### radio-execution
+- New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
+- CU-10-S (#173): `ExecutionService` records the execution of an appointment, marks the request performed and audits it in one transaction (one execution per appointment, also under concurrent submissions: `ALREADY_RECORDED`), appends audited incidents without changing the status, and returns the execution of a request to its physician (D-47), also once reported. REST `/api/executions` for physicians: `GET /scheduled` (queue), `POST /appointments/{id}`, `POST /{id}/incidents`, `GET /by-request/{id}` (204 without execution); rejections carry `reason` and invalid data `field`. The appointment is read with the lock of D-50, so a move of CU-26 and the recording run one after the other (`ExecutionRescheduleIT`).
+
+### radio-report
+- New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
+
+### radio-request
+- `IRequestService` adds `markPerformed` (`SCHEDULED → PERFORMED`, CU-10) and `markReported` (`PERFORMED → REPORTED`, first signature of CU-09), implemented and audited in the transaction of the caller (iteration 4 contracts, #167).
+
+### radio-scheduling
+- `ISchedulingService` adds the read-only lookups `findCurrentAppointmentByRequestId` and `findAppointmentById` for CU-10 (D-49), implemented by `AppointmentLookupService` and audited (#167).
+- `ISchedulingService` adds `findAppointmentForUpdate` (D-50): the appointment with its row locked until the end of the transaction of the caller, the same lock as the moves and cancellations of CU-26 and CU-01; used by CU-10-S so an appointment that admissions is moving cannot be recorded as performed (#186).
+
 ### radio-app
-- CU-10-C (#172): prepare the physician's execution and incident forms and the lookup of recorded executions.
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
+- CU-10-C (#172): add the physician menu entry, execution and incident forms, and lookup of recorded executions.
+
+### Build
+- Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).
+
+### Documentation
+- D-47 (the assigned physician of a request is the one who prescribed it), D-48 (dependencies of the modules of iteration 4) and D-49 (appointment lookups of `ISchedulingService`); architecture proposal v1.1 (§3, §4.3, §5, §8) and `CONTEXT.md` §3 updated (#167).
+- Architecture proposal: diagram caption, package rule without hyphens, number of modules in §2 and §7, and the D-46 note of CU-02-S (#159).
 
 ## [0.4.0-alpha.2] - 2026-12-04 — CFG-03 · Alpha 2
 
@@ -33,7 +60,7 @@ Second alpha and architecture baseline (D-16): appointment booking without overl
 - Document CU-26 in `docs/diagrams/iter03/cu-26.puml` (with PNG): analysis (robustness, D-33), sequence of the server (reschedule and accept with the locks and checks of `BookingRules`, reject, cancel; main flow, A1–A3, E1–E3) and design classes of `radio-scheduling`, as implemented in #153 and its second part (#137, #139).
 
 ### radio-notification
-- CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
+- CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (D-46).
 - Document CU-02 in `docs/diagrams/iter03/cu-02.puml` (with PNG): analysis (robustness, D-33), sequence (messages and reminders in the caller's transaction, the timer, the inbox; main flow, A1, E1, E2) and design classes of `radio-notification`, as merged in #146 (#141, #142).
 
 ### radio-jobs

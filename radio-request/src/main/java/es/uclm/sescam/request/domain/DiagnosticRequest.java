@@ -98,6 +98,16 @@ public class DiagnosticRequest {
         move(RequestStatus.SCHEDULED, RequestStatus.PENDING_APPOINTMENT);
     }
 
+    /** Its execution has been recorded (CU-10): {@code SCHEDULED → PERFORMED}. */
+    public void perform() {
+        move(RequestStatus.SCHEDULED, RequestStatus.PERFORMED);
+    }
+
+    /** The first version of its report has been signed (CU-09): {@code PERFORMED → REPORTED}. */
+    public void report() {
+        move(RequestStatus.PERFORMED, RequestStatus.REPORTED);
+    }
+
     private void move(RequestStatus from, RequestStatus to) {
         if (status != from) {
             throw new IllegalStatusTransitionException(id == null ? 0L : id, status, to);

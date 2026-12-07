@@ -23,9 +23,9 @@
                 <label for="cu-10-end">Actual end (hospital time)</label>
                 <input id="cu-10-end" type="datetime-local" required>
                 <label for="cu-10-room">Room or equipment used</label>
-                <input id="cu-10-room" required>
+                <input id="cu-10-room" maxlength="128" required>
                 <label for="cu-10-observations">Observations</label>
-                <textarea id="cu-10-observations"></textarea>
+                <textarea id="cu-10-observations" maxlength="2000"></textarea>
                 <button type="submit">Save execution</button>
             </form>
             <form id="cu-10-lookup">
@@ -50,7 +50,7 @@
                     <label for="cu-10-incident-time">Time (hospital time)</label>
                     <input id="cu-10-incident-time" type="datetime-local" required>
                     <label for="cu-10-description">Description</label>
-                    <textarea id="cu-10-description" required></textarea>
+                    <textarea id="cu-10-description" maxlength="1000" required></textarea>
                     <button type="submit">Add incident</button>
                 </form>
             </section>

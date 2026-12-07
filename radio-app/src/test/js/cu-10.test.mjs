@@ -151,3 +151,12 @@ test('the provisional transport maps all execution operations through the suppli
         ['/api/executions/20/incidents', {method: 'POST', body: {type: 'TECHNICAL'}}],
     ]);
 });
+
+test('rejects equal start and end times before submitting', async () => {
+    const page = await setup();
+    page.select();
+    page.elements.end.value = SAVED.actualStart;
+    await page.submit('record');
+    assert.deepEqual(page.calls, [['listScheduled']]);
+    assert.match(page.elements.status.textContent, /valid actual times/);
+});
