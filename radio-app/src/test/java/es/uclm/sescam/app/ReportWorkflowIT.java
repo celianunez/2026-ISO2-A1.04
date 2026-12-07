@@ -62,12 +62,23 @@ class ReportWorkflowIT {
                         "actualEnd", SLOT_START.plusMinutes(10).toString(), "roomOrEquipment", "RX-1"))))
                 .andExpect(status().isCreated());
 
+        assertReportSummary(requestId, "NONE", null);
         String path = "/api/reports/by-request/" + requestId;
         mvc.perform(get(path)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.execution.roomOrEquipment").value("RX-1"));
         JsonNode draft = saveDraft(path, "Initial findings");
         JsonNode current = saveDraft(path, "Reviewed findings");
+        assertReportSummary(requestId, "DRAFT", 1);
         String sign = "/api/reports/" + current.get("reportId").asLong() + "/sign";
+        String otherPhysician = "cu09-other-physician";
+
+        mvc.perform(put(path + "/draft").with(user(otherPhysician).roles("PHYSICIAN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("findings", "Rejected change", "conclusion", ""))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(sign).with(user(otherPhysician).roles("PHYSICIAN")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(signature(current)))
+                .andExpect(status().isForbidden());
 
         mvc.perform(post(sign).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(signature(draft))).andExpect(status().isBadRequest())
@@ -78,11 +89,26 @@ class ReportWorkflowIT {
                 .content(signature(current))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SIGNED"));
         assertThat(requests.findById(requestId).orElseThrow().getStatus()).isEqualTo(RequestStatus.REPORTED);
+        assertReportSummary(requestId, "SIGNED", 1);
         mvc.perform(get(path)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.report.findings").value("Reviewed findings"))
                 .andExpect(jsonPath("$.execution.roomOrEquipment").value("RX-1"));
         mvc.perform(get("/api/notifications").with(user(PATIENT).roles("PATIENT")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].type").value("REPORT_AVAILABLE"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("REPORT_AVAILABLE"));
+    }
+
+    private void assertReportSummary(long requestId, String status, Integer version) throws Exception {
+        var response = mvc.perform(get("/api/reports/requests"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].requestId").value(requestId))
+                .andExpect(jsonPath("$[0].status").value(status));
+        if (version == null) {
+            response.andExpect(jsonPath("$[0].version").doesNotExist());
+        } else {
+            response.andExpect(jsonPath("$[0].version").value(version));
+        }
     }
 
     private JsonNode saveDraft(String path, String findings) throws Exception {

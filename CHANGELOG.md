@@ -36,6 +36,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).
 
 ### Documentation
+- Document CU-10 in `docs/diagrams/iter04/cu-10.puml` (with PNG): analysis (robustness, D-33), sequence of the server (queue, recording with the appointment lock of D-50 and the unique appointment, incidents, lookup; main flow, A1–A3, E1–E4) and design classes of `radio-execution`, as merged in #186 and #180 (#171).
 - D-47 (the assigned physician of a request is the one who prescribed it), D-48 (dependencies of the modules of iteration 4) and D-49 (appointment lookups of `ISchedulingService`); architecture proposal v1.1 (§3, §4.3, §5, §8) and `CONTEXT.md` §3 updated (#167).
 - Architecture proposal: diagram caption, package rule without hyphens, number of modules in §2 and §7, and the D-46 note of CU-02-S (#159).
 

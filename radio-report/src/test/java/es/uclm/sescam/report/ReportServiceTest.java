@@ -4,6 +4,8 @@ import es.uclm.sescam.audit.api.AuditResult;
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.ForbiddenOperationException;
 import es.uclm.sescam.common.api.NotFoundException;
+import es.uclm.sescam.common.api.Role;
+import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.execution.api.IExecutionService;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.notification.api.NotificationType;
@@ -51,6 +53,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -71,6 +74,7 @@ class ReportServiceTest {
     private static final long REQUEST_ID = 7L;
     private static final String PHYSICIAN = "DEMO-PHYSICIAN";
     private static final String PATIENT = "DEMO-PATIENT-001";
+    private static final String RESOURCE = "patient/" + PATIENT + "/report/" + REQUEST_ID;
     private static final ReportContent FINDINGS = new ReportContent("Fictitious findings", "");
 
     @SpringBootConfiguration
@@ -161,6 +165,59 @@ class ReportServiceTest {
                 .satisfies(error -> assertThat(error.reason()).isEqualTo(ReportRejectedException.Reason.NO_DRAFT));
         assertThat(reports.getVersions(REQUEST_ID)).hasSize(1);
         verify(notifications).notify(eq(PATIENT), eq(NotificationType.REPORT_AVAILABLE), anyString());
+    }
+
+    @Test
+    void rejectsDraftAndSignatureForAScheduledRequest() throws Exception {
+        requestIs(RequestStatus.SCHEDULED);
+
+        mvc.perform(put("/api/reports/by-request/{id}/draft", REQUEST_ID)
+                .with(user(PHYSICIAN).roles("PHYSICIAN")).with(csrf())
+                .contentType("application/json").content("{\"findings\":\"Fictitious findings\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("REQUEST_NOT_PERFORMED"));
+        mvc.perform(post("/api/reports/{id}/sign", REQUEST_ID)
+                .with(user(PHYSICIAN).roles("PHYSICIAN")).with(csrf())
+                .contentType("application/json").content("{\"draftId\":42,\"expectedRevision\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("REQUEST_NOT_PERFORMED"));
+
+        assertThat(versions.count()).isZero();
+        verify(requests, never()).markReported(REQUEST_ID);
+        verifyNoInteractions(notifications, audit);
+    }
+
+    @Test
+    void rejectsAndAuditsWritesByAnotherPhysicianWithoutChangingTheDraft() {
+        var draft = reports.saveDraft(REQUEST_ID, FINDINGS);
+        String otherPhysicianId = "DEMO-OTHER";
+        UserRef otherPhysician = new UserRef(otherPhysicianId, otherPhysicianId, Role.PHYSICIAN);
+        signInAs(otherPhysicianId);
+
+        assertThatThrownBy(() -> reports.saveDraft(REQUEST_ID, new ReportContent("Rejected change", "")))
+                .isInstanceOf(ForbiddenOperationException.class);
+        assertThatThrownBy(() -> reports.sign(draft.reportId(), draft.draftId().orElseThrow(), draft.revision()))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verify(audit).record(otherPhysician, "SAVE_DRAFT", RESOURCE, AuditResult.FAILURE);
+        verify(audit).record(otherPhysician, "SIGN", RESOURCE, AuditResult.FAILURE);
+        verify(audit, never()).recordInCurrentTransaction(eq(otherPhysician), anyString(), eq(RESOURCE));
+        verify(requests, never()).markReported(REQUEST_ID);
+        verifyNoInteractions(notifications);
+        signInAs(PHYSICIAN);
+        assertThat(versions.count()).isEqualTo(1);
+        assertThat(reports.getReport(REQUEST_ID)).contains(draft);
+        assertThat(reports.getVersions(REQUEST_ID)).isEmpty();
+    }
+
+    @Test
+    void auditsASuccessfulDraftSaveAndReportRead() {
+        var saved = reports.saveDraft(REQUEST_ID, FINDINGS);
+        assertThat(reports.getReport(REQUEST_ID)).contains(saved);
+
+        UserRef physician = new UserRef(PHYSICIAN, PHYSICIAN, Role.PHYSICIAN);
+        verify(audit).recordInCurrentTransaction(physician, "SAVE_DRAFT", RESOURCE);
+        verify(audit).record(physician, "READ", RESOURCE);
     }
 
     @Test

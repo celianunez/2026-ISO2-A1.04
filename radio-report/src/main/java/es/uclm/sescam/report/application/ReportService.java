@@ -33,6 +33,7 @@ import java.util.stream.IntStream;
 import static es.uclm.sescam.report.api.ReportRejectedException.Reason.NO_DRAFT;
 import static es.uclm.sescam.report.api.ReportRejectedException.Reason.REQUEST_NOT_PERFORMED;
 
+/** CU-09 report operations. The report ID is the request ID, so saves and signatures share the same lock key. */
 @Service
 public class ReportService implements IReportService {
 
