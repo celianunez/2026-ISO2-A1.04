@@ -239,7 +239,7 @@ class ExecutionsTest {
     void concurrentSubmissionsRecordOneExecution() throws Exception {
         CyclicBarrier together = new CyclicBarrier(2);
         AppointmentDto appointment = appointment(AppointmentStatus.BOOKED, SLOT_START);
-        when(scheduling.findAppointmentById(APPOINTMENT_ID)).thenAnswer(invocation -> {
+        when(scheduling.findAppointmentForUpdate(APPOINTMENT_ID)).thenAnswer(invocation -> {
             together.await(5, TimeUnit.SECONDS);
             return Optional.of(appointment);
         });
@@ -343,7 +343,7 @@ class ExecutionsTest {
     @Test
     @DisplayName("8 · E3: an unknown appointment or request is 404 and nothing changes")
     void unknownAppointmentOrRequestIsNotFound() throws Exception {
-        when(scheduling.findAppointmentById(99)).thenReturn(Optional.empty());
+        when(scheduling.findAppointmentForUpdate(99)).thenReturn(Optional.empty());
         mvc.perform(post(ROOT + "/appointments/99").with(physician()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(validBody()))
                 .andExpect(status().isNotFound());
@@ -577,7 +577,7 @@ class ExecutionsTest {
     }
 
     private void givenAppointment(AppointmentStatus status, LocalDateTime startsAt) {
-        when(scheduling.findAppointmentById(APPOINTMENT_ID)).thenReturn(Optional.of(appointment(status, startsAt)));
+        when(scheduling.findAppointmentForUpdate(APPOINTMENT_ID)).thenReturn(Optional.of(appointment(status, startsAt)));
     }
 
     private static RequestDto request(long id, RequestStatus status, String physicianId) {

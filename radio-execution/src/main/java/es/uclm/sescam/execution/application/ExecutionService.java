@@ -49,6 +49,10 @@ import static es.uclm.sescam.execution.api.ExecutionRejectedException.Reason.REQ
  * (D-09), and then that the current user prescribed the request (D-47); a denied access is audited as a
  * {@link AuditResult#FAILURE} in its own transaction, so the rollback of the operation does not remove it.
  *
+ * <p>{@code registerExecution} reads the appointment with {@code ISchedulingService.findAppointmentForUpdate} (D-50):
+ * its row stays locked until commit, so admissions cannot move or cancel it between the checks and the commit, and
+ * an execution is never recorded for an appointment that has just been moved to a later slot.
+ *
  * <p>Writes are audited with {@link IAuditService#recordInCurrentTransaction} (D-45): the execution, the change of
  * status of the request and their audit entries commit or roll back together. Reads are audited with
  * {@link IAuditService#record}.
@@ -102,7 +106,8 @@ public class ExecutionService implements IExecutionService {
     @Transactional
     public ExecutionDto registerExecution(long appointmentId, ExecutionData data) {
         UserRef physician = physician();
-        AppointmentDto appointment = scheduling.findAppointmentById(appointmentId)
+        // Locked until commit (D-50): a move or cancellation of CU-26 / CU-01 waits, or has committed and is seen here.
+        AppointmentDto appointment = scheduling.findAppointmentForUpdate(appointmentId)
                 .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"));
         RequestDto request = requests.findById(appointment.requestId())
                 .orElseThrow(() -> new NotFoundException("Request " + appointment.requestId() + " was not found"));

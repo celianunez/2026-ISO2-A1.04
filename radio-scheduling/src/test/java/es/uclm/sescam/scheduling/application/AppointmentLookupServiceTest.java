@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -105,5 +106,19 @@ class AppointmentLookupServiceTest {
         assertThat(lookups.findById(17L)).map(AppointmentDto::changeRequest).contains(Optional.empty());
         assertThat(lookups.findById(99L)).isEmpty();
         verify(audit, org.mockito.Mockito.times(2)).record(null, "READ", "patient/DEMO-PATIENT-001/appointment/17");
+    }
+
+    @Test
+    @DisplayName("D-50: the locking lookup reads with the lock of the repository, in any status, and audits the read")
+    void findsAnAppointmentForUpdate() {
+        Appointment booked = appointment(17L, AppointmentStatus.BOOKED);
+        when(appointments.findForUpdate(17L)).thenReturn(Optional.of(booked));
+        when(changes.findFirstByAppointmentIdOrderByIdDesc(17L)).thenReturn(Optional.empty());
+        when(appointments.findForUpdate(99L)).thenReturn(Optional.empty());
+
+        assertThat(lookups.findForUpdate(17L)).map(AppointmentDto::status).contains(AppointmentStatus.BOOKED);
+        assertThat(lookups.findForUpdate(99L)).isEmpty();
+        verify(appointments, never()).findById(anyLong());
+        verify(audit).record(null, "READ", "patient/DEMO-PATIENT-001/appointment/17");
     }
 }
