@@ -12,6 +12,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-image
 - New module (iteration 4): `pom.xml` and packages. `IImageService` contract (`openViewer`: `AVAILABLE` with the studies and their viewer URLs, `NO_IMAGES` or `PACS_UNAVAILABLE`, never an exception to the UI), `ImageViewerDto`, `ViewerStudyDto`, `ViewerStatus` (#167).
+- CU-25-S: `ImageService` implements `IImageService` (only the assigned physician of a performed or reported request, D-47; every access audited as a `READ`, a denied one as a failure; the PACS through `IPacsGateway`, whose failure or absence is `PACS_UNAVAILABLE`, never an error); `ImageController` with `GET /api/images/viewer/{requestId}` (physicians) (#176).
 
 ### radio-execution
 - New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
