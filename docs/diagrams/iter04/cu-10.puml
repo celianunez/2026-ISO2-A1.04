@@ -1,0 +1,262 @@
+@startuml cu-10-analysis
+title CU-10 - Record the execution of the test and its incidents (analysis)
+left to right direction
+
+actor Physician
+boundary "Record execution page" as Page
+boundary "Authenticated session (CU-20)" as Session
+control "Record the execution" as Record
+entity "Execution" as Execution
+entity "Incident" as Incident
+entity "Diagnostic request (CU-06)" as Request
+entity "Appointment (CU-13, CU-26)" as Appointment
+entity "Audit entry" as Audit
+
+Physician --> Page : chooses a scheduled request, enters the\nactual times, room and observations; adds incidents
+Page --> Record : queue, record, find by request, add incident
+Record --> Session : checks PHYSICIAN
+Record --> Request : the physician prescribed it (D-47);\nSCHEDULED; marks it PERFORMED (D-07)
+Record --> Appointment : current appointment for the queue (D-49);\nlocked while recording (D-50): not cancelled, started
+Record --> Execution : one per appointment
+Record --> Incident : appended, never deleted
+Record --> Audit : every write and read; denied access as FAILURE
+Execution "1" -- "0..*" Incident : has
+
+note bottom of Record
+  Main flow: the execution, the PERFORMED status and the audit entry
+  commit together (D-45); late documentation is allowed while SCHEDULED.
+  A1: an incident (technical, clinical, patient absent) does not change the status.
+  A2: the physician does not confirm: nothing is saved.
+  A3: the execution of a request with its incidents, also once REPORTED (CU-09).
+  E1: request not SCHEDULED, appointment cancelled or not started, or already
+  recorded (ALREADY_RECORDED first, also for concurrent submissions).
+  E2: invalid data (the field is returned).  E3: unknown (404) or another
+  physician's request (403, audited).  E4: no session (401), not a physician (403).
+end note
+@enduml
+
+@startuml cu-10-sequence
+title CU-10-S - Record an execution, add an incident, find the execution
+hide footbox
+autonumber
+
+actor Physician
+boundary "cu-10 page" as Page
+boundary "ExecutionController" as Controller
+control "ExecutionService" as Service
+participant "Scheduling API" as Scheduling
+participant "Request API" as Requests
+database "Execution store" as Executions
+database "Incident store" as Incidents
+participant "Audit API" as Audit
+
+note over Controller, Service
+  @PreAuthorize PHYSICIAN on the controller, checked again in the service
+  (D-09). Each write is one transaction; writes are audited with
+  recordInCurrentTransaction (D-45), reads and denials with record.
+end note
+
+== Queue (step 1) ==
+Physician -> Page : opens Record execution
+Page -> Controller : GET /api/executions/scheduled
+Controller -> Service : listScheduled()
+Service -> Requests : find(status SCHEDULED)\n(only the physician's, audited by radio-request)
+loop each request
+  Service -> Scheduling : findCurrentAppointmentByRequestId (D-49)
+end
+Service --> Page : requests with their current appointment, by start
+
+== Record the execution (steps 2-6) ==
+Physician -> Page : actual start and end, room or equipment, observations
+Page -> Page : end after start, room present; confirm (A2: nothing is sent)
+Page -> Controller : POST /api/executions/appointments/{id}
+Controller -> Service : registerExecution(appointmentId, data)
+Service -> Scheduling : findAppointmentForUpdate(id) (D-50)
+note right of Scheduling
+  Row lock until commit, the same as the moves and cancellations of
+  CU-26 and CU-01: a move in progress makes this call wait, and a
+  move that committed first is seen here (ExecutionRescheduleIT).
+end note
+Service -> Requests : findById(requestId)
+alt Unknown appointment or request (E3)
+  Service --> Controller : NotFoundException (404)
+else Another physician's request (E3, D-47)
+  Service -> Audit : record(CREATE, .../execution, FAILURE)
+  Service --> Controller : ForbiddenOperationException (403)
+end
+Service -> Executions : existsByAppointmentId
+alt Already recorded, or not SCHEDULED, cancelled, not started (E1)
+  Service --> Controller : ExecutionRejectedException(reason) (400)
+else Invalid data (E2)
+  Service --> Controller : InvalidExecutionException(field) (400)
+else Accepted
+  Service -> Executions : saveAndFlush(execution)
+  note right of Executions
+    Unique appointment_id: a concurrent submission that loses
+    the race is ALREADY_RECORDED and rolls back.
+  end note
+  Service -> Requests : markPerformed(requestId) (SCHEDULED -> PERFORMED)
+  Service -> Audit : recordInCurrentTransaction(CREATE,\npatient/<pid>/request/<rid>/execution/<id>)
+  Service --> Controller : ExecutionDto (201)
+end
+Controller --> Page : execution, or the error with its reason / field
+
+== Add an incident (A1) ==
+Physician -> Page : type, time, description
+Page -> Controller : POST /api/executions/{id}/incidents
+Controller -> Service : registerIncident(executionId, data)
+Service -> Executions : findById (404 if unknown)
+Service -> Requests : findById: the physician prescribed it (403 and FAILURE audit)
+Service -> Incidents : saveAndFlush(incident) (type, time not in the future, description)
+Service -> Audit : recordInCurrentTransaction(CREATE, .../execution/<id>/incident/<iid>)
+Service --> Page : IncidentDto (201); the status of the request does not change
+
+== Find the execution of a request (A3, also CU-09) ==
+Physician -> Page : request id
+Page -> Controller : GET /api/executions/by-request/{requestId}
+Controller -> Service : getExecution(requestId)
+Service -> Requests : findById (404; 403 and FAILURE audit)
+Service -> Executions : findFirstByRequestIdOrderByIdDesc
+alt Found (PERFORMED or REPORTED)
+  Service -> Audit : record(READ, .../execution/<id>)
+  Service --> Page : 200 ExecutionDto with its incidents
+else No execution yet
+  Service --> Page : 204 (not audited: no clinical data read)
+end
+@enduml
+
+@startuml cu-10-classes
+title CU-10-S - Design classes (radio-execution)
+hide empty members
+skinparam classAttributeIconSize 0
+
+package api {
+  interface IExecutionService {
+    +registerExecution(appointmentId, data): ExecutionDto
+    +registerIncident(executionId, data): IncidentDto
+    +getExecution(requestId): Optional<ExecutionDto>
+  }
+  class ExecutionData <<record>> {
+    actualStart: LocalDateTime
+    actualEnd: LocalDateTime
+    roomOrEquipment: String
+    observations: String
+  }
+  class IncidentData <<record>> {
+    type: IncidentType
+    occurredAt: LocalDateTime
+    description: String
+  }
+  class ExecutionDto <<record>>
+  class IncidentDto <<record>>
+  enum IncidentType {
+    TECHNICAL
+    CLINICAL
+    PATIENT_ABSENT
+  }
+  class ExecutionRejectedException {
+    +reason(): Reason
+  }
+  enum "ExecutionRejectedException.Reason" as Reason {
+    REQUEST_NOT_SCHEDULED
+    APPOINTMENT_CANCELLED
+    APPOINTMENT_NOT_STARTED
+    ALREADY_RECORDED
+  }
+  class InvalidExecutionException {
+    +field(): String
+  }
+}
+
+package web {
+  class ExecutionController {
+    +scheduled(): List<ScheduledRequestView>
+    +record(appointmentId, ExecutionData): ExecutionDto
+    +incident(executionId, IncidentData): IncidentDto
+    +byRequest(requestId): ResponseEntity<ExecutionDto>
+  }
+}
+
+package application {
+  class ExecutionService {
+    +listScheduled(): List<ScheduledRequestView>
+    +registerExecution(appointmentId, data): ExecutionDto
+    +registerIncident(executionId, data): IncidentDto
+    +getExecution(requestId): Optional<ExecutionDto>
+    -requireOwner(physician, request, action, resource)
+    -validate(data, now)
+  }
+  class ScheduledRequestView <<record>> {
+    requestId: long
+    appointmentId: long
+    testTypeCode: String
+    patientId: String
+    slot: SlotDto
+  }
+}
+
+package domain {
+  class Execution {
+    -requestId: long
+    -appointmentId: long {unique}
+    -actualStart: LocalDateTime
+    -actualEnd: LocalDateTime
+    -roomOrEquipment: String
+    -observations: String
+    -physicianId: String
+    -recordedAt: Instant
+    +{static} record(...): Execution
+    +addIncident(type, occurredAt, description, recordedBy, recordedAt): Incident
+  }
+  class Incident {
+    -type: IncidentType
+    -occurredAt: LocalDateTime
+    -description: String
+    -recordedBy: String
+    -recordedAt: Instant
+  }
+}
+
+package infrastructure {
+  interface ExecutionRepository {
+    +existsByAppointmentId(appointmentId): boolean
+    +findFirstByRequestIdOrderByIdDesc(requestId): Optional<Execution>
+  }
+  interface IncidentRepository
+}
+
+package "other modules (api only)" as others {
+  interface ISchedulingService {
+    +findCurrentAppointmentByRequestId(requestId)
+    +findAppointmentForUpdate(appointmentId)
+  }
+  interface IRequestService {
+    +find(filter)
+    +findById(requestId)
+    +markPerformed(requestId)
+  }
+  interface IAuditService {
+    +record(user, action, resource, result)
+    +recordInCurrentTransaction(user, action, resource)
+  }
+}
+
+ExecutionController --> ExecutionService
+ExecutionService ..|> IExecutionService
+ExecutionService --> ExecutionRepository
+ExecutionService --> IncidentRepository
+ExecutionService --> ISchedulingService : D-49, D-50
+ExecutionService --> IRequestService : D-07, D-47
+ExecutionService --> IAuditService : D-10, D-45
+ExecutionService ..> ExecutionRejectedException : throws
+ExecutionService ..> InvalidExecutionException : throws
+ExecutionRejectedException --> Reason
+Execution "1" *-- "0..*" Incident
+Incident --> IncidentType
+ExecutionRepository ..> Execution
+IncidentRepository ..> Incident
+IExecutionService ..> ExecutionData
+IExecutionService ..> IncidentData
+IExecutionService ..> ExecutionDto
+IExecutionService ..> IncidentDto
+@enduml
