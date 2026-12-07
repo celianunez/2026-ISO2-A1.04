@@ -16,8 +16,11 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-report
 - `IReportService` adds `getPatientHistory` and `getPatientReport` for CU-03 (only signed versions, patient of the session, D-56), with `HistoryFilter`, `PatientTestDto`, `ReportAvailability` and `InvalidHistoryFilterException`, as default methods until CU-03-S (D-57) (iteration 5 contracts, #194).
 
+### radio-execution
+- `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
+
 ### Documentation
-- D-51 to D-57 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
+- D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
 
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 

@@ -222,9 +222,10 @@ public interface ISchedulingService {
     // ----- Iteration 5 contracts (#194). Default methods until their use case implements them in SchedulingFacade. ---
 
     /**
-     * Returns the appointments of a day that are not cancelled, in time order, for the daily worklist (CU-14,
-     * admissions), as they are at the moment of the call. The client groups them by room and professional. Added by
-     * the iteration 5 contracts (D-52).
+     * Returns the appointments of a day in time order, for the daily worklist (CU-14, admissions), as they are at the
+     * moment of the call, including the cancelled ones with their status, so that <i>Refresh</i> shows the
+     * cancellations made since the list was loaded (A2 of CU-14); {@link #reassign} still rejects a cancelled
+     * appointment. The client groups them by room and professional. Added by the iteration 5 contracts (D-52).
      *
      * @param date   the day
      * @param filter room or equipment and professional; {@link WorklistFilter#all()} for none
