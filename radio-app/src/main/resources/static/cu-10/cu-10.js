@@ -78,7 +78,7 @@ export async function startExecutionPage(document, api, {
         try {
             await task();
         } catch (error) {
-            if (error.status === 401 || error.status === 403) {
+            if (error.status === 401) {
                 panel.hidden = true;
                 scheduled = [];
                 renderQueue();
@@ -143,7 +143,6 @@ export async function startExecutionPage(document, api, {
                 announce('Enter a valid request ID.', true);
                 return;
             }
-            renderExecution();
             const found = await api.findExecution(requestId);
             queue.value = '';
             resetRecord();

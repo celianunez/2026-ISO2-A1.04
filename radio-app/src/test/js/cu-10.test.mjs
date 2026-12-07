@@ -137,7 +137,26 @@ test('a stale or ineligible appointment rejected by the server stays in the queu
     assert.equal(page.elements.details.hidden, true);
 });
 
-test('the provisional transport maps all execution operations through the supplied request function', async () => {
+test('a forbidden execution lookup keeps the physician queue and unfinished form', async () => {
+    const page = await setup({findExecution: () => {
+        throw Object.assign(new Error('This request belongs to another physician'), {status: 403});
+    }});
+    page.select();
+    page.elements['request-id'].value = '42';
+    await page.submit('lookup');
+
+    assert.deepEqual(page.calls.at(-1), ['findExecution', '42']);
+    assert.equal(page.elements.status.role, 'alert');
+    assert.equal(page.elements.status.textContent, 'This request belongs to another physician');
+    assert.equal(page.elements.panel.hidden, false);
+    assert.equal(page.elements.queue.children.length, 2);
+    assert.equal(page.elements.queue.value, String(SCHEDULED.requestId));
+    assert.equal(page.elements.record.hidden, false);
+    assert.equal(page.elements.observations.value, SAVED.observations);
+    assert.equal(page.elements.details.hidden, true);
+});
+
+test('the transport maps all execution operations through the supplied request function', async () => {
     const calls = [];
     const api = createExecutionApi((...args) => calls.push(args));
     await api.listScheduled();
