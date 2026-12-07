@@ -15,6 +15,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-execution
 - New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
+- CU-10-S (#173): `ExecutionService` records the execution of an appointment, marks the request performed and audits it in one transaction (one execution per appointment, also under concurrent submissions: `ALREADY_RECORDED`), appends audited incidents without changing the status, and returns the execution of a request to its physician (D-47), also once reported. REST `/api/executions` for physicians: `GET /scheduled` (queue), `POST /appointments/{id}`, `POST /{id}/incidents`, `GET /by-request/{id}` (204 without execution); rejections carry `reason` and invalid data `field`. The appointment is read with the lock of D-50, so a move of CU-26 and the recording run one after the other (`ExecutionRescheduleIT`).
 
 ### radio-report
 - New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
@@ -24,6 +25,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-scheduling
 - `ISchedulingService` adds the read-only lookups `findCurrentAppointmentByRequestId` and `findAppointmentById` for CU-10 (D-49), implemented by `AppointmentLookupService` and audited (#167).
+- `ISchedulingService` adds `findAppointmentForUpdate` (D-50): the appointment with its row locked until the end of the transaction of the caller, the same lock as the moves and cancellations of CU-26 and CU-01; used by CU-10-S so an appointment that admissions is moving cannot be recorded as performed (#186).
 
 ### radio-app
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
