@@ -30,6 +30,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `ISchedulingService` adds `findAppointmentForUpdate` (D-50): the appointment with its row locked until the end of the transaction of the caller, the same lock as the moves and cancellations of CU-26 and CU-01; used by CU-10-S so an appointment that admissions is moving cannot be recorded as performed (#186).
 
 ### radio-app
+- CU-09-C (#178): add the physician menu entry, report editor, version history, draft signing and DICOM viewer access.
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
 - CU-10-C (#172): add the physician menu entry, execution and incident forms, and lookup of recorded executions.
 
