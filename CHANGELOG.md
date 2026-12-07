@@ -32,8 +32,10 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-app
 - CU-09-C (#178): add the physician menu entry, report editor, version history, draft signing and DICOM viewer access.
+- CU-25-C (#175): `static/cu-25/cu-25.js` opens the DICOM viewer from the report page of CU-09: the physician chooses among several studies, and gets a clear message for no images, PACS unavailable, another physician's request (403) or an unknown one (404); only http(s) viewer addresses are linked, and the report text is never touched.
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
 - CU-10-C (#172): add the physician menu entry, execution and incident forms, and lookup of recorded executions.
+- CU-24-C (#169): RIS/PACS integration status page (`static/cu-24/`) for administrators (connection state, last check, latest failures), mirroring the HCE status page of CU-21; menu entry and UI tests with `node --test`.
 
 ### Build
 - Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).

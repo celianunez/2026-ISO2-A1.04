@@ -27,7 +27,7 @@ function textItem(document, value) {
 }
 
 export async function startReportsPage(document, api, {
-    requireUser, confirm = message => globalThis.confirm(message),
+    requireUser, confirm = message => globalThis.confirm(message), createImageViewer,
 } = {}) {
     const field = name => document.getElementById('cu-09-' + name);
     const panel = field('panel');
@@ -36,7 +36,10 @@ export async function startReportsPage(document, api, {
     const findings = field('findings');
     const conclusion = field('conclusion');
     const sign = field('sign');
-    const viewer = field('viewer');
+    // The viewer of the images (CU-25-C) is in static/cu-25/cu-25.js; the page only gives it its elements.
+    const images = createImageViewer(document, api, {
+        button: field('view-images'), link: field('viewer'), status: field('images-status'), list: field('studies'),
+    });
     let requests = [];
     let selected;
     let report;
@@ -77,12 +80,6 @@ export async function startReportsPage(document, api, {
         updateSign();
     }
 
-    function clearViewer() {
-        viewer.hidden = true;
-        viewer.removeAttribute('href');
-        field('images-status').textContent = '';
-    }
-
     function clearDetails() {
         selected = undefined;
         detail.hidden = true;
@@ -90,7 +87,7 @@ export async function startReportsPage(document, api, {
         field('execution').textContent = '';
         field('incidents').replaceChildren();
         renderReport(null);
-        clearViewer();
+        images.clear();
     }
 
     async function run(task) {
@@ -189,18 +186,7 @@ export async function startReportsPage(document, api, {
     }));
 
     field('view-images').addEventListener('click', () => run(async () => {
-        if (!selected) return;
-        clearViewer();
-        const result = await api.getViewer(selected.requestId);
-        if (result.status === 'NO_IMAGES' || result.status === 'PACS_UNAVAILABLE') {
-            field('images-status').textContent = result.status === 'NO_IMAGES'
-                ? 'No images are available for this request.' : 'The PACS is unavailable. You can continue editing.';
-            return;
-        }
-        const url = new URL(result.viewerUrl, document.baseURI);
-        if (!['http:', 'https:'].includes(url.protocol)) throw new Error('The viewer URL is invalid.');
-        viewer.href = url.href;
-        viewer.hidden = false;
+        if (selected) await images.open(selected.requestId);
     }));
 
     await run(async () => {
@@ -211,6 +197,6 @@ export async function startReportsPage(document, api, {
 }
 
 if (typeof document !== 'undefined') {
-    import('../js/api.js').then(({request, requireUser}) =>
-        startReportsPage(document, createReportsApi(request), {requireUser}));
+    Promise.all([import('../js/api.js'), import('../cu-25/cu-25.js')]).then(([{request, requireUser}, {createImageViewer}]) =>
+        startReportsPage(document, createReportsApi(request), {requireUser, createImageViewer}));
 }

@@ -6,6 +6,9 @@ const source = await readFile(new URL('../../main/resources/static/cu-09/cu-09.j
 const {startReportsPage, createReportsApi} = await import(
     'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 );
+// The viewer of CU-25-C is injected into the page, as in the browser (a data: module cannot import by path).
+const viewerSource = await readFile(new URL('../../main/resources/static/cu-25/cu-25.js', import.meta.url), 'utf8');
+const {createImageViewer} = await import('data:text/javascript;base64,' + Buffer.from(viewerSource).toString('base64'));
 
 const REQUEST = {requestId: 7, testTypeCode: 'RX-THORAX', status: 'NONE'};
 const DRAFT = {reportId: 20, draftId: 31, version: 1, revision: 11, status: 'DRAFT',
@@ -28,9 +31,9 @@ class Element {
 async function setup(overrides = {}, {requireUser = async () => {}, confirm = () => true} = {}) {
     const ids = ['panel', 'status', 'requests', 'detail', 'findings', 'conclusion', 'sign', 'viewer', 'title',
         'execution', 'incidents', 'report-state', 'versions', 'images-status', 'refresh', 'editor', 'history',
-        'view-images'];
+        'view-images', 'studies'];
     const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
-    for (const id of ['panel', 'detail', 'viewer']) elements[id].hidden = true;
+    for (const id of ['panel', 'detail', 'viewer', 'studies']) elements[id].hidden = true;
     const calls = [];
     const responses = {
         listRequests: () => [structuredClone(REQUEST)],
@@ -49,7 +52,7 @@ async function setup(overrides = {}, {requireUser = async () => {}, confirm = ()
         baseURI: 'https://example.invalid/cu-09/',
         createElement: () => new Element(),
         getElementById: id => elements[id.replace('cu-09-', '')],
-    }, api, {requireUser, confirm});
+    }, api, {requireUser, confirm, createImageViewer});
     return {
         elements,
         calls,
@@ -151,6 +154,43 @@ test('PACS unavailable feedback leaves in-progress report text in the editor', a
     assert.match(page.elements['images-status'].textContent, /PACS is unavailable/);
     assert.equal(page.elements.findings.value, 'Unsaved findings');
     assert.equal(page.elements.viewer.hidden, true);
+});
+
+test('C-12 several studies are listed on the report page and the unsaved report text stays (CU-25-C, A2)', async () => {
+    const studies = [
+        {studyUid: '1.2.3.2', modality: 'CT', studyDate: '2026-12-06', description: 'Chest CT',
+            viewerUrl: 'https://viewer.example/study/1.2.3.2'},
+        {studyUid: '1.2.3.1', modality: 'CR', studyDate: '2026-12-05', description: 'Chest X-ray',
+            viewerUrl: 'https://viewer.example/study/1.2.3.1'},
+    ];
+    const page = await setup({getViewer: () => ({status: 'AVAILABLE', viewerUrl: studies[0].viewerUrl, studies})});
+    await page.select();
+    page.input('findings', 'Unsaved findings');
+
+    await page.elements['view-images'].events.click();
+
+    assert.equal(page.elements.studies.hidden, false);
+    assert.equal(page.elements.studies.children.length, 2);
+    assert.equal(page.elements.viewer.hidden, true);
+    assert.equal(page.elements.findings.value, 'Unsaved findings');
+    assert.deepEqual(page.calls.filter(([name]) => name === 'getViewer'), [['getViewer', 7]]);
+
+    await page.select('');
+    assert.equal(page.elements.studies.hidden, true, 'another request clears the studies');
+});
+
+test('C-13 a denied or missing request on the viewer is a message and keeps the editor (CU-25-C, E2, E3)', async () => {
+    for (const status of [403, 404]) {
+        const page = await setup({getViewer: () => { throw Object.assign(new Error('refused'), {status}); }});
+        await page.select();
+        page.input('findings', 'Unsaved findings');
+
+        await page.elements['view-images'].events.click();
+
+        assert.match(page.elements['images-status'].textContent, status === 403 ? /prescribed/ : /not found/);
+        assert.equal(page.elements.findings.value, 'Unsaved findings');
+        assert.equal(page.elements.status.textContent, '', 'the page itself does not fail');
+    }
 });
 
 test('a denied initial role never requests reports', async () => {

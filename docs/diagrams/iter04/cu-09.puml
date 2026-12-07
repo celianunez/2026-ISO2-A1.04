@@ -30,7 +30,8 @@ note bottom of Manage
   The prescribing physician owns access (D-47).
   Show performed and reported requests, execution, and report state.
   Declining confirmation or retrying a signed revision leaves it unchanged.
-  A later edit creates a new draft and preserves signed versions (A1/A2).
+  A later edit creates a new draft and preserves signed versions (A1).
+  The physician can consult the signed version history (A2).
   An unavailable viewer or PACS leaves the report editor usable (A3).
 end note
 @enduml
@@ -92,6 +93,7 @@ end
 
 Page -> Controller : PUT /api/reports/by-request/{requestId}/draft
 Controller -> Reports : saveDraft(requestId, content)
+Reports -> Reports : lockUntilCompletion(requestId)
 Reports -> Requests : Check owner and PERFORMED or REPORTED status
 Reports -> Versions : Update draft or create version N+1
 Reports -> Audit : Record draft save in the transaction
@@ -100,8 +102,9 @@ Reports --> Page : Version, draftId and new revision
 opt Physician confirms the saved revision
   Page -> Controller : POST /api/reports/{reportId}/sign
   Controller -> Reports : sign(reportId, draftId, expectedRevision)
+  Reports -> Reports : lockUntilCompletion(reportId)
   Reports -> Requests : Verify owner and eligible status
-  Reports -> Versions : Load latest version under the report write lock
+  Reports -> Versions : Load latest version
   Reports -> Reports : Verify draft id, revision and non-blank content
   alt Replaced, signed, missing or empty draft
     Reports --> Page : Reject without signing or sending a notice
@@ -151,8 +154,11 @@ class ReportVersion <<domain>> {
   -number: int
   -revision: long
   -persistenceVersion: Long
+  -findings: String
+  -conclusion: String
   -signerId: String
   -signedAt: Instant
+  -updatedAt: Instant
   +save(content: ReportContent, now: Instant)
   +sign(draftId: long, expectedRevision: long, physicianId: String, now: Instant)
   +toDto(): ReportDto
@@ -166,7 +172,7 @@ ReportController --> IReportService
 ReportController --> IRequestService : worklist
 ReportController --> IExecutionService : execution and incidents
 ReportService ..|> IReportService
-ReportService --> IRequestService : ownership, state and first signature
+ReportService --> IRequestService
 ReportService --> ReportVersionRepository
 ReportService --> INotificationService
 ReportService --> IAuditService
@@ -174,6 +180,7 @@ ReportVersionRepository --> ReportVersion
 
 note right of ReportVersion
   The request id also identifies its report.
+  Save and sign share a lock held until transaction completion.
   The database enforces unique request id + version number.
   Signed versions are immutable. Each saved draft revision
   changes independently of the persistence version.
