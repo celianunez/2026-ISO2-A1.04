@@ -4,6 +4,7 @@ import es.uclm.sescam.audit.api.AuditResult;
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.ForbiddenOperationException;
 import es.uclm.sescam.common.api.NotFoundException;
+import es.uclm.sescam.execution.api.IExecutionService;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.notification.api.NotificationType;
 import es.uclm.sescam.report.api.IReportService;
@@ -13,6 +14,7 @@ import es.uclm.sescam.report.api.ReportStatus;
 import es.uclm.sescam.report.application.ReportService;
 import es.uclm.sescam.report.domain.ReportVersion;
 import es.uclm.sescam.report.infrastructure.ReportVersionRepository;
+import es.uclm.sescam.report.web.ReportController;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
@@ -23,19 +25,24 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.time.Clock;
 import java.time.Instant;
+import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -48,9 +55,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(classes = ReportServiceTest.TestApplication.class,
         properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@AutoConfigureMockMvc
 class ReportServiceTest {
 
     private static final long REQUEST_ID = 7L;
@@ -60,9 +75,10 @@ class ReportServiceTest {
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
+    @EnableMethodSecurity
     @EntityScan(basePackageClasses = ReportVersion.class)
     @EnableJpaRepositories(basePackageClasses = ReportVersionRepository.class)
-    @Import(ReportService.class)
+    @Import({ReportService.class, ReportController.class})
     static class TestApplication {
 
         @Bean
@@ -71,9 +87,11 @@ class ReportServiceTest {
         }
     }
 
+    @Autowired private MockMvc mvc;
     @Autowired private IReportService reports;
     @Autowired private ReportVersionRepository versions;
     @MockitoBean private IRequestService requests;
+    @MockitoBean private IExecutionService executions;
     @MockitoBean private INotificationService notifications;
     @MockitoBean private IAuditService audit;
 
@@ -174,6 +192,45 @@ class ReportServiceTest {
                 .hasMessage("Fictitious audit failure");
         assertThat(reports.getReport(REQUEST_ID)).contains(draft);
         assertThat(reports.getVersions(REQUEST_ID)).isEmpty();
+    }
+
+    @Test
+    void allReportEndpointsRequireAPhysicianSession() throws Exception {
+        SecurityContextHolder.clearContext();
+        List<MockHttpServletRequestBuilder> calls = List.of(
+                get("/api/reports/requests"), get("/api/reports/by-request/7"),
+                get("/api/reports/by-request/7/versions"),
+                put("/api/reports/by-request/7/draft").contentType("application/json").content("{}"),
+                post("/api/reports/7/sign").contentType("application/json")
+                        .content("{\"draftId\":42,\"expectedRevision\":1}"));
+        for (MockHttpServletRequestBuilder call : calls) {
+            mvc.perform(call.with(csrf())).andExpect(status().isUnauthorized());
+            mvc.perform(call.with(user("DEMO-PATIENT").roles("PATIENT")).with(csrf()))
+                    .andExpect(status().isForbidden());
+        }
+        assertThat(versions.count()).isZero();
+        verifyNoInteractions(requests, notifications, audit, executions);
+    }
+
+    @Test
+    void reportReadAndStaleSignatureUseTheClientHttpContract() throws Exception {
+        var old = reports.saveDraft(REQUEST_ID, FINDINGS);
+        var latest = reports.saveDraft(REQUEST_ID, new ReportContent("Updated fictitious findings", ""));
+        when(executions.getExecution(REQUEST_ID)).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/reports/by-request/7").with(user(PHYSICIAN).roles("PHYSICIAN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.report.revision").value(latest.revision()))
+                .andExpect(jsonPath("$.report.status").value("DRAFT"));
+        mvc.perform(post("/api/reports/7/sign").with(user(PHYSICIAN).roles("PHYSICIAN")).with(csrf())
+                .contentType("application/json")
+                .content("{\"draftId\":" + old.draftId().orElseThrow()
+                        + ",\"expectedRevision\":" + old.revision() + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("DRAFT_REPLACED"));
+        signInAs(PHYSICIAN);
+        assertThat(reports.getReport(REQUEST_ID)).contains(latest);
+        verifyNoInteractions(notifications);
     }
 
     private void requestIs(RequestStatus status) {
