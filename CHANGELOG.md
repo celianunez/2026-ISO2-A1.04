@@ -17,6 +17,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
 
 ### radio-report
+- CU-09-S (#179): save and sign versioned reports, gate access by prescribing physician, and record the signature, request transition and notice in one transaction.
 - New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
 
 ### radio-request
