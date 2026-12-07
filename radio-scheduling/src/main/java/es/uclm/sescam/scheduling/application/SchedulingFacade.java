@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /** Public entry point for booking, patient appointments and admissions changes. */
 @Service
@@ -20,12 +21,14 @@ public class SchedulingFacade implements ISchedulingService {
     private final SchedulingService booking;
     private final PatientAppointmentService patients;
     private final AdmissionsAppointmentService admissions;
+    private final AppointmentLookupService lookups;
 
     public SchedulingFacade(SchedulingService booking, PatientAppointmentService patients,
-                            AdmissionsAppointmentService admissions) {
+                            AdmissionsAppointmentService admissions, AppointmentLookupService lookups) {
         this.booking = booking;
         this.patients = patients;
         this.admissions = admissions;
+        this.lookups = lookups;
     }
 
     @Override
@@ -92,5 +95,17 @@ public class SchedulingFacade implements ISchedulingService {
     @PreAuthorize("hasRole('ADMISSIONS')")
     public ChangeRequestDto rejectChange(long changeRequestId, String answer) {
         return admissions.rejectChange(changeRequestId, answer);
+    }
+
+    /** Read-only, for other modules under their own authorization (D-49); no {@code @PreAuthorize} on purpose. */
+    @Override
+    public Optional<AppointmentDto> findCurrentAppointmentByRequestId(long requestId) {
+        return lookups.findCurrentByRequestId(requestId);
+    }
+
+    /** Read-only, for other modules under their own authorization (D-49); no {@code @PreAuthorize} on purpose. */
+    @Override
+    public Optional<AppointmentDto> findAppointmentById(long appointmentId) {
+        return lookups.findById(appointmentId);
     }
 }
