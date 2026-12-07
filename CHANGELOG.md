@@ -12,12 +12,14 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-image
 - New module (iteration 4): `pom.xml` and packages. `IImageService` contract (`openViewer`: `AVAILABLE` with the studies and their viewer URLs, `NO_IMAGES` or `PACS_UNAVAILABLE`, never an exception to the UI), `ImageViewerDto`, `ViewerStudyDto`, `ViewerStatus` (#167).
+- CU-25-S: `ImageService` implements `IImageService` (only the assigned physician of a performed or reported request, D-47; every access audited as a `READ`, a denied one as a failure; the PACS through `IPacsGateway`, whose failure or absence is `PACS_UNAVAILABLE`, never an error); `ImageController` with `GET /api/images/viewer/{requestId}` (physicians) (#176).
 
 ### radio-execution
 - New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
 - CU-10-S (#173): `ExecutionService` records the execution of an appointment, marks the request performed and audits it in one transaction (one execution per appointment, also under concurrent submissions: `ALREADY_RECORDED`), appends audited incidents without changing the status, and returns the execution of a request to its physician (D-47), also once reported. REST `/api/executions` for physicians: `GET /scheduled` (queue), `POST /appointments/{id}`, `POST /{id}/incidents`, `GET /by-request/{id}` (204 without execution); rejections carry `reason` and invalid data `field`. The appointment is read with the lock of D-50, so a move of CU-26 and the recording run one after the other (`ExecutionRescheduleIT`).
 
 ### radio-report
+- CU-09-S (#179): save and sign versioned reports, gate access by prescribing physician, and record the signature, request transition and notice in one transaction.
 - New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
 
 ### radio-request
@@ -36,6 +38,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).
 
 ### Documentation
+- Document CU-10 in `docs/diagrams/iter04/cu-10.puml` (with PNG): analysis (robustness, D-33), sequence of the server (queue, recording with the appointment lock of D-50 and the unique appointment, incidents, lookup; main flow, A1–A3, E1–E4) and design classes of `radio-execution`, as merged in #186 and #180 (#171).
 - D-47 (the assigned physician of a request is the one who prescribed it), D-48 (dependencies of the modules of iteration 4) and D-49 (appointment lookups of `ISchedulingService`); architecture proposal v1.1 (§3, §4.3, §5, §8) and `CONTEXT.md` §3 updated (#167).
 - Architecture proposal: diagram caption, package rule without hyphens, number of modules in §2 and §7, and the D-46 note of CU-02-S (#159).
 
