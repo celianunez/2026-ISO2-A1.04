@@ -16,6 +16,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-execution
 - New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
+- CU-10-S (#173): `ExecutionService` records the execution of an appointment, marks the request performed and audits it in one transaction (one execution per appointment, also under concurrent submissions: `ALREADY_RECORDED`), appends audited incidents without changing the status, and returns the execution of a request to its physician (D-47), also once reported. REST `/api/executions` for physicians: `GET /scheduled` (queue), `POST /appointments/{id}`, `POST /{id}/incidents`, `GET /by-request/{id}` (204 without execution); rejections carry `reason` and invalid data `field`. The appointment is read with the lock of D-50, so a move of CU-26 and the recording run one after the other (`ExecutionRescheduleIT`).
 
 ### radio-report
 - New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
@@ -25,14 +26,17 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-scheduling
 - `ISchedulingService` adds the read-only lookups `findCurrentAppointmentByRequestId` and `findAppointmentById` for CU-10 (D-49), implemented by `AppointmentLookupService` and audited (#167).
+- `ISchedulingService` adds `findAppointmentForUpdate` (D-50): the appointment with its row locked until the end of the transaction of the caller, the same lock as the moves and cancellations of CU-26 and CU-01; used by CU-10-S so an appointment that admissions is moving cannot be recorded as performed (#186).
 
 ### radio-app
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
+- CU-10-C (#172): add the physician menu entry, execution and incident forms, and lookup of recorded executions.
 
 ### Build
 - Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).
 
 ### Documentation
+- Document CU-10 in `docs/diagrams/iter04/cu-10.puml` (with PNG): analysis (robustness, D-33), sequence of the server (queue, recording with the appointment lock of D-50 and the unique appointment, incidents, lookup; main flow, A1–A3, E1–E4) and design classes of `radio-execution`, as merged in #186 and #180 (#171).
 - D-47 (the assigned physician of a request is the one who prescribed it), D-48 (dependencies of the modules of iteration 4) and D-49 (appointment lookups of `ISchedulingService`); architecture proposal v1.1 (§3, §4.3, §5, §8) and `CONTEXT.md` §3 updated (#167).
 - Architecture proposal: diagram caption, package rule without hyphens, number of modules in §2 and §7, and the D-46 note of CU-02-S (#159).
 
