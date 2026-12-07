@@ -153,23 +153,39 @@ test('PACS unavailable feedback leaves in-progress report text in the editor', a
     assert.equal(page.elements.viewer.hidden, true);
 });
 
-test('an authorization failure on a report clears the page, and a denied initial role never requests reports', async () => {
-    const forbidden = Object.assign(new Error('Forbidden'), {status: 403});
-    const denied = await setup({}, {requireUser: async roles => {
+test('a denied initial role never requests reports', async () => {
+    const page = await setup({}, {requireUser: async roles => {
         assert.deepEqual(roles, ['PHYSICIAN']);
-        throw forbidden;
+        throw Object.assign(new Error('Forbidden'), {status: 403});
     }});
-    assert.deepEqual(denied.calls, []);
-    assert.equal(denied.elements.panel.hidden, true);
-
-    const page = await setup({getReport: () => { throw forbidden; }});
-    await page.select();
+    assert.deepEqual(page.calls, []);
     assert.equal(page.elements.panel.hidden, true);
-    assert.equal(page.elements.detail.hidden, true);
-    assert.equal(page.elements.findings.value, '');
 });
 
-test('the provisional adapter uses request ids for reads and a report id plus the draft revision for signing',
+test('a forbidden report lookup keeps the selected report and unsaved findings', async () => {
+    const other = {requestId: 42, testTypeCode: 'RX-THORAX', status: 'NONE'};
+    const page = await setup({
+        listRequests: () => [structuredClone(REQUEST), other],
+        getReport: requestId => {
+            if (requestId === other.requestId) {
+                throw Object.assign(new Error('The request belongs to another physician'), {status: 403});
+            }
+            return {report: DRAFT};
+        },
+    });
+    await page.select();
+    page.input('findings', 'Unsaved findings');
+    await page.select(String(other.requestId));
+
+    assert.deepEqual(page.calls.at(-1), ['getReport', other.requestId]);
+    assert.match(page.elements.status.textContent, /another physician/);
+    assert.equal(page.elements.panel.hidden, false);
+    assert.equal(page.elements.detail.hidden, false);
+    assert.equal(page.elements.requests.value, String(REQUEST.requestId));
+    assert.equal(page.elements.findings.value, 'Unsaved findings');
+});
+
+test('the adapter uses request ids for reads and a report id plus the draft revision for signing',
     async () => {
         const calls = [];
         const api = createReportsApi((...args) => calls.push(args));

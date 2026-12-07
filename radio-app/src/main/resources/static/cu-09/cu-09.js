@@ -100,7 +100,7 @@ export async function startReportsPage(document, api, {
         try {
             await task();
         } catch (error) {
-            if (error.status === 401 || error.status === 403) {
+            if (error.status === 401) {
                 panel.hidden = true;
                 requests = [];
                 clearDetails();
@@ -136,10 +136,14 @@ export async function startReportsPage(document, api, {
             picker.value = String(selected.requestId);
             return;
         }
-        clearDetails();
-        renderQueue();
-        if (!next) return;
+        if (!next) {
+            clearDetails();
+            renderQueue();
+            return;
+        }
+        picker.value = selected ? String(selected.requestId) : '';
         const data = await api.getReport(next.requestId);
+        clearDetails();
         selected = next;
         renderQueue();
         field('title').textContent = '#' + next.requestId + ' · ' + next.testTypeCode;
