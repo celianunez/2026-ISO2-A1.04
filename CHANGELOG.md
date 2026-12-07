@@ -15,6 +15,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-execution
 - New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
+- CU-10-S (#173): `ExecutionService` records the execution of an appointment, marks the request performed and audits it in one transaction (one execution per appointment, also under concurrent submissions: `ALREADY_RECORDED`), appends audited incidents without changing the status, and returns the execution of a request to its physician (D-47), also once reported. REST `/api/executions` for physicians: `GET /scheduled` (queue), `POST /appointments/{id}`, `POST /{id}/incidents`, `GET /by-request/{id}` (204 without execution); rejections carry `reason` and invalid data `field`.
 
 ### radio-report
 - New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
