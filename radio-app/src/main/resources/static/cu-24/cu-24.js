@@ -113,10 +113,15 @@ export async function startPacsStatusPage(document, request, options = {}) {
  * Fictitious transport for demo/tests. Answers GET /api/pacs/status as PacsStatusController does.
  *
  * @param {string} [sessionRole]
+ * @param {object} [options]
+ * @param {boolean} [options.withFailures] seed the demo with integration failures
  * @returns {Function}
  */
-export function createDemoRequest(sessionRole = 'ADMINISTRATOR') {
-    const failures = [];
+export function createDemoRequest(sessionRole = 'ADMINISTRATOR', {withFailures = false} = {}) {
+    const failures = withFailures ? [
+        {timestamp: '2026-12-06T09:00:00Z', operation: 'findStudies', message: 'The RIS/PACS cannot be reached (simulator in failure mode)'},
+        {timestamp: '2026-12-06T08:45:00Z', operation: 'getViewerUrl', message: 'The RIS/PACS did not answer in time'},
+    ] : [];
     const failure = (status, message) => Object.assign(new Error(message), {status});
     return async (path, {method = 'GET'} = {}) => {
         const url = new URL(path, 'https://example.invalid');
@@ -133,8 +138,10 @@ export function createDemoRequest(sessionRole = 'ADMINISTRATOR') {
 
 if (typeof document !== 'undefined') {
     const demo = new URLSearchParams(window.location.search).get('demo');
-    if (demo === 'admin' || demo === 'physician') {
-        startPacsStatusPage(document, createDemoRequest(demo === 'admin' ? 'ADMINISTRATOR' : 'PHYSICIAN'));
+    if (demo === 'admin' || demo === 'admin-down' || demo === 'physician') {
+        startPacsStatusPage(document, createDemoRequest(
+            demo === 'physician' ? 'PHYSICIAN' : 'ADMINISTRATOR',
+            {withFailures: demo === 'admin-down'}));
     } else {
         import('../js/api.js').then(api => startPacsStatusPage(document, api.request, {requireUser: api.requireUser}));
     }
