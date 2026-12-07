@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>es.uclm.sescam</groupId>
+        <artifactId>sescam-parent</artifactId>
+        <version>0.5.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>radio-report</artifactId>
+    <name>SESCAM Radiodiagnostics - diagnostic reports</name>
+    <description>Draft, review and sign the reports; a signed version is never overwritten (HU-09). Skeleton and contract created
+        by the iteration 4 contracts (#167); the code is CU-09 (Carlos).</description>
+
+    <dependencies>
+        <!-- Owner and status of the request, markReported (D-07, D-47). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-request</artifactId>
+        </dependency>
+        <!-- The execution and its incidents shown with the report (CU-10). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-execution</artifactId>
+        </dependency>
+        <!-- View images from the report (CU-25). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-image</artifactId>
+        </dependency>
+        <!-- REPORT_AVAILABLE notice, written in the transaction of the signature (D-43). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-notification</artifactId>
+        </dependency>
+        <!-- Every read and change of a report is audited (D-10). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-audit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-common</artifactId>
+        </dependency>
+    </dependencies>
+</project>

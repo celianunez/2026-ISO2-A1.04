@@ -2,6 +2,7 @@ package es.uclm.sescam.scheduling;
 
 import es.uclm.sescam.scheduling.api.ISchedulingService;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
+import es.uclm.sescam.scheduling.application.AppointmentLookupService;
 import es.uclm.sescam.scheduling.application.PatientAppointmentService;
 import es.uclm.sescam.scheduling.application.SchedulingFacade;
 import es.uclm.sescam.scheduling.application.SchedulingService;
@@ -40,6 +41,9 @@ class SchedulingFacadeContractTest {
 
     @MockitoBean
     private AdmissionsAppointmentService admissions;
+
+    @MockitoBean
+    private AppointmentLookupService lookups;
 
     @Test
     @WithMockUser(roles = "PATIENT")
@@ -94,6 +98,17 @@ class SchedulingFacadeContractTest {
     void otherRolesCannotReadOrCancelAppointments() {
         assertThrows(AccessDeniedException.class, () -> scheduling.getPatientAppointments(PATIENT_ID));
         assertThrows(AccessDeniedException.class, () -> scheduling.cancel(17L, null));
+        verifyNoInteractions(booking, patients, admissions);
+    }
+
+    @Test
+    @WithMockUser(roles = "PHYSICIAN")
+    void theReadOnlyLookupsOfD49DelegateWithoutARoleCheckOfTheirOwn() {
+        scheduling.findCurrentAppointmentByRequestId(42L);
+        scheduling.findAppointmentById(17L);
+
+        verify(lookups).findCurrentByRequestId(42L);
+        verify(lookups).findById(17L);
         verifyNoInteractions(booking, patients, admissions);
     }
 

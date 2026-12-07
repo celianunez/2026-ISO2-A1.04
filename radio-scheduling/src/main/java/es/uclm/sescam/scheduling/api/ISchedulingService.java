@@ -3,6 +3,7 @@ package es.uclm.sescam.scheduling.api;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Public contract of the agenda and the appointments: booking (CU-13), the appointments of a patient (CU-01) and the
@@ -176,4 +177,30 @@ public interface ISchedulingService {
      * @throws AppointmentChangeRejectedException if the change request is not pending or the answer is blank
      */
     ChangeRequestDto rejectChange(long changeRequestId, String answer);
+
+    /**
+     * Returns the current appointment of a request: the one that is not cancelled ({@link AppointmentStatus#BOOKED} or
+     * {@link AppointmentStatus#CONFIRMED}), for example to show its slot in the queue of the physician (CU-10). Added
+     * by the iteration 4 contracts, agreed with the owner of this module (D-49).
+     *
+     * <p>Read-only and not exposed over REST: other modules call it under their own authorization (for CU-10, the
+     * physician of the request, D-47). The read is audited as a {@code READ} of the appointment (D-10).
+     *
+     * @param requestId identifier of the request
+     * @return the current appointment, or empty if the request has none (never booked, or every appointment cancelled)
+     */
+    Optional<AppointmentDto> findCurrentAppointmentByRequestId(long requestId);
+
+    /**
+     * Returns an appointment in any status, also {@link AppointmentStatus#CANCELLED}, so that the caller can check it
+     * just before acting on it, for example CU-10 before recording an execution: it must belong to the request, not be
+     * cancelled and have started. Added by the iteration 4 contracts, agreed with the owner of this module (D-49).
+     *
+     * <p>Read-only and not exposed over REST, with the same authorization and audit rules as
+     * {@link #findCurrentAppointmentByRequestId(long)}.
+     *
+     * @param appointmentId identifier of the appointment
+     * @return the appointment, or empty if no appointment has that id
+     */
+    Optional<AppointmentDto> findAppointmentById(long appointmentId);
 }

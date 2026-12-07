@@ -47,6 +47,8 @@ public class RequestService implements IRequestService {
     static final String CREATE = "CREATE";
     static final String SCHEDULE = "SCHEDULE";
     static final String UNSCHEDULE = "UNSCHEDULE";
+    static final String PERFORM = "PERFORM";
+    static final String REPORT = "REPORT";
     static final String READ = "READ";
 
     /** Role an actor is recorded with when they have several, from the most specific to CU-06 to the least. */
@@ -159,6 +161,22 @@ public class RequestService implements IRequestService {
         DiagnosticRequest request = requireRequest(requestId);
         request.unschedule();
         audit.recordInCurrentTransaction(actor(Role.ADMISSIONS), UNSCHEDULE, resource(request));
+    }
+
+    @Override
+    @Transactional
+    public void markPerformed(long requestId) {
+        DiagnosticRequest request = requireRequest(requestId);
+        request.perform();
+        audit.recordInCurrentTransaction(actor(Role.PHYSICIAN), PERFORM, resource(request));
+    }
+
+    @Override
+    @Transactional
+    public void markReported(long requestId) {
+        DiagnosticRequest request = requireRequest(requestId);
+        request.report();
+        audit.recordInCurrentTransaction(actor(Role.PHYSICIAN), REPORT, resource(request));
     }
 
     private void requireActivePatient(String patientId) {

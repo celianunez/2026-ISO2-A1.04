@@ -64,6 +64,37 @@ class AppointmentRepositoryTest {
         assertThat(appointments.existsOverlap(new Slot(ROOM, START, END))).isFalse();
     }
 
+    @Test
+    void theCurrentAppointmentOfARequestIgnoresCancelledOnesAndOtherRequests() {
+        long current = book(7, START.plusHours(1));
+        long cancelledLater = book(7, START.plusHours(2));
+        cancel(cancelledLater);
+        long otherRequest = book(8, START.plusHours(3));
+        long onlyCancelled = book(9, START.plusHours(4));
+        cancel(onlyCancelled);
+
+        assertThat(cancelledLater).isGreaterThan(current);
+        assertThat(appointments.findFirstByRequestIdAndStatusNotOrderByIdDesc(7, AppointmentStatus.CANCELLED))
+                .map(Appointment::getId).contains(current);
+        assertThat(appointments.findFirstByRequestIdAndStatusNotOrderByIdDesc(8, AppointmentStatus.CANCELLED))
+                .map(Appointment::getId).contains(otherRequest);
+        assertThat(appointments.findFirstByRequestIdAndStatusNotOrderByIdDesc(9, AppointmentStatus.CANCELLED))
+                .isEmpty();
+    }
+
+    private long book(long requestId, LocalDateTime start) {
+        return appointments.saveAndFlush(Appointment.book(requestId, "DEMO-SCHEDULING-001", "RX-THORAX",
+                new Slot(ROOM, start, start.plusMinutes(10)), Instant.parse("2026-12-03T08:00:00Z"))).getId();
+    }
+
+    private void cancel(long id) {
+        entityManager.getEntityManager().createQuery("update Appointment a set a.status = :status where a.id = :id")
+                .setParameter("status", AppointmentStatus.CANCELLED)
+                .setParameter("id", id)
+                .executeUpdate();
+        entityManager.clear();
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EntityScan(basePackageClasses = Appointment.class)
     @EnableJpaRepositories(basePackageClasses = AppointmentRepository.class)

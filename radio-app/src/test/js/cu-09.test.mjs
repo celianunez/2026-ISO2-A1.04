@@ -8,7 +8,7 @@ const {startReportsPage, createReportsApi} = await import(
 );
 
 const REQUEST = {requestId: 7, testTypeCode: 'RX-THORAX', status: 'NONE'};
-const DRAFT = {reportId: 20, draftId: 31, version: 1, revision: 'r1', status: 'DRAFT',
+const DRAFT = {reportId: 20, draftId: 31, version: 1, revision: 11, status: 'DRAFT',
     findings: 'Demo findings', conclusion: ''};
 const SIGNED = {...DRAFT, status: 'SIGNED', signerId: 'DEMO-PHYSICIAN-01', signedAt: '2026-12-05T10:20:00Z'};
 
@@ -82,7 +82,7 @@ test('a valid request without a report opens the editor and an empty draft can b
 
 test('signing uses the exact saved revision, and unsaved edits must be saved and reviewed first', async () => {
     const page = await setup({getReport: () => ({report: DRAFT}), saveDraft: (_, content) => ({
-        ...DRAFT, ...content, revision: 'r2',
+        ...DRAFT, ...content, revision: 12,
     })});
     await page.select();
     assert.equal(page.elements.sign.disabled, false);
@@ -92,7 +92,7 @@ test('signing uses the exact saved revision, and unsaved edits must be saved and
     assert.equal(page.calls.some(([name]) => name === 'sign'), false);
     await page.save();
     await page.sign();
-    assert.deepEqual(page.calls.at(-1), ['sign', 20, {draftId: 31, expectedRevision: 'r2'}]);
+    assert.deepEqual(page.calls.at(-1), ['sign', 20, {draftId: 31, expectedRevision: 12}]);
     assert.match(page.elements.requests.children[1].textContent, /Signed v1/);
     assert.equal(page.elements.sign.disabled, true);
 });
@@ -117,12 +117,12 @@ test('declining confirmation sends no signing request', async () => {
 test('a stale revision rejection is shown and never triggers signing a different revision', async () => {
     const page = await setup({
         getReport: () => ({report: DRAFT}),
-        sign: () => { throw Object.assign(new Error('The draft has changed.'), {status: 409}); },
+        sign: () => { throw Object.assign(new Error('The draft has changed.'), {status: 400, reason: 'DRAFT_REPLACED'}); },
     });
     await page.select();
     await page.sign();
     assert.deepEqual(page.calls.filter(([name]) => name === 'sign'), [
-        ['sign', 20, {draftId: 31, expectedRevision: 'r1'}],
+        ['sign', 20, {draftId: 31, expectedRevision: 11}],
     ]);
     assert.equal(page.elements.status.textContent, 'The draft has changed.');
     assert.equal(page.elements['report-state'].textContent, 'Draft v1');
@@ -131,7 +131,7 @@ test('a stale revision rejection is shown and never triggers signing a different
 test('editing a signed version creates a new draft and history stays read-only', async () => {
     const page = await setup({
         getReport: () => ({report: SIGNED}),
-        saveDraft: (_, content) => ({...DRAFT, ...content, version: 2, draftId: 32, revision: 'r2'}),
+        saveDraft: (_, content) => ({...DRAFT, ...content, version: 2, draftId: 32, revision: 12}),
     });
     await page.select();
     page.input('conclusion', 'Demo addendum');
@@ -175,9 +175,9 @@ test('the provisional adapter uses request ids for reads and a report id plus th
         const api = createReportsApi((...args) => calls.push(args));
         await api.getReport(7);
         await api.getVersions(7);
-        await api.sign(20, {draftId: 31, expectedRevision: 'r1'});
+        await api.sign(20, {draftId: 31, expectedRevision: 11});
         assert.deepEqual(calls, [
             ['/api/reports/by-request/7'], ['/api/reports/by-request/7/versions'],
-            ['/api/reports/20/sign', {method: 'POST', body: {draftId: 31, expectedRevision: 'r1'}}],
+            ['/api/reports/20/sign', {method: 'POST', body: {draftId: 31, expectedRevision: 11}}],
         ]);
     });

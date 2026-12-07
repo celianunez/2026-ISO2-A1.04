@@ -78,4 +78,27 @@ public interface IRequestService {
      * @throws IllegalStatusTransitionException if the request is not {@link RequestStatus#SCHEDULED}
      */
     void markUnscheduled(long requestId);
+
+    /**
+     * Moves a request from {@link RequestStatus#SCHEDULED} to {@link RequestStatus#PERFORMED} because its test has been
+     * done and its execution recorded (CU-10). Same transaction and audit rules as {@link #markScheduled(long)}: the
+     * execution, the change of status and their audit entries commit or roll back together.
+     *
+     * @param requestId identifier of the request
+     * @throws es.uclm.sescam.common.api.NotFoundException if no request has that id
+     * @throws IllegalStatusTransitionException if the request is not {@link RequestStatus#SCHEDULED}, for example
+     *                                          because its execution has already been recorded
+     */
+    void markPerformed(long requestId);
+
+    /**
+     * Moves a request from {@link RequestStatus#PERFORMED} to {@link RequestStatus#REPORTED} because the first version
+     * of its report has been signed (CU-09). Later signatures of new versions do not call it: the request stays
+     * {@code REPORTED}. Same transaction and audit rules as {@link #markScheduled(long)}.
+     *
+     * @param requestId identifier of the request
+     * @throws es.uclm.sescam.common.api.NotFoundException if no request has that id
+     * @throws IllegalStatusTransitionException if the request is not {@link RequestStatus#PERFORMED}
+     */
+    void markReported(long requestId);
 }
