@@ -12,6 +12,7 @@ import es.uclm.sescam.scheduling.domain.AppointmentChangeRequest;
 import es.uclm.sescam.scheduling.infrastructure.AppointmentChangeRequestRepository;
 import es.uclm.sescam.scheduling.infrastructure.AppointmentRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -50,6 +51,15 @@ public class AppointmentLookupService {
     /** An appointment in any status, also cancelled. */
     public Optional<AppointmentDto> findById(long appointmentId) {
         return appointments.findById(appointmentId).map(this::audited);
+    }
+
+    /**
+     * An appointment in any status, with its row locked until the transaction of the caller ends (D-50). Mandatory
+     * transaction: without one the lock would be released at once.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AppointmentDto> findForUpdate(long appointmentId) {
+        return appointments.findForUpdate(appointmentId).map(this::audited);
     }
 
     private AppointmentDto audited(Appointment appointment) {

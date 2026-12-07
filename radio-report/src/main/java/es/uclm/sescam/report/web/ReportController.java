@@ -10,7 +10,6 @@ import es.uclm.sescam.report.api.ReportRejectedException;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestFilter;
 import es.uclm.sescam.request.api.RequestStatus;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -37,7 +36,7 @@ public class ReportController {
     private final IRequestService requests;
     private final IExecutionService executions;
 
-    public ReportController(IReportService reports, IRequestService requests, @Lazy IExecutionService executions) {
+    public ReportController(IReportService reports, IRequestService requests, IExecutionService executions) {
         this.reports = reports;
         this.requests = requests;
         this.executions = executions;

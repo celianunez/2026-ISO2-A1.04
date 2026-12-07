@@ -108,4 +108,10 @@ public class SchedulingFacade implements ISchedulingService {
     public Optional<AppointmentDto> findAppointmentById(long appointmentId) {
         return lookups.findById(appointmentId);
     }
+
+    /** Locks the appointment for the transaction of the caller (D-50); no {@code @PreAuthorize} on purpose (D-49). */
+    @Override
+    public Optional<AppointmentDto> findAppointmentForUpdate(long appointmentId) {
+        return lookups.findForUpdate(appointmentId);
+    }
 }

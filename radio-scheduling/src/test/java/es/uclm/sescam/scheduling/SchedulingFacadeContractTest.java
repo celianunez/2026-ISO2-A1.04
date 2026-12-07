@@ -103,12 +103,14 @@ class SchedulingFacadeContractTest {
 
     @Test
     @WithMockUser(roles = "PHYSICIAN")
-    void theReadOnlyLookupsOfD49DelegateWithoutARoleCheckOfTheirOwn() {
+    void theLookupsOfD49AndD50DelegateWithoutARoleCheckOfTheirOwn() {
         scheduling.findCurrentAppointmentByRequestId(42L);
         scheduling.findAppointmentById(17L);
+        scheduling.findAppointmentForUpdate(18L);
 
         verify(lookups).findCurrentByRequestId(42L);
         verify(lookups).findById(17L);
+        verify(lookups).findForUpdate(18L);
         verifyNoInteractions(booking, patients, admissions);
     }
 

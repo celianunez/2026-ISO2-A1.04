@@ -203,4 +203,19 @@ public interface ISchedulingService {
      * @return the appointment, or empty if no appointment has that id
      */
     Optional<AppointmentDto> findAppointmentById(long appointmentId);
+
+    /**
+     * Returns an appointment in any status, like {@link #findAppointmentById(long)}, and locks its row until the
+     * transaction of the caller ends (D-50). It is the same lock that admissions takes to move or cancel an appointment
+     * (CU-26) and the patient to cancel it (CU-01), so the caller checks and acts on the state committed when the lock
+     * is acquired: for example CU-10 cannot record the execution of an appointment that admissions is moving to a later
+     * slot. It needs an active transaction of the caller, and must be the first read of that appointment in it.
+     *
+     * <p>Not exposed over REST, with the same authorization and audit rules as
+     * {@link #findCurrentAppointmentByRequestId(long)}.
+     *
+     * @param appointmentId identifier of the appointment
+     * @return the appointment, or empty if no appointment has that id
+     */
+    Optional<AppointmentDto> findAppointmentForUpdate(long appointmentId);
 }
