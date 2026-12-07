@@ -77,51 +77,91 @@ note right of Scheduling
   CU-26 and CU-01: a move in progress makes this call wait, and a
   move that committed first is seen here (ExecutionRescheduleIT).
 end note
-Service -> Requests : findById(requestId)
-alt Unknown appointment or request (E3)
+alt Unknown appointment (E3)
   Service --> Controller : NotFoundException (404)
-else Another physician's request (E3, D-47)
-  Service -> Audit : record(CREATE, .../execution, FAILURE)
-  Service --> Controller : ForbiddenOperationException (403)
+  Controller --> Page : 404; nothing is saved
+else Appointment found
+  Service -> Requests : findById(requestId)\n(READ of the request audited by radio-request)
+  alt Unknown request (E3)
+    Service --> Controller : NotFoundException (404)
+    Controller --> Page : 404; nothing is saved
+  else Another physician's request (E3, D-47)
+    Service -> Audit : record(CREATE, .../execution, FAILURE)
+    Service --> Controller : ForbiddenOperationException (403)
+    Controller --> Page : 403; nothing is saved
+  else The physician prescribed it
+    Service -> Executions : existsByAppointmentId
+    alt Already recorded, or not SCHEDULED, cancelled, not started (E1)
+      Service --> Controller : ExecutionRejectedException(reason)
+      Controller --> Page : 400 with the reason; nothing is saved
+    else Invalid data (E2)
+      Service --> Controller : InvalidExecutionException(field)
+      Controller --> Page : 400 with the field; nothing is saved
+    else Accepted
+      Service -> Executions : saveAndFlush(execution)
+      note right of Executions
+        Unique appointment_id: a concurrent submission that loses
+        the race is ALREADY_RECORDED and rolls back.
+      end note
+      Service -> Requests : markPerformed(requestId) (SCHEDULED -> PERFORMED)
+      Service -> Audit : recordInCurrentTransaction(CREATE,\npatient/<pid>/request/<rid>/execution/<id>)
+      Service --> Controller : ExecutionDto
+      Controller --> Page : 201 with the execution
+    end
+  end
 end
-Service -> Executions : existsByAppointmentId
-alt Already recorded, or not SCHEDULED, cancelled, not started (E1)
-  Service --> Controller : ExecutionRejectedException(reason) (400)
-else Invalid data (E2)
-  Service --> Controller : InvalidExecutionException(field) (400)
-else Accepted
-  Service -> Executions : saveAndFlush(execution)
-  note right of Executions
-    Unique appointment_id: a concurrent submission that loses
-    the race is ALREADY_RECORDED and rolls back.
-  end note
-  Service -> Requests : markPerformed(requestId) (SCHEDULED -> PERFORMED)
-  Service -> Audit : recordInCurrentTransaction(CREATE,\npatient/<pid>/request/<rid>/execution/<id>)
-  Service --> Controller : ExecutionDto (201)
-end
-Controller --> Page : execution, or the error with its reason / field
 
 == Add an incident (A1) ==
 Physician -> Page : type, time, description
 Page -> Controller : POST /api/executions/{id}/incidents
 Controller -> Service : registerIncident(executionId, data)
-Service -> Executions : findById (404 if unknown)
-Service -> Requests : findById: the physician prescribed it (403 and FAILURE audit)
-Service -> Incidents : saveAndFlush(incident) (type, time not in the future, description)
-Service -> Audit : recordInCurrentTransaction(CREATE, .../execution/<id>/incident/<iid>)
-Service --> Page : IncidentDto (201); the status of the request does not change
+Service -> Executions : findById(executionId)
+alt Unknown execution (E3)
+  Service --> Controller : NotFoundException (404)
+  Controller --> Page : 404; nothing is saved
+else Execution found
+  Service -> Requests : findById(requestId)\n(READ of the request audited by radio-request)
+  alt Another physician's request (E3, D-47)
+    Service -> Audit : record(CREATE, .../execution/<id>/incident, FAILURE)
+    Service --> Controller : ForbiddenOperationException (403)
+    Controller --> Page : 403; nothing is saved
+  else Invalid data: type, time in the future, description (E2)
+    Service --> Controller : InvalidExecutionException(field)
+    Controller --> Page : 400 with the field; nothing is saved
+  else Accepted
+    Service -> Incidents : saveAndFlush(incident)
+    Service -> Audit : recordInCurrentTransaction(CREATE, .../execution/<id>/incident/<iid>)
+    Service --> Controller : IncidentDto
+    Controller --> Page : 201 with the incident; the status of the request does not change
+  end
+end
 
 == Find the execution of a request (A3, also CU-09) ==
 Physician -> Page : request id
 Page -> Controller : GET /api/executions/by-request/{requestId}
 Controller -> Service : getExecution(requestId)
-Service -> Requests : findById (404; 403 and FAILURE audit)
-Service -> Executions : findFirstByRequestIdOrderByIdDesc
-alt Found (PERFORMED or REPORTED)
-  Service -> Audit : record(READ, .../execution/<id>)
-  Service --> Page : 200 ExecutionDto with its incidents
-else No execution yet
-  Service --> Page : 204 (not audited: no clinical data read)
+Service -> Requests : findById(requestId)\n(READ of the request audited by radio-request)
+alt Unknown request (E3)
+  Service --> Controller : NotFoundException (404)
+  Controller --> Page : 404
+else Another physician's request (E3, D-47)
+  Service -> Audit : record(READ, .../execution, FAILURE)
+  Service --> Controller : ForbiddenOperationException (403)
+  Controller --> Page : 403
+else The physician prescribed it
+  Service -> Executions : findFirstByRequestIdOrderByIdDesc
+  alt Found (PERFORMED or REPORTED)
+    Service -> Audit : record(READ, .../execution/<id>)
+    Service --> Controller : ExecutionDto with its incidents
+    Controller --> Page : 200
+  else No execution yet
+    Service --> Controller : empty
+    Controller --> Page : 204
+    note right of Service
+      No READ of an execution is audited, because none exists yet;
+      the read of the request is audited (by radio-request, step above).
+    end note
+  end
 end
 @enduml
 
