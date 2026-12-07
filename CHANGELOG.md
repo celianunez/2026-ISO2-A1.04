@@ -10,6 +10,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-pacs-adapter
 - New module (iteration 4): `pom.xml` and packages. `IPacsGateway` contract (`findStudies`, `getViewerUrl` with an empty result for an unknown study UID, `getStatus`), `PacsStudyDto`, `PacsStatusDto`, `PacsFailureDto`, `PacsUnavailableException` (#167).
 
+### radio-app
+- CU-24-C (#169): RIS/PACS integration status page (`static/cu-24/`) for administrators (connection state, last check, latest failures), mirroring the HCE status page of CU-21; menu entry and UI tests with `node --test`.
+
 ### radio-image
 - New module (iteration 4): `pom.xml` and packages. `IImageService` contract (`openViewer`: `AVAILABLE` with the studies and their viewer URLs, `NO_IMAGES` or `PACS_UNAVAILABLE`, never an exception to the UI), `ImageViewerDto`, `ViewerStudyDto`, `ViewerStatus` (#167).
 - CU-25-S: `ImageService` implements `IImageService` (only the assigned physician of a performed or reported request, D-47; every access audited as a `READ`, a denied one as a failure; the PACS through `IPacsGateway`, whose failure or absence is `PACS_UNAVAILABLE`, never an error); `ImageController` with `GET /api/images/viewer/{requestId}` (physicians) (#176).
