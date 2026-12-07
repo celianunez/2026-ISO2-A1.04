@@ -1,7 +1,7 @@
 const REPORTS = '/api/reports';
 const encode = encodeURIComponent;
 
-// Provisional HTTP adapter. Align paths and DTOs with #167, #175 and #179 before integration.
+// CU-09 report endpoints and the CU-25 viewer endpoint.
 export function createReportsApi(request) {
     const byRequest = id => REPORTS + '/by-request/' + encode(id);
     return {
