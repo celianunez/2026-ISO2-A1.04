@@ -30,6 +30,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-app
 - CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
+- CU-10-C (#172): add the physician menu entry, execution and incident forms, and lookup of recorded executions.
 
 ### Build
 - Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).
