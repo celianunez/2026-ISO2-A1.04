@@ -18,7 +18,9 @@ import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestFilter;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.request.domain.DiagnosticRequest;
+import es.uclm.sescam.request.domain.PriorityChange;
 import es.uclm.sescam.request.infrastructure.DiagnosticRequestRepository;
+import es.uclm.sescam.request.infrastructure.PriorityChangeRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -49,6 +51,7 @@ public class RequestService implements IRequestService {
     static final String UNSCHEDULE = "UNSCHEDULE";
     static final String PERFORM = "PERFORM";
     static final String REPORT = "REPORT";
+    static final String CHANGE_PRIORITY = "CHANGE_PRIORITY";
     static final String READ = "READ";
 
     /** Role an actor is recorded with when they have several, from the most specific to CU-06 to the least. */
@@ -56,6 +59,7 @@ public class RequestService implements IRequestService {
             Role.PATIENT);
 
     private final DiagnosticRequestRepository requests;
+    private final PriorityChangeRepository priorityChanges;
     private final IPatientService patients;
     private final ICatalogueService catalogue;
     private final IConfigurationService configuration;
@@ -63,15 +67,18 @@ public class RequestService implements IRequestService {
     private final Clock clock;
 
     @Autowired
-    public RequestService(DiagnosticRequestRepository requests, IPatientService patients, ICatalogueService catalogue,
-            IConfigurationService configuration, IAuditService audit, ObjectProvider<Clock> clocks) {
-        this(requests, patients, catalogue, configuration, audit,
+    public RequestService(DiagnosticRequestRepository requests, PriorityChangeRepository priorityChanges,
+            IPatientService patients, ICatalogueService catalogue, IConfigurationService configuration,
+            IAuditService audit, ObjectProvider<Clock> clocks) {
+        this(requests, priorityChanges, patients, catalogue, configuration, audit,
                 clocks.getIfUnique(() -> Clock.system(ZoneId.of("Europe/Madrid"))));
     }
 
-    RequestService(DiagnosticRequestRepository requests, IPatientService patients, ICatalogueService catalogue,
-            IConfigurationService configuration, IAuditService audit, Clock clock) {
+    RequestService(DiagnosticRequestRepository requests, PriorityChangeRepository priorityChanges,
+            IPatientService patients, ICatalogueService catalogue, IConfigurationService configuration,
+            IAuditService audit, Clock clock) {
         this.requests = requests;
+        this.priorityChanges = priorityChanges;
         this.patients = patients;
         this.catalogue = catalogue;
         this.configuration = configuration;
@@ -169,6 +176,31 @@ public class RequestService implements IRequestService {
         DiagnosticRequest request = requireRequest(requestId);
         request.perform();
         audit.recordInCurrentTransaction(actor(Role.PHYSICIAN), PERFORM, resource(request));
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public RequestDto changePriority(long requestId, String priority, String justification) {
+        DiagnosticRequest request = requireRequest(requestId);
+        String reason = required("justification", justification, "The justification is required",
+                PriorityChange.MAX_JUSTIFICATION_LENGTH);
+        String wanted = required("priority", priority, "The priority is required", 64);
+        PriorityLevelDto level = configuration.getPriorityLevels().stream()
+                .filter(candidate -> candidate.code().equalsIgnoreCase(wanted))
+                .findFirst()
+                .orElseThrow(() -> new InvalidRequestException("priority",
+                        "The priority " + wanted + " is not a configured level"));
+        if (request.getStatus() != RequestStatus.PENDING_APPOINTMENT) {
+            throw new InvalidRequestException("status", "The request is " + request.getStatus()
+                    + ", not waiting for an appointment");
+        }
+        String previous = request.changePriority(level.code());
+        UserRef actor = actor(Role.ADMISSIONS);
+        priorityChanges.save(new PriorityChange(request.getId(), previous, level.code(), reason, actor.id(),
+                clock.instant()));
+        audit.recordInCurrentTransaction(actor, CHANGE_PRIORITY, resource(request));
+        return request.toDto();
     }
 
     @Override
