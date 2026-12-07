@@ -7,6 +7,49 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
+
+Internal configuration of iteration 4 (Construction, D-40), on top of CFG-03. Four new modules, `radio-execution`, `radio-report`, `radio-image` and `radio-pacs-adapter`, give the physician the path *perform → report → view images*: record the execution of a test and its incidents (CU-10), write, review and sign versioned diagnostic reports (CU-09), open the DICOM viewer from the report (CU-25) and the simulated RIS/PACS integration with its status page for administrators (CU-24). Fixes #157 and #159, open in CFG-03. No known open defects.
+
+### radio-pacs-adapter
+- New module (iteration 4): `pom.xml` and packages. `IPacsGateway` contract (`findStudies`, `getViewerUrl` with an empty result for an unknown study UID, `getStatus`), `PacsStudyDto`, `PacsStatusDto`, `PacsFailureDto`, `PacsUnavailableException` (#167).
+- CU-24-S (#170): `SimulatedPacsGateway` (fictitious studies per request, viewer URL per study, modes `up` / `unavailable` / `timeout` / `error` via `radio.pacs.simulator.mode` plus the legacy `radio.pacs.simulator.down`), failure log with `lastCheck`, `GET /api/pacs/status` for administrators only, contract test of `IPacsGateway` and simulator, property and web tests (401 / 403).
+
+### radio-image
+- New module (iteration 4): `pom.xml` and packages. `IImageService` contract (`openViewer`: `AVAILABLE` with the studies and their viewer URLs, `NO_IMAGES` or `PACS_UNAVAILABLE`, never an exception to the UI), `ImageViewerDto`, `ViewerStudyDto`, `ViewerStatus` (#167).
+- CU-25-S: `ImageService` implements `IImageService` (only the assigned physician of a performed or reported request, D-47; every access audited as a `READ`, a denied one as a failure; the PACS through `IPacsGateway`, whose failure or absence is `PACS_UNAVAILABLE`, never an error); `ImageController` with `GET /api/images/viewer/{requestId}` (physicians) (#176).
+
+### radio-execution
+- New module (iteration 4): `pom.xml` and packages. `IExecutionService` contract (`registerExecution` by appointment, one per appointment, `registerIncident`, `getExecution` by request), `ExecutionData`, `ExecutionDto`, `IncidentData`, `IncidentDto`, `IncidentType`, `ExecutionRejectedException`, `InvalidExecutionException` (#167).
+- CU-10-S (#173): `ExecutionService` records the execution of an appointment, marks the request performed and audits it in one transaction (one execution per appointment, also under concurrent submissions: `ALREADY_RECORDED`), appends audited incidents without changing the status, and returns the execution of a request to its physician (D-47), also once reported. REST `/api/executions` for physicians: `GET /scheduled` (queue), `POST /appointments/{id}`, `POST /{id}/incidents`, `GET /by-request/{id}` (204 without execution); rejections carry `reason` and invalid data `field`. The appointment is read with the lock of D-50, so a move of CU-26 and the recording run one after the other (`ExecutionRescheduleIT`).
+
+### radio-report
+- CU-09-S (#179): save and sign versioned reports, gate access by prescribing physician, and record the signature, request transition and notice in one transaction.
+- New module (iteration 4): `pom.xml` and packages. `IReportService` contract (`getReport` and `getVersions` by request, `saveDraft` with a new revision on every save, `sign(reportId, draftId, expectedRevision)`), `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (#167).
+
+### radio-request
+- `IRequestService` adds `markPerformed` (`SCHEDULED → PERFORMED`, CU-10) and `markReported` (`PERFORMED → REPORTED`, first signature of CU-09), implemented and audited in the transaction of the caller (iteration 4 contracts, #167).
+
+### radio-scheduling
+- `ISchedulingService` adds the read-only lookups `findCurrentAppointmentByRequestId` and `findAppointmentById` for CU-10 (D-49), implemented by `AppointmentLookupService` and audited (#167).
+- `ISchedulingService` adds `findAppointmentForUpdate` (D-50): the appointment with its row locked until the end of the transaction of the caller, the same lock as the moves and cancellations of CU-26 and CU-01; used by CU-10-S so an appointment that admissions is moving cannot be recorded as performed (#186).
+
+### radio-app
+- CU-09-C (#178): add the physician menu entry, report editor, version history, draft signing and DICOM viewer access.
+- CU-25-C (#175): `static/cu-25/cu-25.js` opens the DICOM viewer from the report page of CU-09: the physician chooses among several studies, and gets a clear message for no images, PACS unavailable, another physician's request (403) or an unknown one (404); only http(s) viewer addresses are linked, and the report text is never touched.
+- CU-01-C (#157): ask for an optional reason only for a change request; patient cancellation still requires confirmation.
+- CU-10-C (#172): add the physician menu entry, execution and incident forms, and lookup of recorded executions.
+- CU-24-C (#169): RIS/PACS integration status page (`static/cu-24/`) for administrators (connection state, last check, latest failures), mirroring the HCE status page of CU-21; menu entry and UI tests with `node --test`.
+
+### Build
+- Parent POM and `radio-app`: modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (iteration 4 contracts, #167).
+
+### Documentation
+- Document CU-09 in `docs/diagrams/iter04/cu-09.puml` (with PNG): analysis (robustness, D-33), sequence of the server (worklist, report with its execution, draft save and signature under the report lock, signature, request transition, notice and audit in one transaction; A1–A3, E1, E5) and design classes of `radio-report`, as merged in #185 and #181 (#177).
+- Document CU-10 in `docs/diagrams/iter04/cu-10.puml` (with PNG): analysis (robustness, D-33), sequence of the server (queue, recording with the appointment lock of D-50 and the unique appointment, incidents, lookup; main flow, A1–A3, E1–E4) and design classes of `radio-execution`, as merged in #186 and #180 (#171).
+- D-47 (the assigned physician of a request is the one who prescribed it), D-48 (dependencies of the modules of iteration 4) and D-49 (appointment lookups of `ISchedulingService`); architecture proposal v1.1 (§3, §4.3, §5, §8) and `CONTEXT.md` §3 updated (#167).
+- Architecture proposal: diagram caption, package rule without hyphens, number of modules in §2 and §7, and the D-46 note of CU-02-S (#159).
+
 ## [0.4.0-alpha.2] - 2026-12-04 — CFG-03 · Alpha 2
 
 Second alpha and architecture baseline (D-16): appointment booking without overlaps (CU-13), reschedule, cancellation and change requests by admissions (CU-26), patient self-service (CU-01) and notifications and reminders (CU-02), so the core path *prescribe → book → notify* works end to end through `radio-app`, on top of CFG-02. The `api` contracts of the 11 modules are frozen (architecture proposal v1.0, #143). Known open defects, fixed in CFG-04: #157 (minor, the cancellation reason of the patient is not kept) and #159 (trivial, wording of the architecture baseline).
@@ -29,7 +72,7 @@ Second alpha and architecture baseline (D-16): appointment booking without overl
 - Document CU-26 in `docs/diagrams/iter03/cu-26.puml` (with PNG): analysis (robustness, D-33), sequence of the server (reschedule and accept with the locks and checks of `BookingRules`, reject, cancel; main flow, A1–A3, E1–E3) and design classes of `radio-scheduling`, as implemented in #153 and its second part (#137, #139).
 
 ### radio-notification
-- CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (to be added to row C12 of the architecture, #143).
+- CU-02-S (#142): implementation of `INotificationService`. Inbox messages and one pending reminder per appointment (a second `scheduleReminder` replaces it), due at the start minus the reminder lead time of CU-17; the reminder text has the name, room and preparation of the test type (CU-23). `sendDueReminders` writes the due reminders to the inbox and delivers every pending message through the email channel stub (P-06), which keeps a failed delivery pending for the next run (`radio.notification.email.down=true` simulates the failure). A late booking is reminded on the next run; a reminder whose appointment has already started expires. `GET /api/notifications`: patients only, their own inbox, every read audited (D-10). Depends on `radio-audit` (D-46).
 - Document CU-02 in `docs/diagrams/iter03/cu-02.puml` (with PNG): analysis (robustness, D-33), sequence (messages and reminders in the caller's transaction, the timer, the inbox; main flow, A1, E1, E2) and design classes of `radio-notification`, as merged in #146 (#141, #142).
 
 ### radio-jobs
@@ -188,7 +231,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...develop
+[0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
 [0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03
 [0.3.0-alpha.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...cfg-iter02
 [0.2.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v0.1.0...cfg-iter01

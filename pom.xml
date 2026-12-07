@@ -6,7 +6,7 @@
 
     <groupId>es.uclm.sescam</groupId>
     <artifactId>sescam-parent</artifactId>
-    <version>0.4.0-alpha.2</version>
+    <version>0.5.0</version>
     <packaging>pom</packaging>
     <name>SESCAM Radiodiagnostics - parent</name>
 
@@ -29,6 +29,11 @@
         <module>radio-notification</module>
         <module>radio-scheduling</module>
         <module>radio-jobs</module>
+        <!-- Iteration 4 (CFG-04): created by the iteration 4 contracts (#167). -->
+        <module>radio-pacs-adapter</module>
+        <module>radio-image</module>
+        <module>radio-execution</module>
+        <module>radio-report</module>
         <module>radio-app</module>
     </modules>
 
@@ -136,6 +141,26 @@
             <dependency>
                 <groupId>es.uclm.sescam</groupId>
                 <artifactId>radio-jobs</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-pacs-adapter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-image</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-execution</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-report</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

@@ -10,6 +10,8 @@ export const MENU = Object.freeze([
     {path: 'cu-01/index.html', label: 'My appointments', roles: ['PATIENT']},
     {path: 'cu-02/index.html', label: 'My notifications', roles: ['PATIENT']},
     {path: 'cu-06/index.html', label: 'Prescribe a test', roles: ['PHYSICIAN']},
+    {path: 'cu-09/index.html', label: 'Diagnostic reports', roles: ['PHYSICIAN']},
+    {path: 'cu-10/index.html', label: 'Record execution', roles: ['PHYSICIAN']},
     {path: 'cu-12/index.html', label: 'Patients', roles: ['ADMISSIONS']},
     {path: 'cu-13/index.html', label: 'Assign appointments', roles: ['ADMISSIONS']},
     {path: 'cu-17/index.html', label: 'System parameters', roles: ['ADMINISTRATOR']},
@@ -17,6 +19,7 @@ export const MENU = Object.freeze([
     {path: 'cu-19/index.html', label: 'Audit log', roles: ['ADMINISTRATOR']},
     {path: 'cu-21/index.html', label: 'HCE integration status', roles: ['ADMINISTRATOR']},
     {path: 'cu-23/index.html', label: 'Catalogue of test types', roles: ['ADMINISTRATOR']},
+    {path: 'cu-24/index.html', label: 'RIS/PACS integration status', roles: ['ADMINISTRATOR']},
     {path: 'cu-26/index.html', label: 'Agenda and change requests', roles: ['ADMISSIONS']},
 ]);
 

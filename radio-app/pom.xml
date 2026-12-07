@@ -7,7 +7,7 @@
     <parent>
         <groupId>es.uclm.sescam</groupId>
         <artifactId>sescam-parent</artifactId>
-        <version>0.4.0-alpha.2</version>
+        <version>0.5.0</version>
     </parent>
 
     <artifactId>radio-app</artifactId>
@@ -64,6 +64,23 @@
         <dependency>
             <groupId>es.uclm.sescam</groupId>
             <artifactId>radio-jobs</artifactId>
+        </dependency>
+        <!-- Iteration 4 (CFG-04, #167). -->
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-pacs-adapter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-image</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-execution</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>es.uclm.sescam</groupId>
+            <artifactId>radio-report</artifactId>
         </dependency>
 
         <dependency>

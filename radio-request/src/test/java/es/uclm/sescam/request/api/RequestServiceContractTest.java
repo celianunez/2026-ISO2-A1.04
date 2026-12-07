@@ -140,6 +140,53 @@ class RequestServiceContractTest extends RequestTestSupport {
     }
 
     @Test
+    @DisplayName("markPerformed / markReported: SCHEDULED → PERFORMED → REPORTED, audited; any other move is rejected")
+    void performedAndReportedFollowTheLifeCycle() {
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        RequestDto request = prescribe(PATIENT, "URGENT");
+
+        assertThatThrownBy(() -> service.markPerformed(request.id()))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+        authenticate(ADMISSIONS, "ADMISSIONS");
+        service.markScheduled(request.id());
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        assertThatThrownBy(() -> service.markReported(request.id()))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+
+        service.markPerformed(request.id());
+        assertThat(service.findById(request.id())).map(RequestDto::status).contains(RequestStatus.PERFORMED);
+        assertThatThrownBy(() -> service.markPerformed(request.id()))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+
+        service.markReported(request.id());
+        assertThat(service.findById(request.id())).map(RequestDto::status).contains(RequestStatus.REPORTED);
+        assertThatThrownBy(() -> service.markReported(request.id()))
+                .isInstanceOf(IllegalStatusTransitionException.class);
+
+        assertThat(entriesOf(PATIENT)).extracting(AuditEntryDto::action).contains("PERFORM", "REPORT");
+        assertThatThrownBy(() -> service.markPerformed(9_999L)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.markReported(9_999L)).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("markPerformed joins the caller's transaction: a rollback of the caller undoes it")
+    void markPerformedJoinsTheTransactionOfTheCaller() {
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        RequestDto request = prescribe(PATIENT, "URGENT");
+        authenticate(ADMISSIONS, "ADMISSIONS");
+        service.markScheduled(request.id());
+        authenticate(PHYSICIAN, "PHYSICIAN");
+
+        transaction.executeWithoutResult(status -> {
+            service.markPerformed(request.id());
+            status.setRollbackOnly();
+        });
+
+        assertThat(service.findById(request.id())).map(RequestDto::status).contains(RequestStatus.SCHEDULED);
+        assertThat(entriesOf(PATIENT)).extracting(AuditEntryDto::action).doesNotContain("PERFORM");
+    }
+
+    @Test
     @DisplayName("markScheduled joins the caller's transaction: a rollback of the caller undoes it")
     void markScheduledJoinsTheTransactionOfTheCaller() {
         authenticate(PHYSICIAN, "PHYSICIAN");

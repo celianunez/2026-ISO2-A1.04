@@ -61,9 +61,8 @@ export async function startAppointmentsPage(document, request, options = {}) {
         if (busy) return;
         selection = {appointment, action, trigger};
         actionHeading.textContent = ACTIONS[action] + ' — ' + appointmentDetails(appointment);
-        reason.hidden = action === 'confirm';
+        reason.hidden = action !== 'request-change';
         reasonLabel.hidden = reason.hidden;
-        reasonLabel.textContent = action === 'cancel' ? 'Reason (optional)' : 'Reason or preferred dates (optional)';
         reason.value = '';
         submit.textContent = ACTIONS[action];
         form.hidden = false;
@@ -105,7 +104,7 @@ export async function startAppointmentsPage(document, request, options = {}) {
         busy = true;
         submit.disabled = true;
         try {
-            const input = action === 'confirm' ? undefined : {reason: reason.value.trim()};
+            const input = action === 'request-change' ? {reason: reason.value.trim()} : undefined;
             const updated = await request(APPOINTMENTS + '/' + encodeURIComponent(appointment.id) + '/' + action,
                 {method: 'POST', body: input});
             if (action === 'cancel') {

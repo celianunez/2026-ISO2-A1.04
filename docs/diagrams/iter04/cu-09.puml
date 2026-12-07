@@ -1,0 +1,188 @@
+@startuml cu-09-analysis
+title CU-09 - Write, review and sign diagnostic reports
+left to right direction
+
+actor Physician
+boundary "Diagnostic reports page" as Page
+boundary "Authenticated session (CU-20)" as Session
+boundary "DICOM viewer (CU-25)" as Viewer
+control "Manage diagnostic reports" as Manage
+entity "Diagnostic request" as Request
+entity "Test execution and incidents" as Execution
+entity "Diagnostic report" as Report
+entity "Report version" as Version
+entity "Patient notification" as Notification
+entity "Audit entry" as Audit
+
+Physician --> Page
+Page --> Manage : find, edit, review and sign
+Page --> Viewer : open images for the selected request
+Manage --> Session : check physician role and identity
+Manage --> Request : check ownership and status
+Manage --> Execution : show execution details and incidents
+Manage --> Report : save a draft and list signed versions
+Manage --> Notification : queue notice after signature
+Manage --> Audit : record access and changes
+Request "1" -- "0..1" Report
+Report "1" -- "1..*" Version
+
+note bottom of Manage
+  The prescribing physician owns access (D-47).
+  Show performed and reported requests, execution, and report state.
+  Declining confirmation or retrying a signed revision leaves it unchanged.
+  A later edit creates a new draft and preserves signed versions (A1).
+  The physician can consult the signed version history (A2).
+  An unavailable viewer or PACS leaves the report editor usable (A3).
+end note
+@enduml
+
+@startuml cu-09-server-sequence
+title CU-09 - Read an execution, edit a draft and sign the reviewed revision
+hide footbox
+
+actor Physician
+boundary "Diagnostic reports page" as Page
+control "ReportController" as Controller
+control "ReportService" as Reports
+participant "IRequestService" as Requests
+participant "IExecutionService" as Executions
+database "ReportVersionRepository" as Versions
+participant "INotificationService" as Notices
+participant "IAuditService" as Audit
+participant "CU-25 viewer endpoint" as Images
+
+Physician -> Page : Open Diagnostic reports
+note over Page, Controller
+  Require an authenticated physician (401 without a session,
+  403 without the role). The service also checks the owner.
+end note
+Page -> Controller : GET /api/reports/requests
+Controller -> Requests : find(PERFORMED), find(REPORTED)
+loop Each request owned by the physician
+  Controller -> Reports : getReport(requestId)
+  Reports -> Audit : Record authorized read
+end
+Controller --> Page : NONE, DRAFT vN or SIGNED vN per request
+
+Page -> Controller : GET /api/reports/by-request/{requestId}
+Controller -> Reports : getReport(requestId)
+Reports -> Requests : Read request and prescribing physician
+alt Request belongs to another physician
+  Reports -> Audit : Record denied access
+  Reports --> Controller : ForbiddenOperationException
+  Controller --> Page : 403
+else Authorized read
+  Reports -> Audit : Record report read
+  Reports -> Versions : Get current draft or latest signed version
+  Controller -> Executions : getExecution(requestId)
+  Executions -> Audit : Record returned execution read
+  Controller --> Page : Report and execution details
+end
+
+opt View images
+  Page -> Images : GET /api/images/viewer/{requestId}
+  Images --> Page : AVAILABLE, NO_IMAGES or PACS_UNAVAILABLE
+end
+
+opt Read signed history
+  Page -> Controller : GET /api/reports/by-request/{requestId}/versions
+  Controller -> Reports : getVersions(requestId)
+  Reports -> Versions : Read signed versions in order
+  Reports -> Audit : Record history read
+end
+
+Page -> Controller : PUT /api/reports/by-request/{requestId}/draft
+Controller -> Reports : saveDraft(requestId, content)
+Reports -> Reports : lockUntilCompletion(requestId)
+Reports -> Requests : Check owner and PERFORMED or REPORTED status
+Reports -> Versions : Update draft or create version N+1
+Reports -> Audit : Record draft save in the transaction
+Reports --> Page : Version, draftId and new revision
+
+opt Physician confirms the saved revision
+  Page -> Controller : POST /api/reports/{reportId}/sign
+  Controller -> Reports : sign(reportId, draftId, expectedRevision)
+  Reports -> Reports : lockUntilCompletion(reportId)
+  Reports -> Requests : Verify owner and eligible status
+  Reports -> Versions : Load latest version
+  Reports -> Reports : Verify draft id, revision and non-blank content
+  alt Replaced, signed, missing or empty draft
+    Reports --> Page : Reject without signing or sending a notice
+  else Valid saved revision
+    group One transaction
+      Reports -> Versions : Freeze signed version with signer and time
+      opt First signature, request is PERFORMED
+        Reports -> Requests : markReported(requestId)
+      end
+      Reports -> Notices : Save REPORT_AVAILABLE notice
+      Reports -> Audit : Record successful signature
+    end
+    Reports --> Page : Signed version after successful commit
+  end
+end
+
+note over Reports, Notices
+  A failed write rolls back the signature, request transition,
+  patient notice and success audit. Delivery happens separately
+  and can be retried after commit (D-43, E5).
+end note
+@enduml
+
+@startuml cu-09-server-classes
+title CU-09-S - Report server design classes
+hide empty members
+skinparam classAttributeIconSize 0
+
+class ReportController <<web>> {
+  +listRequests(): List<ReportSummary>
+  +getReport(requestId: long): ReportDetails
+  +getVersions(requestId: long): List<ReportDto>
+  +saveDraft(requestId: long, content: ReportContent): ReportDto
+  +sign(reportId: long, input: SignInput): ReportDto
+}
+interface IReportService <<api>> {
+  +getReport(requestId: long): Optional<ReportDto>
+  +getVersions(requestId: long): List<ReportDto>
+  +saveDraft(requestId: long, content: ReportContent): ReportDto
+  +sign(reportId: long, draftId: long, expectedRevision: long): ReportDto
+}
+class ReportService <<application>>
+interface ReportVersionRepository <<infrastructure>>
+class ReportVersion <<domain>> {
+  -id: Long
+  -requestId: long
+  -number: int
+  -revision: long
+  -persistenceVersion: Long
+  -findings: String
+  -conclusion: String
+  -signerId: String
+  -signedAt: Instant
+  -updatedAt: Instant
+  +save(content: ReportContent, now: Instant)
+  +sign(draftId: long, expectedRevision: long, physicianId: String, now: Instant)
+  +toDto(): ReportDto
+}
+interface IRequestService <<external API>>
+interface IExecutionService <<external API>>
+interface INotificationService <<external API>>
+interface IAuditService <<external API>>
+
+ReportController --> IReportService
+ReportController --> IRequestService : worklist
+ReportController --> IExecutionService : execution and incidents
+ReportService ..|> IReportService
+ReportService --> IRequestService
+ReportService --> ReportVersionRepository
+ReportService --> INotificationService
+ReportService --> IAuditService
+ReportVersionRepository --> ReportVersion
+
+note right of ReportVersion
+  The request id also identifies its report.
+  Save and sign share a lock held until transaction completion.
+  The database enforces unique request id + version number.
+  Signed versions are immutable. Each saved draft revision
+  changes independently of the persistence version.
+end note
+@enduml

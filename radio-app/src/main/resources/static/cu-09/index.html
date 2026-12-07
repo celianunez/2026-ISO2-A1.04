@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reports · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Reports</h1>
+        <p id="cu-09-status" class="status" role="status" aria-live="polite">Checking your session…</p>
+        <fieldset id="cu-09-panel" hidden>
+            <legend>Diagnostic reports</legend>
+            <label for="cu-09-requests">Request</label>
+            <select id="cu-09-requests"></select>
+            <p><button id="cu-09-refresh" type="button" class="secondary">Refresh requests</button></p>
+            <section id="cu-09-detail" hidden>
+                <h2 id="cu-09-title"></h2>
+                <p id="cu-09-execution"></p>
+                <ul id="cu-09-incidents" aria-label="Execution incidents"></ul>
+                <button id="cu-09-view-images" type="button">View images</button>
+                <a id="cu-09-viewer" target="_blank" rel="noopener noreferrer" hidden>Open DICOM viewer</a>
+                <p id="cu-09-images-status" role="status"></p>
+                <ul id="cu-09-studies" aria-label="Studies of the request" hidden></ul>
+                <form id="cu-09-editor">
+                    <p id="cu-09-report-state"></p>
+                    <label for="cu-09-findings">Findings</label>
+                    <textarea id="cu-09-findings"></textarea>
+                    <label for="cu-09-conclusion">Conclusion</label>
+                    <textarea id="cu-09-conclusion"></textarea>
+                    <button type="submit">Save draft</button>
+                    <button id="cu-09-sign" type="button" disabled>Sign saved draft</button>
+                </form>
+                <h3>Version history</h3>
+                <button id="cu-09-history" type="button" class="secondary">Load versions</button>
+                <ul id="cu-09-versions" aria-label="Report versions"></ul>
+            </section>
+        </fieldset>
+    </main>
+    <script type="module" src="./cu-09.js"></script>
+</body>
+</html>
