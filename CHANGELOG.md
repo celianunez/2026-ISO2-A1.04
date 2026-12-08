@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-app
+- CU-15-C (#205): waiting list, priority changes with justification, and freed-slot proposals for Admissions.
+
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 
 Internal configuration of iteration 4 (Construction, D-40), on top of CFG-03. Four new modules, `radio-execution`, `radio-report`, `radio-image` and `radio-pacs-adapter`, give the physician the path *perform → report → view images*: record the execution of a test and its incidents (CU-10), write, review and sign versioned diagnostic reports (CU-09), open the DICOM viewer from the report (CU-25) and the simulated RIS/PACS integration with its status page for administrators (CU-24). Fixes #157 and #159, open in CFG-03. No known open defects.
