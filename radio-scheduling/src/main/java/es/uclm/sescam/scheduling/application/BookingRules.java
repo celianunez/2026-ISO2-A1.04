@@ -57,6 +57,14 @@ public class BookingRules {
         check(slot, duration, now, OptionalLong.of(appointmentId));
     }
 
+    /**
+     * Checks the new room of an appointment that keeps its time (CU-14): opening hours and overlap, but not the booking
+     * window, because the appointment is already booked and admissions is only organising the day.
+     */
+    public void checkRoomChange(Slot slot, int duration, ZonedDateTime now, long appointmentId) {
+        checkAvailability(slot, duration, now.toLocalDate(), OptionalLong.of(appointmentId));
+    }
+
     private void check(Slot slot, int duration, ZonedDateTime now, OptionalLong appointmentId) {
         LocalDateTime start = slot.startsAt();
         LocalDate bookingDate = now.toLocalDate();
@@ -65,6 +73,11 @@ public class BookingRules {
                 || start.toLocalDate().isAfter(bookingDate.plusDays(policy.maxHorizonDays()))) {
             throw new BookingRejectedException(Reason.OUTSIDE_BOOKING_WINDOW, "The slot is outside the booking window");
         }
+        checkAvailability(slot, duration, bookingDate, appointmentId);
+    }
+
+    private void checkAvailability(Slot slot, int duration, LocalDate bookingDate, OptionalLong appointmentId) {
+        LocalDateTime start = slot.startsAt();
         boolean available = configuration.getRoomSchedule(slot.roomCode(), bookingDate).stream()
                 .filter(hours -> hours.weekday() == start.getDayOfWeek())
                 .anyMatch(hours -> fitsOpeningHours(slot, hours, duration));
