@@ -7,6 +7,7 @@ Refs #210. Issue owner: George Hulubina. This run was prepared by Carlos with Co
 - Release: `v0.5.0` / `cfg-iter04`, commit `3aa36f48fee99f70399638ca6f46b0a806c64db1`.
 - Java 17, demo profile, fictitious users and isolated in-memory H2. Maven built the application from the tag.
 - The HTTP checks ran against the live release, using the same login, session cookies and CSRF headers as the client. A test-only clock advanced the demo past the appointment start before recording the execution.
+- `mvn -o -B verify` passed on the same tag: **709 Java tests**, including `ArchitectureTest`, with zero failures, errors or skips. The existing Mockito agent was preloaded on Windows for this local run.
 - The JavaScript client suite on the same tag passed **236/236** tests.
 
 ## Results
@@ -36,4 +37,4 @@ One fictitious patient and one request went through prescription, booking, notif
 
 ## Remaining browser walkthrough
 
-The automated browser did not initialize in this run. The table records the live API result only; the interactive verification of the pages and opening the viewer from the report are pending. No defect was confirmed by the completed checks. Keep #210 open for the browser walkthrough and record any actual application defects as separate bug issues.
+The demo started locally, but the browser connection could not be established during verification. The table records the live API result only; the interactive verification of the pages and opening the viewer from the report are pending. No defect was confirmed by the completed checks. Keep #210 open for the browser walkthrough and record any actual application defects as separate bug issues.
