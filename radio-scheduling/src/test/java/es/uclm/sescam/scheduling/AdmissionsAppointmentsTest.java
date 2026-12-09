@@ -18,6 +18,7 @@ import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.PatientDto;
 import es.uclm.sescam.patient.api.Sex;
 import es.uclm.sescam.request.api.IRequestService;
+import es.uclm.sescam.request.api.InvalidRequestException;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
@@ -103,6 +104,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -167,6 +169,71 @@ class AdmissionsAppointmentsTest {
                 .toList());
         when(catalogue.findTestType("RX-THORAX")).thenReturn(Optional.of(new TestTypeDto("RX-THORAX", "Chest X-ray",
                 Modality.XRAY, "RX-1", 15, "", false, false, "", false, true)));
+    }
+
+    @Test
+    void waitingListPreservesRequestPriorityAndShowsWholeWaitingDays() throws Exception {
+        RequestDto urgent = waitingRequest(104, "RX-THORAX", "URGENT", NOW.minusSeconds(23 * 3600));
+        RequestDto oldest = waitingRequest(102, "RX-THORAX", "ROUTINE", NOW.minusSeconds(49 * 3600));
+        RequestDto tied = waitingRequest(103, "RX-THORAX", "ROUTINE", oldest.createdAt());
+        when(requests.getPendingForScheduling()).thenReturn(List.of(urgent, oldest, tied));
+
+        mvc.perform(get(ROOT + "/waiting-list").with(admissions()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].request.id").value(104))
+                .andExpect(jsonPath("$[0].waitingDays").value(0))
+                .andExpect(jsonPath("$[1].request.id").value(102))
+                .andExpect(jsonPath("$[1].waitingDays").value(2))
+                .andExpect(jsonPath("$[2].request.id").value(103));
+    }
+
+    @Test
+    void proposalsUseFirstCompatibleRequestAndDisappearWhenSlotIsTaken() throws Exception {
+        Appointment released = book(PATIENT, 48);
+        released.cancel();
+        appointments.saveAndFlush(released);
+        RequestDto otherType = waitingRequest(102, "CT", "URGENT", NOW);
+        RequestDto firstCompatible = waitingRequest(103, "RX-THORAX", "URGENT", NOW);
+        RequestDto nextCompatible = waitingRequest(104, "RX-THORAX", "ROUTINE", NOW);
+        when(requests.getPendingForScheduling()).thenReturn(List.of(otherType, firstCompatible, nextCompatible));
+
+        mvc.perform(get(ROOT + "/waiting-list/proposals").with(admissions()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].slot.roomCode").value("RX-1"))
+                .andExpect(jsonPath("$[0].testTypeCode").value("RX-THORAX"))
+                .andExpect(jsonPath("$[0].proposedRequest.id").value(103));
+        verify(audit).record(ACTOR, "READ", resource(released));
+
+        book(OTHER, 48);
+        mvc.perform(get(ROOT + "/waiting-list/proposals").with(admissions()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void priorityChangePassesJustificationToRequestModuleAndReturnsUpdatedRequest() throws Exception {
+        RequestDto updated = waitingRequest(REQUEST_ID, "RX-THORAX", "URGENT", NOW);
+        when(requests.changePriority(REQUEST_ID, "URGENT", "Clinical review")).thenReturn(updated);
+
+        mvc.perform(put(ROOT + "/waiting-list/{id}/priority", REQUEST_ID).with(admissions()).with(csrf())
+                        .contentType("application/json")
+                        .content("{\"priority\":\"URGENT\",\"justification\":\"Clinical review\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.priority").value("URGENT"));
+        verify(requests).changePriority(REQUEST_ID, "URGENT", "Clinical review");
+    }
+
+    @Test
+    void priorityChangeReturnsBadRequestWhenRequestModuleRejectsIt() throws Exception {
+        when(requests.changePriority(REQUEST_ID, "URGENT", " "))
+                .thenThrow(new InvalidRequestException("justification", "The justification is required"));
+
+        mvc.perform(put(ROOT + "/waiting-list/{id}/priority", REQUEST_ID).with(admissions()).with(csrf())
+                        .contentType("application/json")
+                        .content("{\"priority\":\"URGENT\",\"justification\":\" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("The justification is required"));
     }
 
     @Test
@@ -845,6 +912,10 @@ class AdmissionsAppointmentsTest {
         return new MockHttpServletRequestBuilder[]{
             get(ROOT).param("patientId", PATIENT),
             get(ROOT + "/change-requests"),
+            get(ROOT + "/waiting-list"),
+            get(ROOT + "/waiting-list/proposals"),
+            put(ROOT + "/waiting-list/{id}/priority", REQUEST_ID).contentType("application/json")
+                    .content("{\"priority\":\"URGENT\",\"justification\":\"Clinical review\"}"),
             post(ROOT + "/change-requests/{id}/reject", change.getId()).contentType("application/json")
                     .content("{\"answer\":\"No\"}"),
             post(ROOT + "/{id}/cancel", appointment.getId()),
@@ -873,6 +944,11 @@ class AdmissionsAppointmentsTest {
     private static RequestDto request(RequestStatus status) {
         return new RequestDto(REQUEST_ID, PATIENT, "RX-THORAX", "Fictitious", "Fictitious", "ROUTINE",
                 status, "DEMO-PHYSICIAN", NOW);
+    }
+
+    private static RequestDto waitingRequest(long id, String testType, String priority, Instant createdAt) {
+        return new RequestDto(id, PATIENT, testType, "Fictitious", "Fictitious", priority,
+                RequestStatus.PENDING_APPOINTMENT, "DEMO-PHYSICIAN", createdAt);
     }
 
     private static String resource(Appointment appointment) {

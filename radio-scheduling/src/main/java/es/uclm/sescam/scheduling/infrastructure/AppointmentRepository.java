@@ -19,6 +19,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByPatientIdAndStatusNotAndStartsAtAfterOrderByStartsAtAscIdAsc(
             String patientId, AppointmentStatus excludedStatus, LocalDateTime now);
 
+    /** Returns the future appointments in the given status, ordered by start and then id. */
+    List<Appointment> findByStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
+            AppointmentStatus status, LocalDateTime now);
+
     /** The newest appointment of a request that is not in the excluded status (D-49: the current one). */
     Optional<Appointment> findFirstByRequestIdAndStatusNotOrderByIdDesc(long requestId,
             AppointmentStatus excludedStatus);

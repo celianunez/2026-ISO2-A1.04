@@ -4,8 +4,10 @@ import es.uclm.sescam.common.api.CurrentUser;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.ChangeRequestDto;
+import es.uclm.sescam.scheduling.api.FreedSlotProposalDto;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
 import es.uclm.sescam.scheduling.api.SlotDto;
+import es.uclm.sescam.scheduling.api.WaitingRequestDto;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
@@ -83,6 +85,18 @@ public class SchedulingFacade implements ISchedulingService {
     @PreAuthorize("hasRole('ADMISSIONS')")
     public List<ChangeRequestDto> getPendingChangeRequests() {
         return admissions.getPendingChangeRequests();
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public List<WaitingRequestDto> getWaitingList() {
+        return admissions.getWaitingList();
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public List<FreedSlotProposalDto> getFreedSlotProposals() {
+        return admissions.getFreedSlotProposals();
     }
 
     @Override
