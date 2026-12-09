@@ -7,6 +7,21 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-request
+- `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
+
+### radio-scheduling
+- `ISchedulingService` adds `getDailyWorklist` and `reassign` for CU-14 (optional professional of an appointment, D-52), and `getWaitingList` and `getFreedSlotProposals` for CU-15 (proposals computed on demand, D-53), with `WorklistFilter`, `WorklistEntryDto`, `ReassignmentDto`, `WaitingRequestDto` and `FreedSlotProposalDto`, as default methods until CU-14-S and CU-15-S (D-57) (iteration 5 contracts, #194).
+
+### radio-report
+- `IReportService` adds `getPatientHistory` and `getPatientReport` for CU-03 (only signed versions, patient of the session, D-56), with `HistoryFilter`, `PatientTestDto`, `ReportAvailability` and `InvalidHistoryFilterException`, as default methods until CU-03-S (D-57) (iteration 5 contracts, #194).
+
+### radio-execution
+- `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
+
+### Documentation
+- D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
+
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 
 Internal configuration of iteration 4 (Construction, D-40), on top of CFG-03. Four new modules, `radio-execution`, `radio-report`, `radio-image` and `radio-pacs-adapter`, give the physician the path *perform → report → view images*: record the execution of a test and its incidents (CU-10), write, review and sign versioned diagnostic reports (CU-09), open the DICOM viewer from the report (CU-25) and the simulated RIS/PACS integration with its status page for administrators (CU-24). Fixes #157 and #159, open in CFG-03. No known open defects.

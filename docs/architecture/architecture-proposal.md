@@ -4,7 +4,7 @@
 |---|---|
 | **Author** | Alejandro Aceña |
 | **Group** | ISO II – 3A1.04 |
-| **Status** | v1.1 – architecture baseline of Alpha 2 (CFG-03 `0.4.0-alpha.2`, #143) plus the contracts of iteration 4 (#167) |
+| **Status** | v1.2 – architecture baseline of Alpha 2 (CFG-03 `0.4.0-alpha.2`, #143) plus the contracts of iterations 4 (#167) and 5 (#194) |
 | **Date** | 04/12/2026 |
 | **Inputs** | `user_stories.xlsx` (26 user stories, 45 use cases), Pablo's feedback on the Maven structure (02/11/2026), the code on `develop` after the iteration 3 contracts (#116) |
 
@@ -15,6 +15,7 @@
 | v0.3 | 04/11/2026 | A. Aceña | 17 component modules, one `api` per module, table of dependencies and coverage of the use cases (see *Changes since v0.2*). |
 | v1.0 | 04/12/2026 | A. Aceña | Architecture baseline of Alpha 2 (#143). Sections 2–5, 7 and 8 describe the 13 Maven modules on `develop` (11 components, `radio-common` and `radio-app`): the real `api` interfaces (§4.1), the real dependency table of the module POMs (§5), `radio-common` and the `web` package. The `api` contracts of §4.1 are frozen for CFG-03: changing them needs a decision in `DECISIONS.md` (D-26). The modules that do not exist yet keep their draft interfaces (§4.2). |
 | v1.1 | 06/12/2026 | A. Aceña | Iteration 4 contracts (#167): the modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (17 Maven modules: 15 components, `radio-common` and `radio-app`), their contracts in §4.3, the additions to `IRequestService` and `ISchedulingService` (D-49), the assigned physician (D-47) and their dependencies (D-48) in §5. Also the four fixes of #159: diagram caption, package rule, number of modules in §2 and §7. |
+| v1.2 | 08/12/2026 | A. Aceña | Iteration 5 contracts (#194): the operations added to `IRequestService`, `ISchedulingService`, `IReportService` and `IExecutionService` for CU-07, CU-08, CU-14, CU-15 and CU-03 (§4.4, D-51 to D-58). No module and no dependency changes. |
 
 ## 1. Purpose
 
@@ -104,7 +105,7 @@ These are the interfaces on `develop` for Alpha 2. From CFG-03 on, changing one 
 | `IFeedbackService` | C10 feedback | UI (REST) | `submitIncident(...)`, `getMyIncidents(patient)`, `submitSurvey(requestId, answers)` |
 | `IMetricsService` | C11 metrics | UI (REST) | `physicianMetrics(physician, period)`, `operationalReport(filters)`, `globalStatistics(filters)`, `export(report, format)` |
 
-The operations of `IRequestService` that are not in 4.1 or 4.3 (`createFollowUpSeries`, `suspendSeries`, `changePriority`, `cancel`, `generateDueFollowUps`, `getFollowUpCalendar`), of `ISchedulingService` (`getDailyWorklist`, `reassign`, `getWaitingList`) and of `IReportService` (`getPatientHistory`, CU-03) are still planned; they are added by the contracts of the iteration that needs them (D-26).
+The operations of `IRequestService` that are not in 4.1, 4.3 or 4.4 (`cancel`, `getFollowUpCalendar`) are still planned; they are added by the contracts of the iteration that needs them (D-26).
 
 ### 4.3 Contracts of iteration 4 (CFG-04, #167)
 
@@ -118,6 +119,18 @@ Added by the iteration 4 contracts; the full contract is the Javadoc of each int
 | `IReportService` | C8 report | UI (CU-09) | `getReport(requestId)` (current draft or last signed version; empty = no report), `getVersions(requestId)`, `saveDraft(requestId, content)` (new revision on every save), `sign(reportId, draftId, expectedRevision)` (only the reviewed revision; `markReported` on the first signature and `REPORT_AVAILABLE` notice in one transaction) | `ReportContent`, `ReportDto`, `ReportStatus`, `ReportRejectedException` (reason) |
 
 Additions to frozen contracts of CFG-03, with no change to an existing operation: `IRequestService.markPerformed(requestId)` (`SCHEDULED → PERFORMED`, CU-10) and `markReported(requestId)` (`PERFORMED → REPORTED`, first signature of CU-09), planned since D-26; `ISchedulingService.findCurrentAppointmentByRequestId(requestId)` and `findAppointmentById(appointmentId)` (D-49, read-only, for CU-10); `ISchedulingService.findAppointmentForUpdate(appointmentId)` (D-50, the same lookup with the lock of the moves and cancellations, for the recording of CU-10).
+
+### 4.4 Contracts of iteration 5 (CFG-05, #194)
+
+Operations added by the iteration 5 contracts, with no new module, no new dependency and no change to an existing operation or record. Until their use case implements them, they are default methods that throw `UnsupportedOperationException` naming their server issue (D-57); `changePriority` is implemented at once (D-54).
+
+| Interface | Used by | Operations | New `api` types |
+|-----------|---------|------------|-----------------|
+| `IRequestService` | UI (CU-07), C14 | `createFollowUpSeries(series)` (creates at once the requests already due, D-51), `modifySeries(seriesId, change)`, `suspendSeries(seriesId)`, `findMySeries()`, `generateDueFollowUps()` (timer, idempotent) | `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto`, `SeriesStatus` |
+| `IRequestService` | UI (CU-15) | `changePriority(requestId, priority, justification)` (D-54); CU-08 uses `find(RequestFilter)` as it is (D-55) | – |
+| `ISchedulingService` | UI (CU-14, CU-15) | `getDailyWorklist(date, filter)`, `reassign(appointmentId, target)` (optional professional, D-52), `getWaitingList()`, `getFreedSlotProposals()` (computed on demand, D-53) | `WorklistFilter`, `WorklistEntryDto`, `ReassignmentDto`, `WaitingRequestDto`, `FreedSlotProposalDto` |
+| `IReportService` | UI (CU-03) | `getPatientHistory(filter)`, `getPatientReport(requestId)` (patient of the session, only signed versions, D-56) | `HistoryFilter`, `PatientTestDto`, `ReportAvailability`, `InvalidHistoryFilterException` |
+| `IExecutionService` | C8 (CU-03) | `getPerformedOnForPatient(requestId)` (the day only, patient of the session, implemented, D-58) | – |
 
 ## 5. Dependencies between modules
 

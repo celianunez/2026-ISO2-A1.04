@@ -101,4 +101,93 @@ public interface IRequestService {
      * @throws IllegalStatusTransitionException if the request is not {@link RequestStatus#PERFORMED}
      */
     void markReported(long requestId);
+
+    /**
+     * Changes the priority of a request that is waiting for an appointment (CU-15, admissions). The waiting list
+     * follows the new rank at once. The old and new priority and the justification are kept by this module and the
+     * change is audited (D-10). Added by the iteration 5 contracts (D-54).
+     *
+     * @param requestId     identifier of a request in {@link RequestStatus#PENDING_APPOINTMENT}
+     * @param priority      code of a priority level configured in CU-17
+     * @param justification why the priority changes; mandatory
+     * @return the request with its new priority
+     * @throws es.uclm.sescam.common.api.NotFoundException if no request has that id
+     * @throws InvalidRequestException if the justification is blank ({@code justification}), the priority is not a
+     *                                 configured level ({@code priority}) or the request is no longer waiting for an
+     *                                 appointment ({@code status}); nothing changes
+     */
+    RequestDto changePriority(long requestId, String priority, String justification);
+
+    // ----- Follow-up series (CU-07, iteration 5 contracts, D-51). Implemented by CU-07-S (#197). -----
+
+    /**
+     * Orders a follow-up series for a patient (CU-07). The physician is the current user. The series stores its planned
+     * dates and is audited; the requests whose date has already come (for example a first date of today) are created
+     * at once in the same transaction, as in CU-06, and the later ones by {@link #generateDueFollowUps()} (D-51).
+     *
+     * @param series what the physician orders
+     * @return the stored series, {@link SeriesStatus#ACTIVE}, with its planned dates
+     * @throws es.uclm.sescam.common.api.NotFoundException if the patient does not exist
+     * @throws InvalidRequestException if a field is missing or invalid, the test type cannot be requested or is not
+     *                                 suitable for follow-up, the priority is not configured, the interval is not
+     *                                 positive, there are both or neither of repetitions and end date, or the end date
+     *                                 is before the first date (the field says which)
+     */
+    default FollowUpSeriesDto createFollowUpSeries(NewFollowUpSeriesDto series) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-07-S (#197)");
+    }
+
+    /**
+     * Changes the recurrence of a series of the current physician (A2 of CU-07). The dates still to come are
+     * recalculated; the requests already generated do not change. A finished series becomes active again if the new
+     * recurrence gives it dates to come. The change is audited.
+     *
+     * @param seriesId identifier of the series
+     * @param change   the new interval and end of the series
+     * @return the series with its recalculated dates
+     * @throws es.uclm.sescam.common.api.NotFoundException if the series does not exist
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if it belongs to another physician
+     * @throws InvalidRequestException if the series is suspended ({@code status}) or the recurrence is invalid (the
+     *                                 field says which)
+     */
+    default FollowUpSeriesDto modifySeries(long seriesId, FollowUpChangeDto change) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-07-S (#197)");
+    }
+
+    /**
+     * Suspends a series of the current physician (A1 of CU-07): no further request is generated and the generated ones
+     * are kept. Suspending a suspended series changes nothing. The change is audited.
+     *
+     * @param seriesId identifier of the series
+     * @return the series, {@link SeriesStatus#SUSPENDED}
+     * @throws es.uclm.sescam.common.api.NotFoundException if the series does not exist
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if it belongs to another physician
+     * @throws InvalidRequestException if the series is finished ({@code status})
+     */
+    default FollowUpSeriesDto suspendSeries(long seriesId) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-07-S (#197)");
+    }
+
+    /**
+     * Returns the series of the current physician (A3 of CU-07), newest first, with their state and planned dates.
+     *
+     * @return the series, or an empty list if there are none
+     */
+    default List<FollowUpSeriesDto> findMySeries() {
+        throw new UnsupportedOperationException("Not implemented yet: CU-07-S (#197)");
+    }
+
+    /**
+     * Creates the requests of every active series whose planned date has come (step 5 of CU-07), called every day by
+     * the timer of {@code radio-jobs} without a user session. Idempotent: each planned date gets one and only one
+     * request, whatever the number of runs, so a run after a failure creates what is missing without duplicates. A
+     * failure in one series does not stop the others (E5): it is logged and retried on the next run. A series with no
+     * date to come becomes {@link SeriesStatus#FINISHED}. "Today" comes from the injected {@code Clock}, in the time
+     * zone of the hospital.
+     *
+     * @return the number of requests created by this run
+     */
+    default int generateDueFollowUps() {
+        throw new UnsupportedOperationException("Not implemented yet: CU-07-S (#197)");
+    }
 }
