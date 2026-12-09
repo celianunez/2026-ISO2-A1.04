@@ -1,0 +1,217 @@
+@startuml cu-24-analysis
+title CU-24 - Integrate RIS/PACS (robustness analysis)
+left to right direction
+!pragma layout smetana
+
+actor "Physician\n(through CU-25)" as Physician
+actor Administrator
+boundary "CU-25 image viewer" as ViewerPage
+boundary "PACS integration status page" as StatusPage
+control "ImageController\n(CU-25)" as ImageController
+control "ImageService\n(CU-25)" as ImageService
+control "PacsStatusController" as StatusController
+control "SimulatedPacsGateway\n(IPacsGateway)" as PacsGateway
+entity "Diagnostic request" as Request
+entity "DICOM study metadata" as Study
+entity "DICOM web viewer URL" as ViewerUrl
+entity "PACS integration status" as Status
+entity "Integration failure" as Failure
+entity "Audit entry" as Audit
+
+Physician --> ViewerPage : opens images from a request
+ViewerPage --> ImageController : GET /api/images/viewer/{requestId}
+ImageController --> ImageService : openViewer(requestId)
+ImageService --> Request : verify request, owner and performed/reported status
+ImageService --> Audit : audit authorized or denied clinical access
+ImageService --> PacsGateway : findStudies(requestId)
+PacsGateway --> Study : return study metadata (newest first)
+ImageService --> PacsGateway : getViewerUrl(studyUid)
+PacsGateway --> ViewerUrl : return the external web viewer URL
+ViewerPage --> ViewerUrl : open images in the PACS viewer
+
+Administrator --> StatusPage : opens integration status
+StatusPage --> StatusController : GET /api/pacs/status
+StatusController --> PacsGateway : getStatus()
+PacsGateway --> Status : last known state, check time and failures
+Status --> Failure : contains the newest failures
+
+note bottom of PacsGateway
+  The simulator models C-FIND and viewer retrieval without a real PACS connection.
+  A1: no studies returns an empty list; E1: an unavailable PACS records a failure.
+  E2: an unknown study UID has no viewer URL and is not an integration failure.
+  E3: the status endpoint is administrator-only (401 without a session, 403 otherwise).
+  Images stay in the PACS (D-12); only metadata and viewer URLs are returned.
+end note
+@enduml
+
+@startuml cu-24-server-sequence
+title CU-24-S - Find studies, open a viewer and inspect PACS status
+hide footbox
+autonumber
+
+actor Physician
+actor Administrator
+boundary "CU-25 image viewer" as ViewerPage
+boundary "PACS integration status page" as StatusPage
+control "ImageController" as ImageController
+control "ImageService" as ImageService
+participant "IRequestService" as Requests
+participant "IAuditService" as Audit
+participant "IPacsGateway\n(SimulatedPacsGateway)" as Pacs
+control "PacsStatusController" as StatusController
+
+== Open images through CU-25 (steps 1-4) ==
+Physician -> ViewerPage : open images for a request
+ViewerPage -> ImageController : GET /api/images/viewer/{requestId}
+ImageController -> ImageService : openViewer(requestId)
+ImageService -> Requests : findById(requestId)
+alt Unknown request (CU-25)
+  ImageService --> ImageController : NotFoundException
+  ImageController --> ViewerPage : 404
+else Request found
+  ImageService -> ImageService : check assigned physician and request status
+  alt Another physician's request (CU-25)
+    ImageService -> Audit : record denied image access
+    ImageService --> ImageController : ForbiddenOperationException
+    ImageController --> ViewerPage : 403
+  else Request not performed or reported
+    ImageService -> Audit : record authorized access
+    ImageService --> ImageController : NO_IMAGES
+    ImageController --> ViewerPage : 200 ImageViewerDto
+  else Assigned physician and eligible request
+    ImageService -> Audit : record authorized image read
+    ImageService -> Pacs : findStudies(requestId)
+    alt PACS unavailable, timeout or error (E1)
+      Pacs -> Pacs : record failure for findStudies
+      Pacs --> ImageService : PacsUnavailableException
+      ImageService --> ImageController : PACS_UNAVAILABLE
+      ImageController --> ViewerPage : 200 ImageViewerDto
+    else No study in the PACS yet (A1)
+      Pacs --> ImageService : empty list
+      ImageService --> ImageController : NO_IMAGES
+      ImageController --> ViewerPage : 200 ImageViewerDto
+    else Studies found
+      loop Each study, newest first
+        ImageService -> Pacs : getViewerUrl(studyUid)
+        alt PACS unavailable, timeout or error (E1)
+          Pacs -> Pacs : record failure for getViewerUrl
+          Pacs --> ImageService : PacsUnavailableException
+          break PACS call failed; abort viewer lookup
+            ImageService --> ImageController : PACS_UNAVAILABLE
+            ImageController --> ViewerPage : 200 ImageViewerDto
+          end
+        else Unknown study UID (E2)
+          Pacs --> ImageService : Optional.empty()
+          ImageService -> ImageService : omit this study; do not record a failure
+        else Viewer URL found
+          Pacs --> ImageService : Optional.of(viewerUrl)
+          ImageService -> ImageService : create ViewerStudyDto
+        end
+      end
+      ImageService --> ImageController : AVAILABLE with studies and newest viewer URL
+      ImageController --> ViewerPage : 200 ImageViewerDto
+    end
+  end
+end
+
+== Inspect integration status (step 5, E3) ==
+Administrator -> StatusPage : open PACS integration
+StatusPage -> StatusController : GET /api/pacs/status
+note over StatusController
+  @PreAuthorize ADMINISTRATOR: 401 without a session;
+  403 for a logged-in user without the role.
+end note
+StatusController -> Pacs : getStatus()
+Pacs --> StatusController : PacsStatusDto(available, lastCheck, latestFailures)
+StatusController --> StatusPage : 200 PacsStatusDto
+note over StatusPage, Pacs
+  getStatus returns the last known state and does not make a new PACS call.
+  The status page is not a clinical-data read, so it is not audited.
+  Neither the adapter nor the page copies or stores images (D-12).
+end note
+@enduml
+
+@startuml cu-24-server-classes
+title CU-24-S - Design classes (radio-pacs-adapter)
+hide empty members
+skinparam classAttributeIconSize 0
+!pragma layout smetana
+
+package api {
+  interface IPacsGateway {
+    +findStudies(requestId: long): List<PacsStudyDto>
+    +getViewerUrl(studyUid: String): Optional<String>
+    +getStatus(): PacsStatusDto
+  }
+  class PacsStudyDto <<record>> {
+    +studyUid: String
+    +modality: String
+    +studyDate: LocalDate
+    +description: String
+  }
+  class PacsStatusDto <<record>> {
+    +available: boolean
+    +lastCheck: Optional<Instant>
+    +latestFailures: List<PacsFailureDto>
+  }
+  class PacsFailureDto <<record>> {
+    +timestamp: Instant
+    +operation: String
+    +message: String
+  }
+  class PacsUnavailableException {
+    +PacsUnavailableException(message: String)
+  }
+  class DomainException <<radio-common api>>
+}
+
+package web {
+  class PacsStatusController <<web>> {
+    +status(): PacsStatusDto
+  }
+}
+
+package infrastructure {
+  class SimulatedPacsGateway <<infrastructure>> {
+    -MAX_FAILURES: int = 20
+    -mode: FailureMode
+    -viewerUrlByStudyUid: Map<String, String>
+    -failures: Deque<PacsFailureDto>
+    -lastCallFailed: boolean
+    -lastCheck: Instant
+    +SimulatedPacsGateway(configuredMode: String, legacyDown: boolean)
+    +findStudies(requestId: long): List<PacsStudyDto>
+    +getViewerUrl(studyUid: String): Optional<String>
+    +getStatus(): PacsStatusDto
+    -recordFailure(operation: String, message: String): void
+  }
+  enum FailureMode {
+    UP
+    UNAVAILABLE
+    TIMEOUT
+    ERROR
+  }
+}
+
+SimulatedPacsGateway ..|> IPacsGateway
+PacsStatusController --> IPacsGateway : reads status
+PacsStatusDto "1" o-- "0..*" PacsFailureDto : latestFailures
+IPacsGateway ..> PacsStudyDto : returns
+IPacsGateway ..> PacsStatusDto : returns
+IPacsGateway ..> PacsUnavailableException : throws for find/get URL
+PacsUnavailableException --|> DomainException
+SimulatedPacsGateway --> FailureMode
+SimulatedPacsGateway ..> PacsFailureDto : records, newest first
+
+note right of PacsStatusController
+  GET /api/pacs/status
+  @PreAuthorize("hasRole('ADMINISTRATOR')")
+end note
+
+note right of SimulatedPacsGateway
+  Modes: up, unavailable, timeout, error.
+  Failure history is in memory and capped at 20 entries.
+  Unknown study UIDs return Optional.empty(), not a failure.
+  The viewer retrieves images directly from the PACS (D-12).
+end note
+@enduml
