@@ -40,6 +40,7 @@ const types = [
     {code: 'US-ABDOMEN', name: 'Abdominal ultrasound', room: 'US-1', durationMinutes: 20},
     {code: 'CT-HEAD', name: 'Head CT', room: 'CT-1', durationMinutes: 20},
 ];
+const typesWithRx2 = types.map(type => type.code === 'RX-THORAX' ? {...type, room: 'RX-2'} : type);
 
 const ENTRY_A = {
     appointment: {id: 12, requestId: 101, patientId: 'DEMO-PATIENT-001', testTypeCode: 'RX-THORAX',
@@ -177,7 +178,7 @@ test('C4 · a confirmed reassignment sends the new room and reloads the day', as
     const entries = [ENTRY_A];
     const questions = [];
     const api = server({
-        [`GET ${CATALOGUE}`]: types,
+        [`GET ${CATALOGUE}`]: typesWithRx2,
         [`GET ${BASE}?date=${DAY}`]: () => entries,
         [`POST /api/worklists/12/reassign`]: body => {
             entries[0] = {...ENTRY_A,
@@ -192,28 +193,28 @@ test('C4 · a confirmed reassignment sends the new room and reloads the day', as
     assert.equal(page.el['cu-14-reassign'].hidden, false);
     assert.equal(page.el['cu-14-reassign-title'].textContent,
         'Reassign RX-THORAX of patient DEMO-PATIENT-001 (10:00, room RX-1)');
-    page.el['cu-14-target-room'].value = 'RX-1';
+    assert.deepEqual(page.el['cu-14-target-room'].children.map(item => item.value), ['RX-1', 'RX-2']);
     page.el['cu-14-target-professional'].value = 'DEMO-PROFESSIONAL-01';
-    page.el['cu-14-target-room'].value = 'CT-1';
+    page.el['cu-14-target-room'].value = 'RX-2';
     await page.el['cu-14-reassign-form'].events.submit({preventDefault() {}});
 
     assert.deepEqual(questions,
-        ['Reassign RX-THORAX of patient DEMO-PATIENT-001 to room CT-1?']);
+        ['Reassign RX-THORAX of patient DEMO-PATIENT-001 to room RX-2?']);
     assert.deepEqual(api.posts(),
-        [{method: 'POST', path: '/api/worklists/12/reassign', body: {roomCode: 'CT-1'}}]);
+        [{method: 'POST', path: '/api/worklists/12/reassign', body: {roomCode: 'RX-2'}}]);
     assert.equal(page.el['cu-14-reassign'].hidden, true);
     assert.equal(api.calls.filter(call => call.path === `${BASE}?date=${DAY}`).length, 2);
-    assert.deepEqual(page.headings(), [{room: 'Room CT-1', professionals: ['DEMO-PROFESSIONAL-01']}]);
+    assert.deepEqual(page.headings(), [{room: 'Room RX-2', professionals: ['DEMO-PROFESSIONAL-01']}]);
     assert.equal(page.el['cu-14-status'].textContent, 'Appointment reassigned.');
 });
 
 test('C5 · cancelling the confirmation sends nothing and keeps the day', async () => {
     const page = fixture();
-    const api = server({[`GET ${CATALOGUE}`]: types, [`GET ${BASE}?date=${DAY}`]: [ENTRY_A]});
+    const api = server({[`GET ${CATALOGUE}`]: typesWithRx2, [`GET ${BASE}?date=${DAY}`]: [ENTRY_A]});
     await startWorklistPage(page.document, api.request, {today: DAY, confirm: () => false});
 
     page.entries()[0].reassign.events.click();
-    page.el['cu-14-target-room'].value = 'CT-1';
+    page.el['cu-14-target-room'].value = 'RX-2';
     await page.el['cu-14-reassign-form'].events.submit({preventDefault() {}});
 
     assert.deepEqual(api.posts(), []);
@@ -224,7 +225,7 @@ test('C5 · cancelling the confirmation sends nothing and keeps the day', async 
 test('C6 · E1/E2/E3: a server rejection shows its message and keeps the list and the panel', async () => {
     const page = fixture();
     const api = server({
-        [`GET ${CATALOGUE}`]: types,
+        [`GET ${CATALOGUE}`]: typesWithRx2,
         [`GET ${BASE}?date=${DAY}`]: [ENTRY_A],
         [`POST /api/worklists/12/reassign`]: () => {
             throw Object.assign(new Error('The slot is no longer free'), {status: 400, error: 'bad_request'});
@@ -233,7 +234,7 @@ test('C6 · E1/E2/E3: a server rejection shows its message and keeps the list an
     await startWorklistPage(page.document, api.request, {today: DAY, confirm: () => true});
 
     page.entries()[0].reassign.events.click();
-    page.el['cu-14-target-room'].value = 'CT-1';
+    page.el['cu-14-target-room'].value = 'RX-2';
     await page.el['cu-14-reassign-form'].events.submit({preventDefault() {}});
 
     assert.equal(page.el['cu-14-status'].attributes.role, 'alert');

@@ -87,6 +87,7 @@ export async function startWorklistPage(document, request, options = {}) {
     const targetProfessional = document.getElementById('cu-14-target-professional');
     const cancel = document.getElementById('cu-14-reassign-cancel');
     let rooms = [];
+    let roomByTestType = new Map();
     let target = null;
     let busy = false;
 
@@ -118,9 +119,8 @@ export async function startWorklistPage(document, request, options = {}) {
         const appointment = entry.appointment;
         title.textContent = `Reassign ${appointment.testTypeCode} of patient ${appointment.patientId} (`
             + `${formatTime(appointment.slot.startsAt)}, room ${appointment.slot.roomCode})`;
-        const choices = rooms.includes(appointment.slot.roomCode)
-            ? rooms
-            : [appointment.slot.roomCode, ...rooms];
+        const catalogueRoom = roomByTestType.get(appointment.testTypeCode);
+        const choices = [...new Set([appointment.slot.roomCode, catalogueRoom].filter(Boolean))];
         targetRoom.replaceChildren(...choices.map(value => option(document, value, value)));
         targetRoom.value = appointment.slot.roomCode;
         targetProfessional.value = entry.professionalId || '';
@@ -210,7 +210,11 @@ export async function startWorklistPage(document, request, options = {}) {
 
     async function loadRooms() {
         const types = await request(CATALOGUE);
-        rooms = [...new Set((Array.isArray(types) ? types : []).map(type => type?.room).filter(Boolean))].sort();
+        const catalogueTypes = Array.isArray(types) ? types : [];
+        roomByTestType = new Map(catalogueTypes
+            .filter(type => type?.code && type?.room)
+            .map(type => [type.code, type.room]));
+        rooms = [...new Set(catalogueTypes.map(type => type?.room).filter(Boolean))].sort();
         room.replaceChildren(option(document, '', 'All rooms'),
             ...rooms.map(value => option(document, value, value)));
     }
