@@ -126,6 +126,16 @@ public class RequestService implements IRequestService {
     }
 
     @Override
+    @PreAuthorize("hasRole('PATIENT')")
+    public List<RequestDto> findMyRequestsAsPatient() {
+        // D-59: the patient comes from the session and the physician filter of find() never applies.
+        UserRef reader = actor(Role.PATIENT);
+        List<DiagnosticRequest> found = requests.search(null, reader.id(), null, null);
+        found.forEach(request -> audit.record(reader, READ, resource(request)));
+        return found.stream().map(DiagnosticRequest::toDto).toList();
+    }
+
+    @Override
     public List<RequestDto> getPendingForScheduling() {
         Map<String, Integer> rankByCode = configuration.getPriorityLevels().stream()
                 .collect(Collectors.toMap(PriorityLevelDto::code, PriorityLevelDto::rank, (first, second) -> first));

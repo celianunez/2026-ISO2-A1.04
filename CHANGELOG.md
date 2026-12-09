@@ -9,6 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-request
 - `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
+- `IRequestService.findMyRequestsAsPatient()` for CU-03: the requests of the patient of the session, whoever prescribed them, patient role only and audited (D-59, #209).
 
 ### radio-scheduling
 - `ISchedulingService` adds `getDailyWorklist` and `reassign` for CU-14 (optional professional of an appointment, D-52), and `getWaitingList` and `getFreedSlotProposals` for CU-15 (proposals computed on demand, D-53), with `WorklistFilter`, `WorklistEntryDto`, `ReassignmentDto`, `WaitingRequestDto` and `FreedSlotProposalDto`, as default methods until CU-14-S and CU-15-S (D-57) (iteration 5 contracts, #194).
@@ -22,6 +23,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
+- D-59: the requests of the patient of the session for CU-03 (#209).
 
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 
