@@ -42,7 +42,7 @@ function waiting(id, priority, waitingDays) {
 }
 
 async function start({rows = [waiting(9, 'URGENT', 1), waiting(2, 'ROUTINE', 12)], deny = false,
-    rejectBooking = false, rejectPriority = false} = {}) {
+    rejectBooking = false, priorityError = null} = {}) {
     const fields = new Map();
     const calls = [];
     let list = rows;
@@ -60,7 +60,10 @@ async function start({rows = [waiting(9, 'URGENT', 1), waiting(2, 'ROUTINE', 12)
         ];
         if (path === BASE + '/proposals') return proposed;
         if (path === BASE + '/2/priority') {
-            if (rejectPriority) throw Object.assign(new Error('Request is no longer pending.'), {status: 400});
+            if (priorityError === 409) list = list.filter(item => item.request.id !== 2);
+            if (priorityError) {
+                throw Object.assign(new Error('Request is no longer pending.'), {status: priorityError});
+            }
             list = [waiting(2, params.body.priority, 12), ...list.filter(item => item.request.id !== 2)];
             return list[0].request;
         }
@@ -111,7 +114,7 @@ test('rejects whitespace justification, then saves the justified priority and re
 });
 
 test('shows a server rejection and preserves the justification for correction', async () => {
-    const {field} = await start({rejectPriority: true});
+    const {field} = await start({priorityError: 400});
     field('request').value = '2';
     field('priority').value = 'URGENT';
     field('justification').value = 'Clinical reassessment';
@@ -119,6 +122,22 @@ test('shows a server rejection and preserves the justification for correction', 
     assert.equal(field('status').textContent, 'Request is no longer pending.');
     assert.equal(field('justification').value, 'Clinical reassessment');
     assert.deepEqual(requestIds(field), ['#9', '#2']);
+});
+
+test('refreshes after a conflicting priority update without retrying the write', async () => {
+    const {field, calls} = await start({priorityError: 409});
+    field('request').value = '2';
+    field('priority').value = 'URGENT';
+    field('justification').value = 'Clinical reassessment';
+
+    await field('priority-form').fire('submit');
+
+    assert.deepEqual(requestIds(field), ['#9']);
+    assert.equal(field('request').value, '');
+    assert.equal(field('justification').value, 'Clinical reassessment');
+    assert.match(field('status').textContent, /request has changed/);
+    assert.equal(field('status').role, 'alert');
+    assert.equal(calls.filter(({params}) => params?.method === 'PUT').length, 1);
 });
 
 test('discards a suggestion in the page and allows refresh to return it', async () => {

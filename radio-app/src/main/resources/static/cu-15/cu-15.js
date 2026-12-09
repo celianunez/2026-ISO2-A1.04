@@ -152,9 +152,15 @@ export async function startWaitingListPage(document, {request, requireUser}) {
                 return;
             }
             show('Saving priority…');
-            await request(WAITING_LIST + '/' + selected.request.id + '/priority', {method: 'PUT', body: {
-                priority, justification: reason,
-            }});
+            try {
+                await request(WAITING_LIST + '/' + selected.request.id + '/priority', {method: 'PUT', body: {
+                    priority, justification: reason,
+                }});
+            } catch (failure) {
+                if (failure.status !== 409) throw failure;
+                await refreshAfter('The request has changed. Check the latest waiting list before trying again.', true);
+                return;
+            }
             justification.value = '';
             await refreshAfter('Priority updated.');
         });
