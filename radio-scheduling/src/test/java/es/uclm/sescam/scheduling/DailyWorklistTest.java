@@ -45,6 +45,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -69,6 +70,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -80,7 +82,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * CU-14 server (test cases S1–S15 of #203). H2, the real repositories and the real {@link BookingRules}; the other
+ * CU-14 server (test cases S1–S16 of #203). H2, the real repositories and the real {@link BookingRules}; the other
  * modules are mocked. The advice mirrors the mapping of {@code radio-app} so that HTTP statuses are asserted.
  */
 @SpringBootTest(classes = DailyWorklistTest.TestApplication.class, properties = {
@@ -116,7 +118,7 @@ class DailyWorklistTest {
     }
 
     @Autowired private MockMvc mvc;
-    @Autowired private AppointmentRepository appointments;
+    @MockitoSpyBean private AppointmentRepository appointments;
     @Autowired private DailyWorklistService service;
     @MockitoBean private IAuditService audit;
     @MockitoBean private INotificationService notifications;
@@ -246,6 +248,26 @@ class DailyWorklistTest {
         Appointment stored = appointments.findById(appointment.getId()).orElseThrow();
         assertThat(stored.getSlot().roomCode()).isEqualTo("RX-2");
         assertThat(stored.getProfessionalId()).isEqualTo(PROFESSIONAL);
+    }
+
+    @Test
+    @DisplayName("S16 · a reassignment compares its room with the appointment state after locking")
+    @WithMockUser(username = ADMISSIONS, roles = "ADMISSIONS")
+    void aReassignmentUsesTheRoomAfterLocking() {
+        Appointment appointment = book(PATIENT, "RX-THORAX", "RX-1", START);
+        doAnswer(invocation -> {
+            Appointment concurrentlyMoved = appointments.findById(appointment.getId()).orElseThrow();
+            concurrentlyMoved.reassignRoom("RX-2");
+            return Optional.of(concurrentlyMoved);
+        }).when(appointments).findForUpdate(appointment.getId());
+
+        WorklistEntryDto reassigned = service.reassign(appointment.getId(), new ReassignmentDto("RX-1", null));
+
+        assertThat(reassigned.appointment().slot().roomCode()).isEqualTo("RX-1");
+        assertThat(appointments.findById(appointment.getId()).orElseThrow().getSlot().roomCode()).isEqualTo("RX-1");
+        verify(notifications).notify(eq(PATIENT), eq(NotificationType.APPOINTMENT_RESCHEDULED),
+                argThat(text -> text.contains("room RX-1")));
+        verify(audit).recordInCurrentTransaction(ACTOR, "REASSIGN", resource(appointment));
     }
 
     @Test

@@ -131,7 +131,7 @@ public class DailyWorklistService {
         ZonedDateTime now = clock.instant().atZone(HOSPITAL_ZONE);
         requireUpcoming(appointment, now.toLocalDateTime());
 
-        if (room != null && !room.equals(currentRoom)) {
+        if (room != null && !room.equals(appointment.getSlot().roomCode())) {
             moveToRoom(appointment, room, now);
         }
         if (professional != null) {
