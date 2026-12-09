@@ -35,6 +35,29 @@ Refs #210. Issue owner: George Hulubina. This run was prepared by Carlos with Co
 
 One fictitious patient and one request went through prescription, booking, notification, rescheduling, execution, signature and discovery of two simulated PACS study links. The administrator's audit query showed the booking, signature, reads and a denied foreign-physician access. The unauthenticated, no-role and cross-role checks behaved as expected.
 
-## Remaining browser walkthrough
+## Browser walkthrough
 
-The demo started locally, but the browser connection could not be established during verification. The table records the live API result only; the interactive verification of the pages and opening the viewer from the report are pending. No defect was confirmed by the completed checks. Keep #210 open for the browser walkthrough and record any actual application defects as separate bug issues.
+Run on the local `v0.5.0` demo with fictitious accounts and an isolated in-memory database. The test clock used Europe/Madrid and advanced past the booked slot before execution.
+
+| Use cases | Browser evidence |
+| --- | --- |
+| CU-20 | Signed in as patient, physician, admissions and administrator. The no-role account was denied access. |
+| CU-06 and CU-13 | Prescribed request 2 after checking rejection of a blank justification. Admissions booked appointment 2 in a free slot. |
+| CU-01, CU-02 and CU-26 | The patient confirmed attendance and requested a change. Admissions rejected the request with a reason and the queue cleared. The patient saw booking, change and signed-report notices. A second patient saw no notifications. |
+| CU-10 and CU-09 | Recorded execution 2 and a technical incident, saved and signed report 2, and opened its version history. A second physician could not see the first physician's reports. |
+| CU-25 | From signed report 2, `View images` produced an `Open DICOM viewer` link for the simulated study, targeting a new tab. For report 1 it displayed two studies. The demo points to `pacs.example.org`, so rendering DICOM images in an external viewer was outside the available demo. |
+| CU-19 | Filtered for the patient and saw booking, execution, incident, signature and image-access entries. Filtering by the second physician displayed denied image, report and execution access. |
+| CU-17, CU-18, CU-23 | Saved a reminder lead-time parameter, loaded the role-management list, and opened the test-type catalogue with the active entries. |
+| CU-12, CU-21 and CU-24 | Admissions opened a fictitious patient's HCE prefill before saving. The administrator's HCE and RIS/PACS status pages both showed Available. |
+
+## Additional live CU-19 checks
+
+Adapted the cases designed by George Hulubina in [AuditControllerTest](https://github.com/celianunez/2026-ISO2-A1.04/blob/f5b937e81cbc2f8ccf0a590ff11890a58a1b3681/radio-audit/src/test/java/es/uclm/sescam/audit/web/AuditControllerTest.java) to the released application. All five groups passed.
+
+- Administrator results respected the user, date interval and patient resource filters.
+- Consulting the audit log recorded a `READ` entry for `audit/log`.
+- An invalid date returned 400.
+- An anonymous call returned 401, and patient, physician and admissions calls returned 403.
+- POST, PUT, PATCH and DELETE returned 405 for an authenticated administrator.
+
+No application defect was confirmed by these checks. The browser evidence complements the full live API matrix above. Review #210 against its checklist before closing it.
