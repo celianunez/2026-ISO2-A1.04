@@ -1,5 +1,4 @@
 const APPOINTMENTS = '/api/appointments';
-// Provisional CU-15 routes from the design. Verify the HTTP contract against #206 before integration.
 const WAITING_LIST = APPOINTMENTS + '/admissions/waiting-list';
 const PRIORITY_LEVELS = '/api/config/priority-levels';
 
@@ -157,8 +156,11 @@ export async function startWaitingListPage(document, {request, requireUser}) {
                     priority, justification: reason,
                 }});
             } catch (failure) {
-                if (failure.status !== 409) throw failure;
-                await refreshAfter('The request has changed. Check the latest waiting list before trying again.', true);
+                if (failure.status !== 400 && failure.status !== 409) throw failure;
+                const message = failure.status === 409
+                    ? 'The request has changed. Check the latest waiting list before trying again.'
+                    : failure.message;
+                await refreshAfter(message, true);
                 return;
             }
             justification.value = '';

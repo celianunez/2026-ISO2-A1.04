@@ -60,7 +60,7 @@ async function start({rows = [waiting(9, 'URGENT', 1), waiting(2, 'ROUTINE', 12)
         ];
         if (path === BASE + '/proposals') return proposed;
         if (path === BASE + '/2/priority') {
-            if (priorityError === 409) list = list.filter(item => item.request.id !== 2);
+            if (priorityError) list = list.filter(item => item.request.id !== 2);
             if (priorityError) {
                 throw Object.assign(new Error('Request is no longer pending.'), {status: priorityError});
             }
@@ -113,15 +113,17 @@ test('rejects whitespace justification, then saves the justified priority and re
     assert.equal(field('status').textContent, 'Priority updated.');
 });
 
-test('shows a server rejection and preserves the justification for correction', async () => {
-    const {field} = await start({priorityError: 400});
+test('refreshes after a priority update is rejected because the request is no longer pending', async () => {
+    const {field, calls} = await start({priorityError: 400});
     field('request').value = '2';
     field('priority').value = 'URGENT';
     field('justification').value = 'Clinical reassessment';
     await field('priority-form').fire('submit');
     assert.equal(field('status').textContent, 'Request is no longer pending.');
     assert.equal(field('justification').value, 'Clinical reassessment');
-    assert.deepEqual(requestIds(field), ['#9', '#2']);
+    assert.deepEqual(requestIds(field), ['#9']);
+    assert.equal(field('request').value, '');
+    assert.equal(calls.filter(({params}) => params?.method === 'PUT').length, 1);
 });
 
 test('refreshes after a conflicting priority update without retrying the write', async () => {
