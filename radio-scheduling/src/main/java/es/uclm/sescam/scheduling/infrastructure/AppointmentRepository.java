@@ -19,6 +19,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByPatientIdAndStatusNotAndStartsAtAfterOrderByStartsAtAscIdAsc(
             String patientId, AppointmentStatus excludedStatus, LocalDateTime now);
 
+    /** Every appointment that starts in a half-open interval, cancelled ones included (CU-14, A2). */
+    List<Appointment> findByStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+            LocalDateTime from, LocalDateTime to);
+
     /** The newest appointment of a request that is not in the excluded status (D-49: the current one). */
     Optional<Appointment> findFirstByRequestIdAndStatusNotOrderByIdDesc(long requestId,
             AppointmentStatus excludedStatus);
@@ -29,6 +33,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
      */
     @Query("select a.requestId from Appointment a where a.id = :id")
     Optional<Long> findRequestIdById(@Param("id") long id);
+
+    /** Reads only the room of an appointment, before taking the booking locks (CU-14). */
+    @Query("select a.roomCode from Appointment a where a.id = :id")
+    Optional<String> findRoomCodeById(@Param("id") long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Appointment a where a.id = :id")

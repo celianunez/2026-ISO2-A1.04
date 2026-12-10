@@ -11,18 +11,24 @@ import es.uclm.sescam.configuration.api.PriorityLevelDto;
 import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.InvalidPatientException;
 import es.uclm.sescam.patient.api.PatientDto;
+import es.uclm.sescam.request.api.FollowUpChangeDto;
+import es.uclm.sescam.request.api.FollowUpSeriesDto;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.InvalidRequestException;
+import es.uclm.sescam.request.api.NewFollowUpSeriesDto;
 import es.uclm.sescam.request.api.NewRequestDto;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestFilter;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.request.domain.DiagnosticRequest;
+import es.uclm.sescam.request.domain.PriorityChange;
 import es.uclm.sescam.request.infrastructure.DiagnosticRequestRepository;
+import es.uclm.sescam.request.infrastructure.PriorityChangeRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -49,6 +55,7 @@ public class RequestService implements IRequestService {
     static final String UNSCHEDULE = "UNSCHEDULE";
     static final String PERFORM = "PERFORM";
     static final String REPORT = "REPORT";
+    static final String CHANGE_PRIORITY = "CHANGE_PRIORITY";
     static final String READ = "READ";
 
     /** Role an actor is recorded with when they have several, from the most specific to CU-06 to the least. */
@@ -56,27 +63,33 @@ public class RequestService implements IRequestService {
             Role.PATIENT);
 
     private final DiagnosticRequestRepository requests;
+    private final PriorityChangeRepository priorityChanges;
     private final IPatientService patients;
     private final ICatalogueService catalogue;
     private final IConfigurationService configuration;
     private final IAuditService audit;
     private final Clock clock;
+    private final FollowUpService followUps;
 
     @Autowired
-    public RequestService(DiagnosticRequestRepository requests, IPatientService patients, ICatalogueService catalogue,
-            IConfigurationService configuration, IAuditService audit, ObjectProvider<Clock> clocks) {
-        this(requests, patients, catalogue, configuration, audit,
-                clocks.getIfUnique(() -> Clock.system(ZoneId.of("Europe/Madrid"))));
+    public RequestService(DiagnosticRequestRepository requests, PriorityChangeRepository priorityChanges,
+            IPatientService patients, ICatalogueService catalogue, IConfigurationService configuration,
+            IAuditService audit, ObjectProvider<Clock> clocks, FollowUpService followUps) {
+        this(requests, priorityChanges, patients, catalogue, configuration, audit,
+                clocks.getIfUnique(() -> Clock.system(ZoneId.of("Europe/Madrid"))), followUps);
     }
 
-    RequestService(DiagnosticRequestRepository requests, IPatientService patients, ICatalogueService catalogue,
-            IConfigurationService configuration, IAuditService audit, Clock clock) {
+    RequestService(DiagnosticRequestRepository requests, PriorityChangeRepository priorityChanges,
+            IPatientService patients, ICatalogueService catalogue, IConfigurationService configuration,
+            IAuditService audit, Clock clock, FollowUpService followUps) {
         this.requests = requests;
+        this.priorityChanges = priorityChanges;
         this.patients = patients;
         this.catalogue = catalogue;
         this.configuration = configuration;
         this.audit = audit;
         this.clock = clock;
+        this.followUps = followUps;
     }
 
     @Override
@@ -173,6 +186,67 @@ public class RequestService implements IRequestService {
 
     @Override
     @Transactional
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public RequestDto changePriority(long requestId, String priority, String justification) {
+        DiagnosticRequest request = requireRequest(requestId);
+        String reason = required("justification", justification, "The justification is required",
+                PriorityChange.MAX_JUSTIFICATION_LENGTH);
+        String wanted = required("priority", priority, "The priority is required", 64);
+        PriorityLevelDto level = configuration.getPriorityLevels().stream()
+                .filter(candidate -> candidate.code().equalsIgnoreCase(wanted))
+                .findFirst()
+                .orElseThrow(() -> new InvalidRequestException("priority",
+                        "The priority " + wanted + " is not a configured level"));
+        if (request.getStatus() != RequestStatus.PENDING_APPOINTMENT) {
+            throw new InvalidRequestException("status", "The request is " + request.getStatus()
+                    + ", not waiting for an appointment");
+        }
+        String previous = request.changePriority(level.code());
+        UserRef actor = actor(Role.ADMISSIONS);
+        priorityChanges.save(new PriorityChange(request.getId(), previous, level.code(), reason, actor.id(),
+                clock.instant()));
+        audit.recordInCurrentTransaction(actor, CHANGE_PRIORITY, resource(request));
+        return request.toDto();
+    }
+
+    // ----- Follow-up series (CU-07-S, D-51): the rules are in FollowUpService. -----
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public FollowUpSeriesDto createFollowUpSeries(NewFollowUpSeriesDto series) {
+        return followUps.create(series);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public FollowUpSeriesDto modifySeries(long seriesId, FollowUpChangeDto change) {
+        return followUps.modify(seriesId, change);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public FollowUpSeriesDto suspendSeries(long seriesId) {
+        return followUps.suspend(seriesId);
+    }
+
+    @Override
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public List<FollowUpSeriesDto> findMySeries() {
+        return followUps.findMine();
+    }
+
+    /** No role: the timer of {@code radio-jobs} calls it without a session. Each series has its own transaction. */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int generateDueFollowUps() {
+        return followUps.generateDue();
+    }
+
+    @Override
+    @Transactional
     public void markReported(long requestId) {
         DiagnosticRequest request = requireRequest(requestId);
         request.report();
@@ -203,7 +277,7 @@ public class RequestService implements IRequestService {
      * Resource of the audit entry: under the patient, so CU-19 finds it with the patient filter (D-38), unless it
      * does not fit in {@link IAuditService#MAX_RESOURCE_LENGTH}.
      */
-    private static String resource(DiagnosticRequest request) {
+    static String resource(DiagnosticRequest request) {
         String underPatient = "patient/" + request.getPatientId() + "/request/" + request.getId();
         return underPatient.length() <= IAuditService.MAX_RESOURCE_LENGTH ? underPatient : "request/" + request.getId();
     }

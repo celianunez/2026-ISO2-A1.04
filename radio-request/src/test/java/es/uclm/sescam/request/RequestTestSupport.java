@@ -88,9 +88,16 @@ public abstract class RequestTestSupport {
     @MockitoBean
     protected IConfigurationService configuration;
 
+    @Autowired
+    protected TestClock clock;
+
     @BeforeEach
     void cleanFixtures() {
+        clock.set(NOW);
         database.update("delete from audit_entry");
+        database.update("delete from request_priority_changes");
+        database.update("delete from follow_up_occurrences");
+        database.update("delete from follow_up_series");
         database.update("delete from diagnostic_requests");
         when(patients.findById(anyString())).thenReturn(Optional.empty());
         when(patients.findById(PATIENT)).thenReturn(Optional.of(patient(PATIENT, true)));

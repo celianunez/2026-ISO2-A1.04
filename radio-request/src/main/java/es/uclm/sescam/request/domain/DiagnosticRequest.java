@@ -49,7 +49,7 @@ public class DiagnosticRequest {
     @Column(length = MAX_TEXT_LENGTH, nullable = false, updatable = false)
     private String justification;
 
-    @Column(length = 64, nullable = false, updatable = false)
+    @Column(length = 64, nullable = false)
     private String priority;
 
     @Enumerated(EnumType.STRING)
@@ -101,6 +101,22 @@ public class DiagnosticRequest {
     /** Its execution has been recorded (CU-10): {@code SCHEDULED → PERFORMED}. */
     public void perform() {
         move(RequestStatus.SCHEDULED, RequestStatus.PERFORMED);
+    }
+
+    /**
+     * Changes the priority of a request that is still waiting for an appointment (CU-15).
+     *
+     * @param newPriority code of a configured priority level, already validated
+     * @return the previous priority
+     * @throws IllegalStateException if the request is not {@code PENDING_APPOINTMENT}
+     */
+    public String changePriority(String newPriority) {
+        if (status != RequestStatus.PENDING_APPOINTMENT) {
+            throw new IllegalStateException("Request " + id + " is " + status + ", not waiting for an appointment");
+        }
+        String previous = priority;
+        priority = newPriority;
+        return previous;
     }
 
     /** The first version of its report has been signed (CU-09): {@code PERFORMED → REPORTED}. */
