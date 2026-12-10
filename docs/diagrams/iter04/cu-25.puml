@@ -1,0 +1,154 @@
+@startuml cu-25-analysis
+title CU-25 - View DICOM images from the report (analysis)
+left to right direction
+
+actor Physician
+boundary "Diagnostic reports page (CU-09)" as Page
+boundary "Authenticated session (CU-20)" as Session
+boundary "DICOM web viewer (PACS)" as Viewer
+control "Open the image viewer" as Open
+entity "Diagnostic request (CU-06)" as Request
+entity "PACS study (CU-24)" as Study
+entity "Audit entry" as Audit
+
+Physician --> Page : selects a request and asks to view its images
+Page --> Open : open the viewer of the request
+Open --> Session : checks PHYSICIAN
+Open --> Request : exists; the physician prescribed it (D-47);\nPERFORMED or REPORTED
+Open --> Study : studies of the request, newest first,\nand the viewer URL of each one
+Open --> Audit : every access; a denied one as FAILURE
+Page --> Viewer : link to the viewer, or one link per study if there\nare several; opened in a new tab (http or https only)
+Request "1" -- "0..*" Study : accession number
+
+note bottom of Open
+  Main flow: AVAILABLE with the studies and their viewer URLs; the page shows the link
+  of the viewer, or one link per study when there are several.
+  A1: the test has not been performed or the PACS has no study yet: NO_IMAGES.
+  A2: a study whose UID the PACS no longer knows is left out (E2 of CU-24).
+  E1: the PACS cannot be reached or is not deployed: PACS_UNAVAILABLE, never an
+  error; the report editor of CU-09 stays usable (HU-25).
+  E2: unknown request (404); another physician's request (403, audited).
+  E3: no session (401); not a physician (403). The images stay in the PACS (D-12).
+end note
+@enduml
+
+@startuml cu-25-server-sequence
+title CU-25-S - Open the viewer of a request
+hide footbox
+autonumber
+
+actor Physician
+boundary "cu-25 viewer (CU-09 page)" as Page
+boundary "ImageController" as Controller
+control "ImageService" as Service
+participant "IRequestService" as Requests
+participant "IPacsGateway" as Pacs
+participant "IAuditService" as Audit
+
+note over Controller, Service
+  @PreAuthorize PHYSICIAN on the controller, checked again in the
+  service (D-09): 401 without a session, 403 without the role.
+end note
+
+Physician -> Page : View images of the selected request
+Page -> Controller : GET /api/images/viewer/{requestId}
+Controller -> Service : openViewer(requestId)
+Service -> Requests : findById(requestId)
+alt No request with that id
+  Service --> Controller : NotFoundException
+  Controller --> Page : 404 not_found
+else Another physician prescribed it (D-47)
+  Service -> Audit : record(physician, READ, images, FAILURE)
+  Service --> Controller : ForbiddenOperationException
+  Controller --> Page : 403 forbidden
+else Assigned physician
+  Service -> Audit : record(physician, READ, patient/{id}/request/{id}/images)
+  alt Request not PERFORMED or REPORTED
+    Service --> Controller : NO_IMAGES
+  else PACS adapter not deployed
+    Service --> Controller : PACS_UNAVAILABLE
+  else Test performed
+    Service -> Pacs : findStudies(requestId)
+    alt PacsUnavailableException
+      Service --> Controller : PACS_UNAVAILABLE
+    else Studies found, newest first
+      loop Each study
+        Service -> Pacs : getViewerUrl(studyUid)
+        note right : empty for an unknown UID:\nthe study is left out
+      end
+      alt No study with a viewer URL
+        Service --> Controller : NO_IMAGES
+      else
+        Service --> Controller : AVAILABLE, viewerUrl of the newest, studies
+      end
+    end
+  end
+  Controller --> Page : 200 { status, viewerUrl, studies }
+end
+
+alt AVAILABLE with several studies
+  Page -> Page : one link per study (http or https only)
+else AVAILABLE with one study
+  Page -> Page : link to the viewer, opened in a new tab
+else NO_IMAGES, PACS_UNAVAILABLE, an invalid URL or an error
+  Page -> Page : show the message; the report stays editable
+end
+@enduml
+
+@startuml cu-25-server-classes
+title CU-25-S - Image access design classes (radio-image)
+hide empty members
+skinparam classAttributeIconSize 0
+
+class ImageController <<web>> {
+  +viewer(requestId: long): ImageViewerDto
+  +notFound(failure: NotFoundException): Map<String, String>
+  +forbidden(failure: ForbiddenOperationException): Map<String, String>
+}
+interface IImageService <<api>> {
+  +openViewer(requestId: long): ImageViewerDto
+}
+class ImageService <<application>> {
+  ~READ: String
+  -WITH_IMAGES: Set<RequestStatus>
+  +openViewer(requestId: long): ImageViewerDto
+  -withViewer(gateway: IPacsGateway, study: PacsStudyDto): Optional<ViewerStudyDto>
+  -resource(request: RequestDto): String
+}
+class ImageViewerDto <<api>> {
+  +status: ViewerStatus
+  +viewerUrl: Optional<String>
+  +studies: List<ViewerStudyDto>
+}
+class ViewerStudyDto <<api>> {
+  +studyUid: String
+  +modality: String
+  +studyDate: LocalDate
+  +description: String
+  +viewerUrl: String
+}
+enum ViewerStatus <<api>> {
+  AVAILABLE
+  NO_IMAGES
+  PACS_UNAVAILABLE
+}
+interface IRequestService <<external API>>
+interface IPacsGateway <<external API>>
+interface IAuditService <<external API>>
+
+ImageController --> IImageService
+ImageService ..|> IImageService
+ImageService --> IRequestService : findById
+ImageService --> IPacsGateway : findStudies, getViewerUrl\n(optional bean)
+ImageService --> IAuditService : record
+IImageService ..> ImageViewerDto
+ImageViewerDto --> ViewerStatus
+ImageViewerDto "1" *-- "0..*" ViewerStudyDto
+
+note right of ImageService
+  No domain or infrastructure classes: the images
+  stay in the PACS (D-12) and the module keeps no
+  data of its own. The PACS gateway is optional, so
+  the application starts without the adapter.
+end note
+@enduml
