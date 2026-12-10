@@ -3,6 +3,8 @@ package es.uclm.sescam.report;
 import es.uclm.sescam.audit.api.IAuditService;
 import es.uclm.sescam.common.api.ForbiddenOperationException;
 import es.uclm.sescam.common.api.NotFoundException;
+import es.uclm.sescam.common.api.Role;
+import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.execution.api.IExecutionService;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.notification.api.NotificationType;
@@ -28,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -41,6 +44,7 @@ class ReportServiceContractTest {
 
     static final String PHYSICIAN = "DEMO-PHYSICIAN";
     private static final String PATIENT = "DEMO-PATIENT-001";
+    private static final UserRef PHYSICIAN_ACTOR = new UserRef(PHYSICIAN, PHYSICIAN, Role.PHYSICIAN);
     private static final ReportContent FINDINGS = new ReportContent("Fictitious findings", "");
 
     @Autowired private IReportService reports;
@@ -107,7 +111,10 @@ class ReportServiceContractTest {
         assertThatExceptionOfType(ReportRejectedException.class).isThrownBy(() -> sign(old))
                 .satisfies(error -> assertThat(error.reason()).isEqualTo(ReportRejectedException.Reason.DRAFT_REPLACED));
         verifyNoInteractions(notifications);
+        String resource = reportResource(requestId);
+        verify(audit, never()).recordInCurrentTransaction(PHYSICIAN_ACTOR, "SIGN", resource);
         var signed = sign(reviewed);
+        verify(audit).recordInCurrentTransaction(PHYSICIAN_ACTOR, "SIGN", resource);
         assertThat(signed.status()).isEqualTo(ReportStatus.SIGNED);
         assertThat(signed.revision()).isEqualTo(reviewed.revision());
         assertThat(signed.signerId()).contains(PHYSICIAN);
@@ -116,10 +123,42 @@ class ReportServiceContractTest {
         givenRequest(requestId, RequestStatus.REPORTED, PHYSICIAN);
         assertThatExceptionOfType(ReportRejectedException.class).isThrownBy(() -> sign(reviewed))
                 .satisfies(error -> assertThat(error.reason()).isEqualTo(ReportRejectedException.Reason.NO_DRAFT));
+        verify(audit).recordInCurrentTransaction(PHYSICIAN_ACTOR, "SIGN", resource);
         sign(reports.saveDraft(requestId, FINDINGS));
 
+        verify(audit, times(2)).recordInCurrentTransaction(PHYSICIAN_ACTOR, "SIGN", resource);
         verify(requests).markReported(requestId);
         verify(notifications, times(2)).notify(eq(PATIENT), eq(NotificationType.REPORT_AVAILABLE), anyString());
+    }
+
+    @Test
+    void markReportedFailureLeavesTheReviewedDraftUnsigned() {
+        long requestId = 108;
+        givenRequest(requestId, RequestStatus.PERFORMED, PHYSICIAN);
+        var draft = reports.saveDraft(requestId, FINDINGS);
+        var failure = new IllegalStateException("Fictitious request status failure");
+        doThrow(failure).when(requests).markReported(requestId);
+
+        assertThatThrownBy(() -> sign(draft)).isSameAs(failure);
+        assertThat(reports.getReport(requestId)).contains(draft);
+        assertThat(reports.getVersions(requestId)).isEmpty();
+        verifyNoInteractions(notifications);
+        verify(audit, never()).recordInCurrentTransaction(PHYSICIAN_ACTOR, "SIGN", reportResource(requestId));
+    }
+
+    @Test
+    void notificationFailureLeavesTheReviewedDraftUnsigned() {
+        long requestId = 109;
+        givenRequest(requestId, RequestStatus.PERFORMED, PHYSICIAN);
+        var draft = reports.saveDraft(requestId, FINDINGS);
+        var failure = new IllegalStateException("Fictitious report notification failure");
+        doThrow(failure).when(notifications).notify(eq(PATIENT), eq(NotificationType.REPORT_AVAILABLE), anyString());
+
+        assertThatThrownBy(() -> sign(draft)).isSameAs(failure);
+        assertThat(reports.getReport(requestId)).contains(draft);
+        assertThat(reports.getVersions(requestId)).isEmpty();
+        verify(requests).markReported(requestId);
+        verify(audit, never()).recordInCurrentTransaction(PHYSICIAN_ACTOR, "SIGN", reportResource(requestId));
     }
 
     @Test
@@ -160,6 +199,10 @@ class ReportServiceContractTest {
         long withoutReport = 107;
         givenRequest(withoutReport, RequestStatus.PERFORMED, PHYSICIAN);
         assertThatThrownBy(() -> reports.sign(withoutReport, 1, 1)).isInstanceOf(NotFoundException.class);
+    }
+
+    private static String reportResource(long requestId) {
+        return "patient/" + PATIENT + "/report/" + requestId;
     }
 
     private ReportDto sign(ReportDto draft) {
