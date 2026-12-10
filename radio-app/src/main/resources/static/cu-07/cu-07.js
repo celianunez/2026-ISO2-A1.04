@@ -180,9 +180,14 @@ export async function startFollowUpPage(document, request, options = {}) {
         status.textContent = message;
     }
 
-    function showError(error) {
+    /**
+     * Shows an error of the server. A 403 of the page (loading it or ordering) means the session is no longer a
+     * physician's, so nothing stays on screen; a 403 of an operation on one series (suspend, change) only refuses that
+     * operation, so the list stays (E3).
+     */
+    function showError(error, onOneSeries = false) {
         if (error.status === 401) return;   // api.js has already sent the browser to the login page.
-        if (error.status === 403 && !error.field && !editing) {   // no longer a physician: nothing stays on screen.
+        if (error.status === 403 && !onOneSeries) {
             form.hidden = true;
             listSection.hidden = true;
             edit.hidden = true;
@@ -237,7 +242,7 @@ export async function startFollowUpPage(document, request, options = {}) {
             show(done(series));
             await loadSeries();
         } catch (error) {
-            showError(error);
+            showError(error, true);
         } finally {
             setDisabled(listSection, false);
             busy = false;

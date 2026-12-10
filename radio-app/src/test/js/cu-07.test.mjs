@@ -318,6 +318,34 @@ test('C-11 a finished series can be changed but not suspended; the list is newes
     await assert.rejects(page.demo('/api/requests/series/1/suspend', {method: 'POST'}), {status: 400});
 });
 
+test('C-11b a 403 on one series keeps the list and the form; a 403 on ordering hides the page (E3, E4)', async () => {
+    const demo = createDemoRequest();
+    let refuse = false;
+    const page = await start(async (path, init) => {
+        if (refuse && init?.method) {
+            throw Object.assign(new Error('Only the physician who ordered the series can change it'), {status: 403});
+        }
+        return demo(path, init);
+    });
+    page.fillOrder(VALID);
+    await page.confirm();
+    refuse = true;
+
+    await page.button(0, 'Suspend').events.click();
+
+    assert.equal(page.status.attributes.role, 'alert');
+    assert.equal(page.status.textContent, 'Only the physician who ordered the series can change it');
+    assert.equal(page.list.hidden, false);
+    assert.equal(page.form.hidden, false);
+    assert.equal(page.summaries().length, 1);
+    assert.equal(page.button(0, 'Suspend').disabled, false);
+
+    page.fillOrder(VALID);
+    await page.confirm();
+    assert.equal(page.form.hidden, true);
+    assert.equal(page.list.hidden, true);
+});
+
 test('C-12 cancel clears the order and sends nothing', async () => {
     const page = await start();
 
