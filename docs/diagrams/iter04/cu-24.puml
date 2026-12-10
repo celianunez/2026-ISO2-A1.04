@@ -5,32 +5,35 @@ left to right direction
 
 actor "Physician\n(through CU-25)" as Physician
 actor Administrator
-boundary "CU-25 image viewer" as ViewerPage
+boundary "Authenticated session (CU-20)" as Session
+boundary "Clinical report (CU-09)" as ReportPage
 boundary "PACS integration status page" as StatusPage
-control "ImageController\n(CU-25)" as ImageController
-control "ImageService\n(CU-25)" as ImageService
-control "PacsStatusController" as StatusController
-control "SimulatedPacsGateway\n(IPacsGateway)" as PacsGateway
+boundary "DICOM web viewer" as ViewerPage
+control "Image access" as ImageController
+control "Image access policy" as ImageService
+control "PACS status access" as StatusController
+control "PACS simulator" as PacsGateway
 entity "Diagnostic request" as Request
 entity "DICOM study metadata" as Study
-entity "DICOM web viewer URL" as ViewerUrl
 entity "PACS integration status" as Status
 entity "Integration failure" as Failure
 entity "Audit entry" as Audit
 
-Physician --> ViewerPage : opens images from a request
-ViewerPage --> ImageController : GET /api/images/viewer/{requestId}
+Physician --> Session : signs in as PHYSICIAN
+Session --> ReportPage : opens the clinical report
+ReportPage --> ImageController : GET /api/images/viewer/{requestId}
 ImageController --> ImageService : openViewer(requestId)
 ImageService --> Request : verify request, owner and performed/reported status
 ImageService --> Audit : audit authorized or denied clinical access
 ImageService --> PacsGateway : findStudies(requestId)
 PacsGateway --> Study : return study metadata (newest first)
 ImageService --> PacsGateway : getViewerUrl(studyUid)
-PacsGateway --> ViewerUrl : return the external web viewer URL
-ViewerPage --> ViewerUrl : open images in the PACS viewer
+PacsGateway --> ViewerPage : return external web viewer URL
 
-Administrator --> StatusPage : opens integration status
+Administrator --> Session : signs in as ADMINISTRATOR
+Session --> StatusPage : opens integration status
 StatusPage --> StatusController : GET /api/pacs/status
+Session --> StatusController : enforce administrator role (E3)
 StatusController --> PacsGateway : getStatus()
 PacsGateway --> Status : last known state, check time and failures
 Status --> Failure : contains the newest failures
@@ -51,17 +54,23 @@ autonumber
 
 actor Physician
 actor Administrator
+boundary "Authenticated session (CU-20)" as Session
 boundary "CU-25 image viewer" as ViewerPage
 boundary "PACS integration status page" as StatusPage
 control "ImageController" as ImageController
 control "ImageService" as ImageService
 participant "IRequestService" as Requests
 participant "IAuditService" as Audit
+participant "ObjectProvider<IPacsGateway>" as PacsProvider
 participant "IPacsGateway\n(SimulatedPacsGateway)" as Pacs
 control "PacsStatusController" as StatusController
 
 == Open images through CU-25 (steps 1-4) ==
-Physician -> ViewerPage : open images for a request
+Physician -> Session : signs in as PHYSICIAN
+Session -> ViewerPage : opens images from the clinical report
+note over ImageController, ImageService
+  @PreAuthorize("hasRole('PHYSICIAN')")
+end note
 ViewerPage -> ImageController : GET /api/images/viewer/{requestId}
 ImageController -> ImageService : openViewer(requestId)
 ImageService -> Requests : findById(requestId)
@@ -80,6 +89,13 @@ else Request found
     ImageController --> ViewerPage : 200 ImageViewerDto
   else Assigned physician and eligible request
     ImageService -> Audit : record authorized image read
+    ImageService -> PacsProvider : getIfAvailable()
+    alt PACS gateway bean missing
+      PacsProvider --> ImageService : null
+      ImageService --> ImageController : PACS_UNAVAILABLE
+      ImageController --> ViewerPage : 200 ImageViewerDto
+    else PACS gateway available
+    PacsProvider --> ImageService : gateway
     ImageService -> Pacs : findStudies(requestId)
     alt PACS unavailable, timeout or error (E1)
       Pacs -> Pacs : record failure for findStudies
@@ -108,8 +124,14 @@ else Request found
           ImageService -> ImageService : create ViewerStudyDto
         end
       end
-      ImageService --> ImageController : AVAILABLE with studies and newest viewer URL
-      ImageController --> ViewerPage : 200 ImageViewerDto
+      alt No study with a viewer URL (all UIDs unknown, E2)
+        ImageService --> ImageController : NO_IMAGES
+        ImageController --> ViewerPage : 200 ImageViewerDto
+      else At least one viewer URL found
+        ImageService --> ImageController : AVAILABLE with studies and newest viewer URL
+        ImageController --> ViewerPage : 200 ImageViewerDto
+      end
+    end
     end
   end
 end
@@ -162,7 +184,10 @@ package api {
   class PacsUnavailableException {
     +PacsUnavailableException(message: String)
   }
-  class DomainException <<radio-common api>>
+}
+
+package "radio-common\n(es.uclm.sescam.common.api)" as common_api {
+  class DomainException
 }
 
 package web {
@@ -173,7 +198,7 @@ package web {
 
 package infrastructure {
   class SimulatedPacsGateway <<infrastructure>> {
-    -MAX_FAILURES: int = 20
+    ~MAX_FAILURES: int = 20 {static}
     -mode: FailureMode
     -viewerUrlByStudyUid: Map<String, String>
     -failures: Deque<PacsFailureDto>
@@ -200,10 +225,10 @@ IPacsGateway ..> PacsStudyDto : returns
 IPacsGateway ..> PacsStatusDto : returns
 IPacsGateway ..> PacsUnavailableException : throws for find/get URL
 PacsUnavailableException --|> DomainException
-SimulatedPacsGateway --> FailureMode
+SimulatedPacsGateway +-- FailureMode
 SimulatedPacsGateway ..> PacsFailureDto : records, newest first
 
-note right of PacsStatusController
+note top of PacsStatusController
   GET /api/pacs/status
   @PreAuthorize("hasRole('ADMINISTRATOR')")
 end note
