@@ -33,6 +33,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -47,6 +50,7 @@ class ExecutionServiceContractTest {
     static final String PHYSICIAN = "DEMO-PHYSICIAN-01";
     private static final String PATIENT = "DEMO-PATIENT-001";
     private static final String OTHER_PATIENT = "DEMO-PATIENT-002";
+    private static final UserRef PHYSICIAN_ACTOR = new UserRef(PHYSICIAN, PHYSICIAN, Role.PHYSICIAN);
     private static final String ROOM = "RX-1";
     private static final LocalDate DATE = LocalDate.of(2026, 12, 7);
     private static final LocalDateTime START = DATE.atTime(9, 30);
@@ -72,6 +76,36 @@ class ExecutionServiceContractTest {
         givenRequest(id, RequestStatus.PERFORMED, PHYSICIAN, PATIENT);
         assertRejection(id, ExecutionRejectedException.Reason.ALREADY_RECORDED);
         assertThat(executions.getExecution(id)).contains(recorded);
+        verify(requests).markPerformed(id);
+        String resource = executionResource(id, recorded.id());
+        verify(audit).recordInCurrentTransaction(PHYSICIAN_ACTOR, "CREATE", resource);
+        verify(audit).recordInCurrentTransaction(eq(PHYSICIAN_ACTOR), eq("CREATE"), anyString());
+        verify(audit).record(PHYSICIAN_ACTOR, "READ", resource);
+    }
+
+    @Test
+    void markPerformedFailureRollsBackExecution() {
+        long id = 108;
+        givenRequest(id, RequestStatus.SCHEDULED, PHYSICIAN, PATIENT);
+        givenAppointment(id, AppointmentStatus.BOOKED, START);
+        var failure = new IllegalStateException("Fictitious request status failure");
+        doThrow(failure).when(requests).markPerformed(id);
+
+        assertThatThrownBy(() -> executions.registerExecution(id, DATA)).isSameAs(failure);
+        assertThat(executions.getExecution(id)).isEmpty();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void auditFailureRollsBackExecution() {
+        long id = 109;
+        givenRequest(id, RequestStatus.SCHEDULED, PHYSICIAN, PATIENT);
+        givenAppointment(id, AppointmentStatus.BOOKED, START);
+        var failure = new IllegalStateException("Fictitious execution audit failure");
+        doThrow(failure).when(audit).recordInCurrentTransaction(eq(PHYSICIAN_ACTOR), eq("CREATE"), anyString());
+
+        assertThatThrownBy(() -> executions.registerExecution(id, DATA)).isSameAs(failure);
+        assertThat(executions.getExecution(id)).isEmpty();
         verify(requests).markPerformed(id);
     }
 
@@ -110,6 +144,9 @@ class ExecutionServiceContractTest {
         var earlier = executions.registerIncident(execution.id(), ABSENCE);
         assertThat(earlier.type()).isEqualTo(IncidentType.PATIENT_ABSENT);
         assertThat(earlier.executionId()).isEqualTo(execution.id());
+        String resource = executionResource(id, execution.id()) + "/incident/";
+        verify(audit).recordInCurrentTransaction(PHYSICIAN_ACTOR, "CREATE", resource + earlier.id());
+        verify(audit).recordInCurrentTransaction(PHYSICIAN_ACTOR, "CREATE", resource + later.id());
         assertThat(executions.getExecution(id).orElseThrow().incidents()).containsExactly(earlier, later);
         givenRequest(id, RequestStatus.REPORTED, PHYSICIAN, PATIENT);
         assertThat(executions.getExecution(id).orElseThrow().incidents()).containsExactly(earlier, later);
@@ -166,6 +203,10 @@ class ExecutionServiceContractTest {
         verify(audit).record(new UserRef(PATIENT, PATIENT, Role.PATIENT), "READ",
                 "patient/" + OTHER_PATIENT + "/request/" + foreign + "/execution", AuditResult.FAILURE);
         assertThatThrownBy(() -> executions.getPerformedOnForPatient(9999)).isInstanceOf(NotFoundException.class);
+    }
+
+    private static String executionResource(long requestId, long executionId) {
+        return "patient/" + PATIENT + "/request/" + requestId + "/execution/" + executionId;
     }
 
     private void assertRejection(long appointmentId, ExecutionRejectedException.Reason reason) {
