@@ -22,6 +22,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-app
 - CU-07-C (#196): `static/cu-07/` *Follow-up tests* for physicians (menu entry): order a series with only the test types suitable for follow-up, every N weeks or months from a first date, a number of tests or an end date; the list of the physician's series with their planned dates and requests, suspend (A1) and change the recurrence (A2); the page checks the fields and shows the messages of the server; `?demo=physician` runs it without a server.
+- CU-14-C (#202): daily worklist page (`static/cu-14/`) for admissions: a day with optional room or equipment and professional filters, appointments grouped by room and professional in time order, cancelled ones visible with their status and *Refresh*; each row can be reassigned to another room or professional after a confirmation, the server message is shown on rejection, and the menu entry is hidden from the other roles. UI tests with `node --test` against a stub.
 
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
