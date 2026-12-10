@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Follow-up tests · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .follow-up { display: grid; gap: 1rem; }
+        fieldset { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; }
+        .wide { grid-column: 1 / -1; }
+        textarea { min-height: 4.5rem; resize: vertical; }
+        .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+        .series { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+        .series > li { padding: .8rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .series p { margin: 0 0 .4rem; font-weight: 600; }
+        .series ul { margin: 0 0 .5rem; }
+        .series div { display: flex; flex-wrap: wrap; gap: .5rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Follow-up tests</h1>
+        <p id="cu-07-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <section class="follow-up" aria-label="Follow-up tests">
+            <form id="cu-07-form" novalidate hidden>
+                <fieldset>
+                    <legend>New follow-up series</legend>
+                    <div class="fields">
+                        <div>
+                            <label for="cu-07-patient">Patient identifier (health card number)</label>
+                            <input id="cu-07-patient" name="patientId" type="text" autocomplete="off" maxlength="192" placeholder="DEMO-PATIENT-001" required>
+                        </div>
+                        <div>
+                            <label for="cu-07-test-type">Test type (suitable for follow-up)</label>
+                            <select id="cu-07-test-type" name="testTypeCode" required></select>
+                        </div>
+                        <div>
+                            <label for="cu-07-priority">Priority</label>
+                            <select id="cu-07-priority" name="priority" required></select>
+                        </div>
+                        <div class="wide">
+                            <label for="cu-07-indication">Clinical indication (copied to every request)</label>
+                            <textarea id="cu-07-indication" name="clinicalIndication" maxlength="2000" required></textarea>
+                        </div>
+                        <div class="wide">
+                            <label for="cu-07-justification">Justification (copied to every request)</label>
+                            <textarea id="cu-07-justification" name="justification" maxlength="2000" required></textarea>
+                        </div>
+                        <div>
+                            <label for="cu-07-every">Every</label>
+                            <input id="cu-07-every" name="every" type="number" min="1" step="1" required>
+                        </div>
+                        <div>
+                            <label for="cu-07-unit">Unit</label>
+                            <select id="cu-07-unit" name="unit">
+                                <option value="M">Months</option>
+                                <option value="W">Weeks</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="cu-07-first-date">First date</label>
+                            <input id="cu-07-first-date" name="firstDate" type="date" required>
+                        </div>
+                        <div>
+                            <label for="cu-07-end-kind">The series ends</label>
+                            <select id="cu-07-end-kind" name="endKind">
+                                <option value="repetitions">After a number of tests</option>
+                                <option value="endDate">On an end date</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="cu-07-repetitions">Number of tests</label>
+                            <input id="cu-07-repetitions" name="repetitions" type="number" min="1" max="52" step="1">
+                        </div>
+                        <div>
+                            <label for="cu-07-end-date">End date</label>
+                            <input id="cu-07-end-date" name="endDate" type="date">
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button id="cu-07-confirm" type="submit">Order series</button>
+                        <button id="cu-07-cancel" type="button" class="secondary">Cancel</button>
+                    </div>
+                </fieldset>
+            </form>
+
+            <form id="cu-07-edit" novalidate hidden>
+                <fieldset>
+                    <legend id="cu-07-edit-title">Change series</legend>
+                    <div class="fields">
+                        <div>
+                            <label for="cu-07-edit-every">Every</label>
+                            <input id="cu-07-edit-every" name="every" type="number" min="1" step="1" required>
+                        </div>
+                        <div>
+                            <label for="cu-07-edit-unit">Unit</label>
+                            <select id="cu-07-edit-unit" name="unit">
+                                <option value="M">Months</option>
+                                <option value="W">Weeks</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="cu-07-edit-end-kind">The series ends</label>
+                            <select id="cu-07-edit-end-kind" name="endKind">
+                                <option value="repetitions">After a number of tests</option>
+                                <option value="endDate">On an end date</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="cu-07-edit-repetitions">Number of tests</label>
+                            <input id="cu-07-edit-repetitions" name="repetitions" type="number" min="1" max="52" step="1">
+                        </div>
+                        <div>
+                            <label for="cu-07-edit-end-date">End date</label>
+                            <input id="cu-07-edit-end-date" name="endDate" type="date">
+                        </div>
+                    </div>
+                    <p>The dates to come are recalculated from the last request created; the created requests do not change.</p>
+                    <div class="form-actions">
+                        <button id="cu-07-edit-save" type="submit">Save change</button>
+                        <button id="cu-07-edit-cancel" type="button" class="secondary">Cancel</button>
+                    </div>
+                </fieldset>
+            </form>
+
+            <section id="cu-07-list" aria-labelledby="cu-07-list-title" hidden>
+                <h2 id="cu-07-list-title">My follow-up series</h2>
+                <ul id="cu-07-series" class="series" aria-live="polite"></ul>
+            </section>
+        </section>
+    </main>
+    <script type="module" src="./cu-07.js"></script>
+</body>
+</html>

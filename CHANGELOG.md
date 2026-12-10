@@ -20,6 +20,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-execution
 - `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
 
+### radio-app
+- CU-07-C (#196): `static/cu-07/` *Follow-up tests* for physicians (menu entry): order a series with only the test types suitable for follow-up, every N weeks or months from a first date, a number of tests or an end date; the list of the physician's series with their planned dates and requests, suspend (A1) and change the recurrence (A2); the page checks the fields and shows the messages of the server; `?demo=physician` runs it without a server.
+
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
 
