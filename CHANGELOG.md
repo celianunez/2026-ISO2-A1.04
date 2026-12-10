@@ -21,6 +21,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-execution
 - `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
 
+### radio-app
+- CU-14-C (#202): daily worklist page (`static/cu-14/`) for admissions: a day with optional room or equipment and professional filters, appointments grouped by room and professional in time order, cancelled ones visible with their status and *Refresh*; each row can be reassigned to another room or professional after a confirmation, the server message is shown on rejection, and the menu entry is hidden from the other roles. UI tests with `node --test` against a stub.
+
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
 
