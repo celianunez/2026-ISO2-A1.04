@@ -6,8 +6,11 @@ import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.ChangeRequestDto;
 import es.uclm.sescam.scheduling.api.FreedSlotProposalDto;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
+import es.uclm.sescam.scheduling.api.ReassignmentDto;
 import es.uclm.sescam.scheduling.api.SlotDto;
 import es.uclm.sescam.scheduling.api.WaitingRequestDto;
+import es.uclm.sescam.scheduling.api.WorklistEntryDto;
+import es.uclm.sescam.scheduling.api.WorklistFilter;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
@@ -24,13 +27,16 @@ public class SchedulingFacade implements ISchedulingService {
     private final PatientAppointmentService patients;
     private final AdmissionsAppointmentService admissions;
     private final AppointmentLookupService lookups;
+    private final DailyWorklistService worklist;
 
     public SchedulingFacade(SchedulingService booking, PatientAppointmentService patients,
-                            AdmissionsAppointmentService admissions, AppointmentLookupService lookups) {
+                            AdmissionsAppointmentService admissions, AppointmentLookupService lookups,
+                            DailyWorklistService worklist) {
         this.booking = booking;
         this.patients = patients;
         this.admissions = admissions;
         this.lookups = lookups;
+        this.worklist = worklist;
     }
 
     @Override
@@ -127,5 +133,17 @@ public class SchedulingFacade implements ISchedulingService {
     @Override
     public Optional<AppointmentDto> findAppointmentForUpdate(long appointmentId) {
         return lookups.findForUpdate(appointmentId);
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public List<WorklistEntryDto> getDailyWorklist(LocalDate date, WorklistFilter filter) {
+        return worklist.getDailyWorklist(date, filter);
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public WorklistEntryDto reassign(long appointmentId, ReassignmentDto target) {
+        return worklist.reassign(appointmentId, target);
     }
 }
