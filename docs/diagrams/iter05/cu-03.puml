@@ -1,6 +1,7 @@
 @startuml cu-03-analysis
 title CU-03 - Consult my test history (analysis)
 skinparam linetype polyline
+!pragma layout smetana
 
 actor Patient
 boundary "My tests page" as Page
