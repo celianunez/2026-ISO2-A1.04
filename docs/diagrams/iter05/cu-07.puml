@@ -1,0 +1,282 @@
+@startuml cu-07-analysis
+!pragma layout smetana
+title CU-07 - Order periodic follow-up tests (analysis)
+left to right direction
+
+actor Physician
+actor "Scheduler\n(radio-jobs timer)" as Timer
+boundary "Follow-up tests page" as Page
+boundary "Authenticated session (CU-20)" as Session
+control "Manage follow-up series" as Manage
+control "Generate due follow-ups" as Generate
+entity "Follow-up series" as Series
+entity "Generated date" as Occurrence
+entity "Diagnostic request (CU-06)" as Request
+entity "Patient (CU-12)" as Patient
+entity "Test type (CU-23)" as TestType
+entity "Priority level (CU-17)" as Priority
+entity "Audit entry" as Audit
+
+Physician --> Page : orders, lists, suspends\nand changes series
+Page --> Manage : create, my series, modify, suspend
+Manage --> Session : checks PHYSICIAN; the physician owns the series
+Manage --> Patient : exists and is active
+Manage --> TestType : requestable and suitable for follow-up
+Manage --> Priority : configured level
+Manage --> Series : recurrence, status, planned dates
+Manage --> Generate : dates already due (D-51)
+Timer --> Generate : every day, without a session
+Generate --> Series : active series, next date
+Generate --> Patient : still active
+Generate --> Request : PENDING_APPOINTMENT,\nphysician of the series (D-47)
+Generate --> Occurrence : one per position (idempotent)
+Manage --> Audit : every creation, change, read and denial
+Generate --> Audit : each generated request (actor system, D-60)
+Series "1" -- "0..52" Occurrence : generated
+Occurrence "1" -- "1" Request
+
+note bottom of Manage
+  Main flow: the series stores its planned dates; the requests already due
+  are created at once (D-51), the later ones by the timer, once and only once.
+  A1: suspend: nothing more is generated, the requests are kept; again: no change.
+  A2: change the recurrence: the dates to come are counted from the last
+  generated date; repetitions not below the generated; a finished series
+  becomes active again if it has dates to come.
+  A3: the series of the physician, newest first.
+  E1: test type not suitable or not requestable (400).  E2: invalid recurrence,
+  first date in the past, more than 52 dates, suspended or finished (400, field).
+  E3: another physician's series (403, audited); unknown series or patient (404).
+  E4: no session (401); not a physician (403).
+  E5: a failing series is logged and retried on the next run; the others go on.
+end note
+@enduml
+
+@startuml cu-07-server-sequence
+!pragma layout smetana
+title CU-07-S - Order a series and generate the due requests
+hide footbox
+autonumber
+
+actor Physician
+boundary "cu-07 page" as Page
+boundary "FollowUpSeriesController" as Controller
+control "RequestService" as Requests
+control "FollowUpService" as FollowUps
+participant "IPatientService" as Patients
+participant "ICatalogueService" as Catalogue
+participant "IConfigurationService" as Configuration
+database "Series and occurrences" as Store
+database "DiagnosticRequestRepository" as RequestStore
+participant "IAuditService" as Audit
+actor "FollowUpJob (radio-jobs)" as Job
+
+note over Controller, Requests
+  @PreAuthorize PHYSICIAN on the controller and on RequestService
+  (D-09); generateDueFollowUps() has no role: the timer has no session.
+end note
+note over Job
+  Planned: FollowUpJob is added to
+  radio-jobs by David after #227.
+end note
+
+== Order a series (steps 1-4) ==
+Physician -> Page : patient, suitable test type, priority, indication,\njustification, interval, first date, repetitions or end date
+Page -> Controller : POST /api/requests/series
+Controller -> Requests : createFollowUpSeries(series)
+Requests -> FollowUps : create(series)
+FollowUps -> FollowUps : mandatory fields
+FollowUps -> Patients : findById(patientId)
+FollowUps -> Catalogue : isRequestable, findTestType (suitableForFollowUp)
+FollowUps -> Configuration : getPriorityLevels()
+FollowUps -> FollowUps : interval, first date, exactly one end, at most 52 dates
+alt Unknown patient
+  FollowUps --> Controller : NotFoundException
+  Controller --> Page : 404
+else Missing field, inactive patient, test type not suitable,\npriority not configured or invalid recurrence
+  FollowUps --> Controller : InvalidRequestException(field)
+  Controller --> Page : 400 with the field
+else Valid order
+  group One transaction
+    FollowUps -> Store : save the series (ACTIVE)
+    FollowUps -> Audit : recordInCurrentTransaction(CREATE_SERIES)
+    loop Each date already due (D-51)
+      FollowUps -> RequestStore : save request (PENDING_APPOINTMENT)
+      FollowUps -> Store : save occurrence (series, position, date, request)
+      FollowUps -> Audit : recordInCurrentTransaction(CREATE)
+    end
+  end
+  Controller --> Page : 201 series with its planned dates
+end
+
+== Timer (step 5) ==
+Job -> Requests : generateDueFollowUps()
+Requests -> FollowUps : generateDue()
+FollowUps -> Store : ids of the ACTIVE series
+loop Each series, in its own transaction (REQUIRES_NEW)
+  FollowUps -> Patients : findById (still active) when a date is due
+  alt Failure (patient module down, inactive patient)
+    FollowUps -> FollowUps : roll back this series, log it,\nretry on the next run (E5)
+  else
+    loop Each date that has come
+      FollowUps -> RequestStore : save request (physician of the series, D-47)
+      FollowUps -> Store : save occurrence (unique series + position)
+      FollowUps -> Audit : recordInCurrentTransaction(system, CREATE)
+    end
+    FollowUps -> Store : FINISHED if no date is left
+  end
+end
+FollowUps --> Job : number of requests created
+
+== My series (A3) ==
+Page -> Controller : GET /api/requests/series
+Controller -> Requests : findMySeries()
+Requests -> FollowUps : findMine()
+FollowUps -> Store : series of the physician, newest first, and their occurrences
+loop Each series
+  FollowUps -> Audit : record(physician, READ, patient/{id}/follow-up/{id})
+end
+Controller --> Page : 200 series with their planned dates
+
+== Suspend (A1) ==
+Page -> Controller : POST /api/requests/series/{id}/suspend
+Controller -> Requests : suspendSeries(id)
+Requests -> FollowUps : suspend(id)
+alt Unknown series
+  Controller --> Page : 404
+else Another physician's series
+  FollowUps -> Audit : record(physician, SUSPEND_SERIES, ..., FAILURE)
+  Controller --> Page : 403
+else Finished series
+  Controller --> Page : 400 status
+else Active (a suspended one is returned unchanged)
+  FollowUps -> Store : status SUSPENDED
+  FollowUps -> Audit : recordInCurrentTransaction(SUSPEND_SERIES)
+  Controller --> Page : 200 series with its generated dates
+end
+
+== Change the recurrence (A2) ==
+Page -> Controller : PUT /api/requests/series/{id}
+Controller -> Requests : modifySeries(id, change)
+Requests -> FollowUps : modify(id, change)
+alt Unknown series
+  Controller --> Page : 404
+else Another physician's series
+  FollowUps -> Audit : record(physician, MODIFY_SERIES, ..., FAILURE)
+  Controller --> Page : 403
+else Suspended series, invalid recurrence or repetitions below the generated
+  Controller --> Page : 400 with the field
+else
+  group One transaction
+    FollowUps -> Store : recalculate the dates to come from the last generated\none (D-60); ACTIVE if it has dates to come, else FINISHED
+    opt A date has already come
+      FollowUps -> Patients : findById (still active, D-60)
+      alt Inactive patient
+        FollowUps --> Controller : InvalidRequestException(patientId), nothing changes
+        Controller --> Page : 400 with the field
+      end
+    end
+    FollowUps -> Audit : recordInCurrentTransaction(MODIFY_SERIES)
+    loop Each date that the change makes due (D-60)
+      FollowUps -> RequestStore : save request (PENDING_APPOINTMENT)
+      FollowUps -> Store : save occurrence (series, position, date, request)
+      FollowUps -> Audit : recordInCurrentTransaction(CREATE)
+    end
+  end
+  Controller --> Page : 200 series with its recalculated dates
+end
+@enduml
+
+@startuml cu-07-server-classes
+!pragma layout smetana
+title CU-07-S - Follow-up series design classes (radio-request)
+hide empty members
+skinparam classAttributeIconSize 0
+
+class FollowUpSeriesController <<web>> {
+  +create(series: NewFollowUpSeriesDto): FollowUpSeriesDto
+  +mine(): List<FollowUpSeriesDto>
+  +modify(seriesId: long, change: FollowUpChangeDto): FollowUpSeriesDto
+  +suspend(seriesId: long): FollowUpSeriesDto
+}
+interface IRequestService <<api>> {
+  +createFollowUpSeries(series: NewFollowUpSeriesDto): FollowUpSeriesDto
+  +modifySeries(seriesId: long, change: FollowUpChangeDto): FollowUpSeriesDto
+  +suspendSeries(seriesId: long): FollowUpSeriesDto
+  +findMySeries(): List<FollowUpSeriesDto>
+  +generateDueFollowUps(): int
+}
+class RequestService <<application>>
+class FollowUpService <<application>> {
+  ~SYSTEM: UserRef
+  ~create(order: NewFollowUpSeriesDto): FollowUpSeriesDto
+  ~modify(seriesId: long, change: FollowUpChangeDto): FollowUpSeriesDto
+  ~suspend(seriesId: long): FollowUpSeriesDto
+  ~findMine(): List<FollowUpSeriesDto>
+  ~generateDue(): int
+}
+class FollowUpSeries <<domain>> {
+  +MAX_DATES: int = 52
+  -patientId: String
+  -testTypeCode: String
+  -priority: String
+  -interval: String
+  -firstDate: LocalDate
+  -repetitions: Integer
+  -endDate: LocalDate
+  -anchorDate: LocalDate
+  -anchorIndex: int
+  -generated: int
+  -status: SeriesStatus
+  -physicianId: String
+  -version: Long
+  +dateAt(index: int): LocalDate
+  +hasDate(index: int): boolean
+  +exceedsMaximum(): boolean
+  +nextDate(): Optional<LocalDate>
+  +datesToCome(): List<LocalDate>
+  +recordGenerated(): int
+  +suspend()
+  +changeRecurrence(interval, repetitions, endDate, lastGenerated)
+}
+class FollowUpOccurrence <<domain>> {
+  -seriesId: long
+  -index: int
+  -date: LocalDate
+  -requestId: long
+}
+interface FollowUpSeriesRepository <<infrastructure>>
+interface FollowUpOccurrenceRepository <<infrastructure>>
+interface DiagnosticRequestRepository <<infrastructure>>
+enum SeriesStatus <<api>> {
+  ACTIVE
+  SUSPENDED
+  FINISHED
+}
+interface IPatientService <<external API>>
+interface ICatalogueService <<external API>>
+interface IConfigurationService <<external API>>
+interface IAuditService <<external API>>
+
+FollowUpSeriesController --> IRequestService
+RequestService ..|> IRequestService
+RequestService --> FollowUpService : delegates the series
+FollowUpService --> FollowUpSeriesRepository
+FollowUpService --> FollowUpOccurrenceRepository
+FollowUpService --> DiagnosticRequestRepository : creates the requests
+FollowUpService --> IPatientService
+FollowUpService --> ICatalogueService
+FollowUpService --> IConfigurationService
+FollowUpService --> IAuditService
+FollowUpSeriesRepository --> FollowUpSeries
+FollowUpOccurrenceRepository --> FollowUpOccurrence
+FollowUpSeries --> SeriesStatus
+FollowUpSeries "1" -- "0..52" FollowUpOccurrence
+
+note right of FollowUpSeries
+  Date n = anchorDate + interval x (n - anchorIndex).
+  A change (A2) moves the anchor to the last generated
+  date, so generated dates never change. Optimistic
+  locking (version) and the unique key (seriesId,
+  position) of the occurrences give one request per date.
+end note
+@enduml
