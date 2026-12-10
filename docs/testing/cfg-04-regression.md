@@ -10,6 +10,12 @@ Refs #210. Issue owner: George Hulubina. This run was prepared by Carlos with Co
 - `mvn -o -B verify` passed on the same tag: **709 Java tests**, including `ArchitectureTest`, with zero failures, errors or skips. The existing Mockito agent was preloaded on Windows for this local run.
 - The JavaScript client suite on the same tag passed **236/236** tests.
 
+### Local test clock
+
+The `v0.5.0` tag does not ship a configurable clock. For this run, we built that tag and extracted the executable Spring Boot archive. We compiled a separate, test-only `RegressionClockConfiguration` Spring configuration into a temporary `fixture/` directory and appended it to the launch classpath (`BOOT-INF/classes;BOOT-INF/lib/*;fixture` on Windows). The additional bean was picked up by component scanning in the test process. It returned the current instant plus the number of seconds in a local `offset-seconds.txt` file, using Europe/Madrid as the hospital time zone.
+
+The offset started at zero. After booking, we set it so that the application clock was a few minutes past the proposed actual end of the exam. Subsequent requests read the new offset without restarting the application. This advanced only the local test process. The production source and compiled classes from the release were used verbatim. The fixture and offset file were kept outside the release source tree and were not packaged or deployed.
+
 ## Results
 
 | Use case | Main and alternative checks | Result |
