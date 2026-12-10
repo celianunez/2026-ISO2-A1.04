@@ -147,6 +147,9 @@ public class FollowUpService {
         LocalDate last = generated.isEmpty() ? null : generated.get(generated.size() - 1).getDate();
         found.changeRecurrence(interval, input.repetitions(), input.endDate(), last);
         requireWithinMaximum(found, input.repetitions());
+        if (hasDueDate(found)) {   // D-60(4): only an active patient gets the requests that the change makes due.
+            requireActivePatient(found.getPatientId());
+        }
         UserRef physician = physician();
         audit.recordInCurrentTransaction(physician, MODIFY_SERIES, resource(found));
         generateDue(found, physician);
@@ -187,7 +190,7 @@ public class FollowUpService {
                 Integer count = eachSeries.execute(status -> series.findById(seriesId)
                         .filter(found -> found.getStatus() == SeriesStatus.ACTIVE)
                         .map(found -> {
-                            if (found.nextDate().filter(date -> !date.isAfter(today())).isPresent()) {
+                            if (hasDueDate(found)) {
                                 requireActivePatient(found.getPatientId());
                             }
                             return generateDue(found, SYSTEM);
@@ -219,6 +222,11 @@ public class FollowUpService {
         }
         series.saveAndFlush(one);
         return created;
+    }
+
+    /** Whether the next date of the series has already come, so a request would be created now. */
+    private boolean hasDueDate(FollowUpSeries one) {
+        return one.nextDate().filter(date -> !date.isAfter(today())).isPresent();
     }
 
     private FollowUpSeriesDto toDto(FollowUpSeries one) {

@@ -195,6 +195,43 @@ class FollowUpSeriesTest extends RequestTestSupport {
     }
 
     @Test
+    @DisplayName("A2/D-60 a change that makes a date due is rejected for an inactive patient and nothing changes")
+    void aChangeDoesNotCreateRequestsForAnInactivePatient() {
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        long seriesId = service.createFollowUpSeries(order(Period.ofMonths(3), TODAY, 4, null)).id();
+        moveTo(LocalDate.of(2027, 1, 10));
+        doReturn(Optional.of(patient(PATIENT, false))).when(patients).findById(PATIENT);
+
+        assertThatThrownBy(() -> service.modifySeries(seriesId, new FollowUpChangeDto(Period.ofMonths(1), 4, null)))
+                .isInstanceOfSatisfying(InvalidRequestException.class, e -> assertThat(e.field()).isEqualTo("patientId"));
+
+        assertThat(requests.findAll()).hasSize(1);
+        FollowUpSeriesDto unchanged = service.findMySeries().get(0);
+        assertThat(unchanged.interval()).isEqualTo(Period.ofMonths(3));
+        assertThat(actions(PATIENT)).doesNotContain("MODIFY_SERIES");
+        // A change that makes no date due does not need the patient: nothing is created.
+        assertThat(service.modifySeries(seriesId, new FollowUpChangeDto(Period.ofMonths(6), 3, null)).interval())
+                .isEqualTo(Period.ofMonths(6));
+        assertThat(requests.findAll()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("D-60 the timer skips an inactive patient and creates the request once the patient is active again")
+    void theTimerSkipsAnInactivePatient() {
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        service.createFollowUpSeries(order(Period.ofWeeks(1), LocalDate.of(2026, 12, 9), 2, null));
+        SecurityContextHolder.clearContext();
+        moveTo(LocalDate.of(2026, 12, 9));
+        doReturn(Optional.of(patient(PATIENT, false))).when(patients).findById(PATIENT);
+
+        assertThat(service.generateDueFollowUps()).isZero();
+        assertThat(requests.findAll()).isEmpty();
+
+        doReturn(Optional.of(patient(PATIENT, true))).when(patients).findById(PATIENT);
+        assertThat(service.generateDueFollowUps()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("A2 a finished series becomes active again when the new recurrence gives it dates to come")
     void aFinishedSeriesIsReactivated() {
         authenticate(PHYSICIAN, "PHYSICIAN");
