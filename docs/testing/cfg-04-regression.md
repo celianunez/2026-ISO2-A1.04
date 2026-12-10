@@ -78,8 +78,10 @@ The 16 live API flows and the five groups of CU-19 checks above passed again on 
 | Administrator · Catalogue (CU-23) | Created the fictitious `REGRESSION-UI` test type and deactivated it. The card appeared after creation and disappeared from the active list after deactivation. |
 | Administrator · HCE and RIS/PACS status (CU-21/CU-24) | Refreshed both status pages. They reported Available, and the RIS/PACS page displayed its last check. |
 | Admissions · Patient management (CU-12/CU-21) | Looked up the second demo patient in HCE, verified the prefill and registered the patient from the form. |
+| Patient · Patient management (CU-12, role exception) | Copied the Patients page URL from the Admissions menu. After signing in as the demo patient, opened that URL directly. The page showed “You are not allowed to do this.” and displayed no search or registration controls. |
+| Physician · Report viewer (CU-25, no images) | Selected the physician’s performed request 3, for which the PACS simulator has no studies, and clicked View images. The page displayed “No images are available for this request.” and exposed no viewer link. The physician could still enter findings and save a draft. |
 | Patient · Direct page access (CU-13 and administrator pages) | Opening Assign appointments or any of the six administrator pages displayed a permission error. |
-| Other physician · Record execution (CU-10) | Looking up the first physician's execution displayed an ownership denial. The diagnostic-request controls stayed visible. |
+| Other physician · Record execution (CU-10) | Looking up the first physician's execution displayed an ownership denial. The page stayed usable. |
 | Administrator · Audit log (CU-19) | Filtered by the second physician, a date interval and patient resource. The matching failed access entries were shown, including the denied execution read. Patient, physician and admissions sessions were also refused access to the page. |
 
-The filter and non-administrator scenarios are browser adaptations of George Hulubina's `administratorFiltersByUserDatesAndResource` and `nonAdministratorIsForbidden` cases linked in the previous section. No application defect was confirmed in this follow-up.
+The filter and non-administrator scenarios are browser adaptations of George Hulubina's `administratorFiltersByUserDatesAndResource` and `nonAdministratorIsForbidden` cases linked in the previous section. The CU-12 browser check also applies George's wrong-role refusal scenario to the Patients page. No application defect was confirmed in this follow-up.
