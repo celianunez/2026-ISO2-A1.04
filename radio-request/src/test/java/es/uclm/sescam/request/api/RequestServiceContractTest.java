@@ -7,6 +7,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
@@ -200,5 +203,22 @@ class RequestServiceContractTest extends RequestTestSupport {
 
         assertThat(service.findById(request.id())).map(RequestDto::status).contains(RequestStatus.PENDING_APPOINTMENT);
         assertThat(entriesOf(PATIENT)).extracting(AuditEntryDto::action).doesNotContain("SCHEDULE");
+    }
+
+    @Test
+    @DisplayName("findMyRequestsAsPatient: the patient of the session, newest prescription first, whoever prescribed")
+    void findMyRequestsAsPatientIgnoresThePhysicianFilter() {
+        authenticate(OTHER_PHYSICIAN, "PHYSICIAN");
+        RequestDto older = prescribe(PATIENT, "ROUTINE");
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        prescribe(OTHER_PATIENT, "URGENT");
+        RequestDto newer = prescribe(PATIENT, "URGENT");
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(PATIENT, "",
+                AuthorityUtils.createAuthorityList("ROLE_PATIENT", "ROLE_PHYSICIAN")));
+
+        assertThat(service.findMyRequestsAsPatient()).extracting(RequestDto::id)
+                .containsExactly(newer.id(), older.id());
+        authenticate(PHYSICIAN, "PHYSICIAN");
+        assertThatThrownBy(() -> service.findMyRequestsAsPatient()).isInstanceOf(AccessDeniedException.class);
     }
 }

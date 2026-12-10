@@ -4,7 +4,7 @@
 |---|---|
 | **Author** | Alejandro Aceña |
 | **Group** | ISO II – 3A1.04 |
-| **Status** | v1.2 – architecture baseline of Alpha 2 (CFG-03 `0.4.0-alpha.2`, #143) plus the contracts of iterations 4 (#167) and 5 (#194) |
+| **Status** | v1.3 – architecture baseline of Alpha 2 (CFG-03 `0.4.0-alpha.2`, #143) plus the contracts of iterations 4 (#167) and 5 (#194, #209) |
 | **Date** | 04/12/2026 |
 | **Inputs** | `user_stories.xlsx` (26 user stories, 45 use cases), Pablo's feedback on the Maven structure (02/11/2026), the code on `develop` after the iteration 3 contracts (#116) |
 
@@ -16,6 +16,7 @@
 | v1.0 | 04/12/2026 | A. Aceña | Architecture baseline of Alpha 2 (#143). Sections 2–5, 7 and 8 describe the 13 Maven modules on `develop` (11 components, `radio-common` and `radio-app`): the real `api` interfaces (§4.1), the real dependency table of the module POMs (§5), `radio-common` and the `web` package. The `api` contracts of §4.1 are frozen for CFG-03: changing them needs a decision in `DECISIONS.md` (D-26). The modules that do not exist yet keep their draft interfaces (§4.2). |
 | v1.1 | 06/12/2026 | A. Aceña | Iteration 4 contracts (#167): the modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (17 Maven modules: 15 components, `radio-common` and `radio-app`), their contracts in §4.3, the additions to `IRequestService` and `ISchedulingService` (D-49), the assigned physician (D-47) and their dependencies (D-48) in §5. Also the four fixes of #159: diagram caption, package rule, number of modules in §2 and §7. |
 | v1.2 | 08/12/2026 | A. Aceña | Iteration 5 contracts (#194): the operations added to `IRequestService`, `ISchedulingService`, `IReportService` and `IExecutionService` for CU-07, CU-08, CU-14, CU-15 and CU-03 (§4.4, D-51 to D-58). No module and no dependency changes. |
+| v1.3 | 10/12/2026 | A. Aceña | `IRequestService.findMyRequestsAsPatient()` for CU-03, asked in #209 (§4.4, D-59). |
 
 ## 1. Purpose
 
@@ -131,6 +132,7 @@ Operations added by the iteration 5 contracts, with no new module, no new depend
 | `ISchedulingService` | UI (CU-14, CU-15) | `getDailyWorklist(date, filter)`, `reassign(appointmentId, target)` (optional professional, D-52), `getWaitingList()`, `getFreedSlotProposals()` (computed on demand, D-53) | `WorklistFilter`, `WorklistEntryDto`, `ReassignmentDto`, `WaitingRequestDto`, `FreedSlotProposalDto` |
 | `IReportService` | UI (CU-03) | `getPatientHistory(filter)`, `getPatientReport(requestId)` (patient of the session, only signed versions, D-56) | `HistoryFilter`, `PatientTestDto`, `ReportAvailability`, `InvalidHistoryFilterException` |
 | `IExecutionService` | C8 (CU-03) | `getPerformedOnForPatient(requestId)` (the day only, patient of the session, implemented, D-58) | – |
+| `IRequestService` | C8 (CU-03) | `findMyRequestsAsPatient()` (patient of the session, whoever prescribed, implemented, D-59) | – |
 
 ## 5. Dependencies between modules
 

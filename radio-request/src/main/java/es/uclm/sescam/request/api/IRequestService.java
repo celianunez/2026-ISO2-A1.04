@@ -118,6 +118,19 @@ public interface IRequestService {
      */
     RequestDto changePriority(long requestId, String priority, String justification);
 
+    /**
+     * Returns the requests of the patient of the session (CU-03), newest prescription first ({@code createdAt}, not
+     * the day the test was performed), whoever prescribed them. Only for the patient role. The patient is taken from
+     * the session (health card number, D-44), never as a parameter, so another patient's requests cannot be asked for.
+     * Unlike {@link #find}, the filter of the prescribing physician (HU-08) never applies: a user who is both patient
+     * and physician sees all their own tests. Every request returned is audited (D-10). Added for CU-03 (D-59).
+     *
+     * @return the requests of the patient of the session, or an empty list if there are none
+     * @throws org.springframework.security.access.AccessDeniedException if the session does not have the patient role
+     *                                                                    (403 over REST)
+     */
+    List<RequestDto> findMyRequestsAsPatient();
+
     // ----- Follow-up series (CU-07, iteration 5 contracts, D-51). Implemented by CU-07-S (#197). -----
 
     /**
