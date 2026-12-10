@@ -1,0 +1,40 @@
+@startuml cu-03-analysis
+title CU-03 - Consult my test history (analysis)
+skinparam linetype polyline
+!pragma layout smetana
+
+actor Patient
+boundary "My tests page" as Page
+boundary "Authenticated session (CU-20)" as Session
+control "Consult patient test history" as History
+entity "Diagnostic request (CU-06)" as Request
+entity "Test execution (CU-10)" as Execution
+entity "Diagnostic report (CU-09)" as Report
+entity "Report version" as Version
+entity "Audit entry (CU-19)" as Audit
+
+Patient -down-> Page : opens My tests
+Page -down-> History : list, filter and open a report
+Session -right-> History : PATIENT role and session identity
+History -down-> Request : requests of the patient (D-59)
+History -down-> Execution : actual start date (D-58)
+History -down-> Report : report state and latest signed version (D-56)
+History -down-> Audit : allowed and denied reads (D-10)
+Request "1" -- "0..*" Execution
+Request "1" -- "0..1" Report
+Report "1" -down- "1..*" Version
+
+note right of History
+  List performed and reported tests newest first.
+  Date and filters use the actual start in hospital time;
+  requests without an execution are omitted (D-58).
+  The PATIENT identity scopes the list in mixed-role sessions,
+  whoever prescribed the request (D-44, D-59).
+  A1: no tests or no filter matches gives an empty state.
+  A2: without a signed version, the report is PENDING.
+  A newer draft leaves it AVAILABLE and never appears.
+  E1: another patient's test returns 403 and is audited.
+  E2: an unknown or unperformed owned test returns 404.
+  E3: no session returns 401; no PATIENT role returns 403.
+end note
+@enduml
