@@ -1,4 +1,5 @@
 @startuml cu-25-analysis
+!pragma layout smetana
 title CU-25 - View DICOM images from the report (analysis)
 left to right direction
 
@@ -21,18 +22,21 @@ Page --> Viewer : link to the viewer, or one link per study if there\nare severa
 Request "1" -- "0..*" Study : accession number
 
 note bottom of Open
-  Main flow: AVAILABLE with the studies and their viewer URLs; the page shows the link
-  of the viewer, or one link per study when there are several.
-  A1: the test has not been performed or the PACS has no study yet: NO_IMAGES.
-  A2: a study whose UID the PACS no longer knows is left out (E2 of CU-24).
-  E1: the PACS cannot be reached or is not deployed: PACS_UNAVAILABLE, never an
+  Main flow: access checked and audited, studies and viewer URLs from the PACS,
+  AVAILABLE with the viewer URL; the page links the DICOM web viewer (D-12).
+  A1 (step 3): no study yet (or the test not performed): NO_IMAGES.
+  A2 (step 3): several studies: one link per study, the physician chooses one.
+  E1 (step 3): the PACS is unavailable or not deployed: PACS_UNAVAILABLE, never an
   error; the report editor of CU-09 stays usable (HU-25).
-  E2: unknown request (404); another physician's request (403, audited).
-  E3: no session (401); not a physician (403). The images stay in the PACS (D-12).
+  E2 (step 2): another physician's request: 403, the denied access audited.
+  E3 (any step): unknown request: 404.
+  E4 (any step): no session: 401; not a physician: 403.
+  A study whose UID the PACS no longer knows is left out (E2 of CU-24).
 end note
 @enduml
 
 @startuml cu-25-server-sequence
+!pragma layout smetana
 title CU-25-S - Open the viewer of a request
 hide footbox
 autonumber
@@ -69,13 +73,13 @@ else Assigned physician
     Service --> Controller : PACS_UNAVAILABLE
   else Test performed
     Service -> Pacs : findStudies(requestId)
-    alt PacsUnavailableException
+    loop Each study, newest first
+      Service -> Pacs : getViewerUrl(studyUid)
+      note right : empty for an unknown UID:\nthe study is left out
+    end
+    alt PacsUnavailableException (findStudies or getViewerUrl)
       Service --> Controller : PACS_UNAVAILABLE
-    else Studies found, newest first
-      loop Each study
-        Service -> Pacs : getViewerUrl(studyUid)
-        note right : empty for an unknown UID:\nthe study is left out
-      end
+    else Studies read
       alt No study with a viewer URL
         Service --> Controller : NO_IMAGES
       else
@@ -96,6 +100,7 @@ end
 @enduml
 
 @startuml cu-25-server-classes
+!pragma layout smetana
 title CU-25-S - Image access design classes (radio-image)
 hide empty members
 skinparam classAttributeIconSize 0
@@ -109,11 +114,11 @@ interface IImageService <<api>> {
   +openViewer(requestId: long): ImageViewerDto
 }
 class ImageService <<application>> {
-  ~READ: String
-  -WITH_IMAGES: Set<RequestStatus>
+  {static} ~READ: String
+  {static} -WITH_IMAGES: Set<RequestStatus>
   +openViewer(requestId: long): ImageViewerDto
-  -withViewer(gateway: IPacsGateway, study: PacsStudyDto): Optional<ViewerStudyDto>
-  -resource(request: RequestDto): String
+  {static} -withViewer(gateway: IPacsGateway, study: PacsStudyDto): Optional<ViewerStudyDto>
+  {static} -resource(request: RequestDto): String
 }
 class ImageViewerDto <<api>> {
   +status: ViewerStatus
