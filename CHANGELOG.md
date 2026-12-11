@@ -11,11 +11,13 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
 - `IRequestService.findMyRequestsAsPatient()` for CU-03: the requests of the patient of the session, whoever prescribed them, patient role only and audited (D-59, #209).
 - CU-07-S (#197): follow-up series. `FollowUpService` orders a series (a test type suitable for follow-up, a positive ISO period, a first date from today, exactly one of repetitions or end date, at most 52 dates), creates at once the requests already due (D-51), modifies the dates to come from the last generated one, suspends, lists the series of the physician, and `generateDueFollowUps()` creates the due requests once and only once (one transaction per series, a failure retried on the next run, actor `system` in the audit, D-60). Tables `follow_up_series` and `follow_up_occurrences`; endpoints `POST`/`GET /api/requests/series`, `PUT /api/requests/series/{id}` and `POST /api/requests/series/{id}/suspend`.
+- CU-08-S (#200): `find` rejects a priority filter that is not a configured level with `InvalidRequestException` on `priority` (400), matched ignoring case (E1, D-61).
 
 ### radio-scheduling
 - `ISchedulingService` adds `getDailyWorklist` and `reassign` for CU-14 (optional professional of an appointment, D-52), and `getWaitingList` and `getFreedSlotProposals` for CU-15 (proposals computed on demand, D-53), with `WorklistFilter`, `WorklistEntryDto`, `ReassignmentDto`, `WaitingRequestDto` and `FreedSlotProposalDto`, as default methods until CU-14-S and CU-15-S (D-57) (iteration 5 contracts, #194).
 - CU-14-S (#203): `DailyWorklistService` returns the appointments of a day in hospital time in `startsAt` order, cancelled ones included with their status (A2), filtered by room or equipment and professional (D-52), and audits every read (D-10); `reassign` moves an appointment to another compatible room (opening hours and overlap checked, the booking window is not repeated) or assigns its professional, rejects cancelled or already started appointments, keeps the booking locks of D-50 and, on a room change, notifies the patient, auditing every change. The optional professional is a new nullable field of `Appointment`; `WorklistController` exposes `GET /api/worklists/daily` and `POST /api/worklists/{id}/reassign` to admissions only, and `SchedulingFacade` overrides both contract methods with the role check.
 - CU-15-S (#206): add the admissions waiting list with waiting days, priority changes with justification, and proposals for free slots from future cancellations.
+- CU-08-S (#200): `PhysicianRequestsService` and `GET /api/appointments/physician/requests` (physicians only) list the requests of the physician of the session with their filters (D-55) and the room and time of the current appointment of each scheduled one, every read audited (D-10); physicians can now consult the free slots (`findFreeSlots`, `GET /api/appointments/slots`) but not book (D-61).
 
 ### radio-report
 - `IReportService` adds `getPatientHistory` and `getPatientReport` for CU-03 (only signed versions, patient of the session, D-56), with `HistoryFilter`, `PatientTestDto`, `ReportAvailability` and `InvalidHistoryFilterException`, as default methods until CU-03-S (D-57) (iteration 5 contracts, #194).
@@ -30,6 +32,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
 - D-59: the requests of the patient of the session for CU-03 (#209).
+- D-61: CU-08-S joins the requests and their appointments in `radio-scheduling`, and the agenda is read only for physicians (#200).
 
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 
