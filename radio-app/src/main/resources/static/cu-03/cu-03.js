@@ -94,6 +94,7 @@ export async function startPatientHistoryPage(document, {request, requireUser}) 
     }
 
     async function loadHistory() {
+        const version = ++historyVersion;
         const from = field('from').value;
         const to = field('to').value;
         if (from && to && to < from) {
@@ -101,7 +102,6 @@ export async function startPatientHistoryPage(document, {request, requireUser}) 
             return;
         }
 
-        const version = ++historyVersion;
         detailVersion++;
         reportBody.replaceChildren();
         detail.hidden = true;

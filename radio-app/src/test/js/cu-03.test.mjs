@@ -120,6 +120,35 @@ test('no matches show an empty state and reversed dates do not send a request', 
     assert.equal(p.elements.status.attributes.role, 'alert');
 });
 
+test('reversed dates keep the validation error when an earlier history request resolves', async () => {
+    const p = page();
+    const api = stub();
+    const request = api.request;
+    const paths = [];
+    let finish;
+    api.request = path => {
+        paths.push(path);
+        return path === HISTORY + '?from=2026-12-06'
+            ? new Promise(resolve => { finish = resolve; })
+            : request(path);
+    };
+    await startPatientHistoryPage(p.document, api);
+    const {elements} = p;
+
+    elements.from.value = '2026-12-06';
+    const loading = p.submit();
+    elements.to.value = '2026-12-05';
+    await p.submit();
+    finish([TESTS[0]]);
+    await loading;
+
+    assert.deepEqual(paths, [HISTORY, HISTORY + '?from=2026-12-06']);
+    assert.equal(elements.status.attributes.role, 'alert');
+    assert.equal(elements.status.textContent, 'The end date must be on or after the start date.');
+    assert.equal(elements.table.hidden, true);
+    assert.equal(elements.rows.children.length, 0);
+});
+
 test('the detail renders only the signed projection even when the fixture has a newer draft', async () => {
     const p = page();
     const latestDraft = {version: 2, findings: 'Unsigned draft must stay private'};
