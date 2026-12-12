@@ -68,6 +68,8 @@ class SchedulingFacadeContractTest {
         assertThrows(AccessDeniedException.class, () -> scheduling.book(42L, ROOM, START));
         assertThrows(AccessDeniedException.class, () -> scheduling.reschedule(17L, ROOM, START));
         assertThrows(AccessDeniedException.class, scheduling::getPendingChangeRequests);
+        assertThrows(AccessDeniedException.class, scheduling::getWaitingList);
+        assertThrows(AccessDeniedException.class, scheduling::getFreedSlotProposals);
         assertThrows(AccessDeniedException.class, () -> scheduling.acceptChange(2L, ROOM, START));
         assertThrows(AccessDeniedException.class, () -> scheduling.rejectChange(2L, "No available slot"));
         assertThrows(AccessDeniedException.class, () -> scheduling.getDailyWorklist(DATE, WorklistFilter.all()));
@@ -84,6 +86,8 @@ class SchedulingFacadeContractTest {
         scheduling.cancel(17L, null);
         scheduling.reschedule(17L, ROOM, START);
         scheduling.getPendingChangeRequests();
+        scheduling.getWaitingList();
+        scheduling.getFreedSlotProposals();
         scheduling.acceptChange(2L, ROOM, START);
         scheduling.rejectChange(2L, "No available slot");
         scheduling.getDailyWorklist(DATE, WorklistFilter.all());
@@ -95,6 +99,8 @@ class SchedulingFacadeContractTest {
         verify(admissions).cancel(17L, null);
         verify(admissions).reschedule(17L, ROOM, START);
         verify(admissions).getPendingChangeRequests();
+        verify(admissions).getWaitingList();
+        verify(admissions).getFreedSlotProposals();
         verify(admissions).acceptChange(2L, ROOM, START);
         verify(admissions).rejectChange(2L, "No available slot");
         verify(worklist).getDailyWorklist(DATE, WorklistFilter.all());
