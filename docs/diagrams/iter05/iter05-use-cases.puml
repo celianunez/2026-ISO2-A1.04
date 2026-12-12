@@ -1,0 +1,63 @@
+@startuml iter05-use-cases
+title Iteration 5  |  Follow-up and lists
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 15
+skinparam defaultFontColor #18334B
+skinparam ArrowColor #51687B
+skinparam ArrowThickness 1.2
+skinparam actorBorderColor #244961
+skinparam actorBackgroundColor #EAF3FA
+skinparam packageStyle rectangle
+skinparam packageFontSize 18
+skinparam packageBorderColor #AAC0D0
+skinparam usecaseBorderColor #467996
+skinparam nodesep 23
+skinparam ranksep 48
+skinparam titleFontSize 22
+actor "Patient" as PatientRole
+actor "Physician" as PhysicianRole
+actor "Admissions staff" as AdmissionsRole
+actor "Server\n<<system>>" as ServerRole
+actor "Client\n<<system>>" as ClientRole
+actor "Scheduler\n<<timer>>" as TimerRole
+package "Client" as ClientPackage #F9FBFD {
+  usecase "<b>CU-03-C</b>\nView test history and open\nsigned reports" as CU03C #E7F2FF
+  usecase "<b>CU-07-C</b>\nOrder and manage follow-up\nseries" as CU07C #E7F2FF
+  usecase "<b>CU-08-C</b>\nTrack requests and consult\nagendas" as CU08C #E7F2FF
+  usecase "<b>CU-14-C</b>\nView and reassign daily\nwork" as CU14C #E7F2FF
+  usecase "<b>CU-15-C</b>\nManage priorities and\nfreed slots" as CU15C #E7F2FF
+}
+package "Server" as ServerPackage #F9FBFD {
+  usecase "<b>CU-03-S</b>\nRetrieve own performed\ntests and signed reports" as CU03S #E2F6F1
+  usecase "<b>CU-07-S</b>\nManage series and generate\ndue requests" as CU07S #E2F6F1
+  usecase "<b>CU-08-S</b>\nFilter own requests and\nquery available slots" as CU08S #E2F6F1
+  usecase "<b>CU-14-S</b>\nBuild daily worklists and\nvalidate reassignment" as CU14S #E2F6F1
+  usecase "<b>CU-15-S</b>\nOrder pending requests and\npropose matches" as CU15S #E2F6F1
+}
+PatientRole --> CU03C
+CU03C --> ServerRole
+ClientRole --> CU03S
+PhysicianRole --> CU07C
+CU07C --> ServerRole
+ClientRole --> CU07S
+PhysicianRole --> CU08C
+CU08C --> ServerRole
+ClientRole --> CU08S
+AdmissionsRole --> CU14C
+CU14C --> ServerRole
+ClientRole --> CU14S
+AdmissionsRole --> CU15C
+CU15C --> ServerRole
+ClientRole --> CU15S
+CU07S <-- TimerRole
+CU03C -[hidden]---> CU03S
+CU07C -[hidden]---> CU07S
+CU08C -[hidden]---> CU08S
+CU14C -[hidden]---> CU14S
+CU15C -[hidden]---> CU15S
+ServerRole -[hidden]right-> ClientRole
+caption CFG-05   /   Matching numbers identify the client and server parts of each use case.
+@enduml

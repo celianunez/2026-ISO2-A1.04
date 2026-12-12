@@ -7,6 +7,44 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
+
+Internal configuration of iteration 5 (Construction, D-40), on top of CFG-04. Five use cases, each with its client and server parts: periodic follow-up series with a daily timer (CU-07), the physician's requests with a read-only agenda (CU-08), the patient's test history and signed reports (CU-03), daily worklists with reassignment (CU-14), and waiting lists with justified priority changes and freed-slot proposals (CU-15). No new modules: `radio-request`, `radio-scheduling`, `radio-report`, `radio-execution`, `radio-jobs` and `radio-app` change. Known open defect: #241, a denied read of a request is also audited as a successful `READ`, planned for CFG-06.
+
+### radio-request
+- `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
+- `IRequestService.findMyRequestsAsPatient()` for CU-03: the requests of the patient of the session, whoever prescribed them, patient role only and audited (D-59, #209).
+- CU-07-S (#197): follow-up series. `FollowUpService` orders a series (a test type suitable for follow-up, a positive ISO period, a first date from today, exactly one of repetitions or end date, at most 52 dates), creates at once the requests already due (D-51), modifies the dates to come from the last generated one, suspends, lists the series of the physician, and `generateDueFollowUps()` creates the due requests once and only once (one transaction per series, a failure retried on the next run, actor `system` in the audit, D-60). Tables `follow_up_series` and `follow_up_occurrences`; endpoints `POST`/`GET /api/requests/series`, `PUT /api/requests/series/{id}` and `POST /api/requests/series/{id}/suspend`.
+- CU-08-S (#200): `find` rejects a priority filter that is not a configured level with `InvalidRequestException` on `priority` (400), matched ignoring case (E1, D-61).
+
+### radio-scheduling
+- `ISchedulingService` adds `getDailyWorklist` and `reassign` for CU-14 (optional professional of an appointment, D-52), and `getWaitingList` and `getFreedSlotProposals` for CU-15 (proposals computed on demand, D-53), with `WorklistFilter`, `WorklistEntryDto`, `ReassignmentDto`, `WaitingRequestDto` and `FreedSlotProposalDto`, as default methods until CU-14-S and CU-15-S (D-57) (iteration 5 contracts, #194).
+- CU-14-S (#203): `DailyWorklistService` returns the appointments of a day in hospital time in `startsAt` order, cancelled ones included with their status (A2), filtered by room or equipment and professional (D-52), and audits every read (D-10); `reassign` moves an appointment to another compatible room (opening hours and overlap checked, the booking window is not repeated) or assigns its professional, rejects cancelled or already started appointments, keeps the booking locks of D-50 and, on a room change, notifies the patient, auditing every change. The optional professional is a new nullable field of `Appointment`; `WorklistController` exposes `GET /api/worklists/daily` and `POST /api/worklists/{id}/reassign` to admissions only, and `SchedulingFacade` overrides both contract methods with the role check.
+- CU-15-S (#206): add the admissions waiting list with waiting days, priority changes with justification, and proposals for free slots from future cancellations.
+- CU-08-S (#200): `PhysicianRequestsService` and `GET /api/appointments/physician/requests` (physicians only) list the requests of the physician of the session with their filters (D-55) and the room and time of the current appointment of each scheduled one, every read audited (D-10); physicians can now consult the free slots (`findFreeSlots`, `GET /api/appointments/slots`) but not book (D-61).
+
+### radio-report
+- CU-03-S (#209): expose the session patient's performed test history and latest signed reports, with inclusive filters, audited reads and ownership checks.
+- `IReportService` adds `getPatientHistory` and `getPatientReport` for CU-03 (only signed versions, patient of the session, D-56), with `HistoryFilter`, `PatientTestDto`, `ReportAvailability` and `InvalidHistoryFilterException`, as default methods until CU-03-S (D-57) (iteration 5 contracts, #194).
+
+### radio-execution
+- `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
+
+### radio-jobs
+- CU-07 (#195, HU-07-T2): `FollowUpJob` calls `generateDueFollowUps()` every day at `radio.jobs.follow-ups.cron` (default `0 5 0 * * *`, Europe/Madrid) and once when the application is ready, so the dates that came while it was stopped are created at once; the generation is idempotent (D-51). A failed run is logged and never stops the timer (E5). `radio.jobs.enabled=false` switches both runs off.
+
+### radio-app
+- CU-03-C (#208): add **My tests** to the patient menu, with date and test-type filters, pending and available report states, and a read-only view of the latest signed report.
+- CU-07-C (#196): `static/cu-07/` *Follow-up tests* for physicians (menu entry): order a series with only the test types suitable for follow-up, every N weeks or months from a first date, a number of tests or an end date; the list of the physician's series with their planned dates and requests, suspend (A1) and change the recurrence (A2); the page checks the fields and shows the messages of the server; `?demo=physician` runs it without a server.
+- CU-14-C (#202): daily worklist page (`static/cu-14/`) for admissions: a day with optional room or equipment and professional filters, appointments grouped by room and professional in time order, cancelled ones visible with their status and *Refresh*; each row can be reassigned to another room or professional after a confirmation, the server message is shown on rejection, and the menu entry is hidden from the other roles. UI tests with `node --test` against a stub.
+- CU-15-C (#205): waiting list, priority changes with justification, and freed-slot proposals for Admissions.
+- CU-08-C (#199): *My requests* page (`static/cu-08/`) for physicians: their requests, newest first, filtered by patient, priority and status, with the date and room of the appointment of each scheduled one, and the free slots of a test type in a period, read only (booking stays in CU-13). Server errors are shown with the page kept; a 403 hides it.
+
+### Documentation
+- D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
+- D-59: the requests of the patient of the session for CU-03 (#209).
+- D-61: CU-08-S joins the requests and their appointments in `radio-scheduling`, and the agenda is read only for physicians (#200).
+
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 
 Internal configuration of iteration 4 (Construction, D-40), on top of CFG-03. Four new modules, `radio-execution`, `radio-report`, `radio-image` and `radio-pacs-adapter`, give the physician the path *perform → report → view images*: record the execution of a test and its incidents (CU-10), write, review and sign versioned diagnostic reports (CU-09), open the DICOM viewer from the report (CU-25) and the simulated RIS/PACS integration with its status page for administrators (CU-24). Fixes #157 and #159, open in CFG-03. No known open defects.
@@ -231,7 +269,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...develop
+[0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
 [0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
 [0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03
 [0.3.0-alpha.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...cfg-iter02

@@ -1,5 +1,6 @@
 package es.uclm.sescam.execution.api;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 /**
@@ -60,4 +61,21 @@ public interface IExecutionService {
      * @throws es.uclm.sescam.common.api.ForbiddenOperationException if the request belongs to another physician
      */
     Optional<ExecutionDto> getExecution(long requestId);
+
+    /**
+     * Returns the day a test of the patient of the session was performed (the actual start of its execution), for the
+     * test history of CU-03. Only the patient role, and only for the patient's own requests: the patient is the user of
+     * the session, whose id is their health card number (D-44). It returns the date and nothing else of the execution,
+     * so {@link #getExecution(long)} stays for the physician. The read is audited (D-10). Added by the iteration 5
+     * contracts (D-58).
+     *
+     * @param requestId identifier of the request
+     * @return the day of the actual start, in the time zone of the hospital; empty if the request has no execution
+     *         (CU-03 then leaves it out of the history)
+     * @throws es.uclm.sescam.common.api.NotFoundException if the request does not exist
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if the current user is not a patient or the request
+     *                                                                belongs to another patient (the denied access is
+     *                                                                audited)
+     */
+    Optional<LocalDate> getPerformedOnForPatient(long requestId);
 }

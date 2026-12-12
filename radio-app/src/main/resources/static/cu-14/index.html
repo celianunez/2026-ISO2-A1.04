@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Daily worklist - SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .filters { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
+        .buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .worklist { display: grid; gap: 1rem; }
+        .room { padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .room h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+        .professional { margin: 1rem 0 .4rem; font-size: 1rem; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+        th, td { padding: .4rem .55rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+        .badge { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+        .badge.booked { color: #0b3d6b; background: #d7e8f7; }
+        .badge.confirmed { color: #155724; background: #d4edda; }
+        .badge.cancelled { color: #721c24; background: #f8d7da; }
+        #cu-14-reassign { padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        #cu-14-reassign-form { display: grid; gap: .8rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Daily worklist</h1>
+        <p class="muted">Appointments of a day in time order, grouped by room and professional. Cancelled appointments stay in the list with their status, so <em>Refresh</em> shows the changes made since it was loaded.</p>
+        <p id="cu-14-status" class="status" role="status" aria-live="polite">Loading...</p>
+        <section id="cu-14-admissions" hidden>
+            <form id="cu-14-filters" class="filters">
+                <div>
+                    <label for="cu-14-date">Day</label>
+                    <input id="cu-14-date" type="date" required>
+                </div>
+                <div>
+                    <label for="cu-14-room">Room or equipment</label>
+                    <select id="cu-14-room">
+                        <option value="">All rooms</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="cu-14-professional">Professional (user id)</label>
+                    <input id="cu-14-professional" type="text" maxlength="192" placeholder="All professionals">
+                </div>
+                <div class="buttons">
+                    <button id="cu-14-show" type="submit">Show worklist</button>
+                    <button id="cu-14-refresh" type="button">Refresh</button>
+                </div>
+            </form>
+            <p id="cu-14-summary" class="muted"></p>
+            <div id="cu-14-list" class="worklist" aria-live="polite"></div>
+            <section id="cu-14-reassign" hidden aria-label="Reassign an appointment">
+                <h2 id="cu-14-reassign-title">Reassign appointment</h2>
+                <form id="cu-14-reassign-form">
+                    <div>
+                        <label for="cu-14-target-room">Room or equipment</label>
+                        <select id="cu-14-target-room"></select>
+                    </div>
+                    <div>
+                        <label for="cu-14-target-professional">Professional (user id)</label>
+                        <input id="cu-14-target-professional" type="text" maxlength="192" placeholder="Keep the current professional">
+                    </div>
+                    <div class="buttons">
+                        <button id="cu-14-reassign-confirm" type="submit">Confirm reassignment</button>
+                        <button id="cu-14-reassign-cancel" class="secondary" type="button">Cancel</button>
+                    </div>
+                </form>
+            </section>
+        </section>
+    </main>
+    <script type="module" src="./cu-14.js"></script>
+</body>
+</html>

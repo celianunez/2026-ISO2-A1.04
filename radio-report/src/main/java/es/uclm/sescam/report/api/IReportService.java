@@ -70,4 +70,36 @@ public interface IReportService {
      *                                 {@code REPORTED} (the reason says which)
      */
     ReportDto sign(long reportId, long draftId, long expectedRevision);
+
+    // ----- Iteration 5 contracts (#194). Default methods until CU-03-S (#209) implements them in ReportService. -----
+
+    /**
+     * Returns the test history of the patient of the session (CU-03): their performed and reported tests, newest
+     * first, with the state of the report. The patient is the user of the session, whose id is their health card number
+     * (D-44); there is no patient parameter, so another patient's tests can never be asked for. Only the patient role.
+     * The read is audited (D-10). Added by the iteration 5 contracts.
+     *
+     * @param filter period and test type; {@link HistoryFilter#all()} for none
+     * @return the tests, or an empty list if the patient has none or none matches
+     * @throws InvalidHistoryFilterException if {@code to} is before {@code from}
+     */
+    default List<PatientTestDto> getPatientHistory(HistoryFilter filter) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-03-S (#209)");
+    }
+
+    /**
+     * Returns the report of a test of the patient of the session (step 3 of CU-03): its last signed version, read only.
+     * A newer draft is never shown and does not change the version returned. Only the patient role; every access,
+     * allowed or denied, is audited (D-10). Added by the iteration 5 contracts.
+     *
+     * @param requestId identifier of the request of the test
+     * @return the last signed version, in {@link ReportStatus#SIGNED}; empty if the test has no signed version yet, which
+     *         the client shows as "report pending" (A2 of CU-03)
+     * @throws es.uclm.sescam.common.api.NotFoundException if the test does not exist or has not been performed
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if the test belongs to another patient (the denied
+     *                                                                access is audited)
+     */
+    default Optional<ReportDto> getPatientReport(long requestId) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-03-S (#209)");
+    }
 }

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My requests · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .filters, .period { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
+        fieldset { display: grid; gap: .85rem; }
+        section.block { margin-top: 1.5rem; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+        th, td { padding: .4rem .55rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>My requests</h1>
+        <p class="muted">The tests you prescribed, newest first, with the appointment of the scheduled ones, and the free slots of the agendas. This page only reads: appointments are booked by Admissions.</p>
+        <p id="cu-08-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <div id="cu-08-content" hidden>
+            <section class="block" aria-labelledby="cu-08-requests-title">
+                <h2 id="cu-08-requests-title">My requests</h2>
+                <form id="cu-08-filters">
+                    <fieldset id="cu-08-filter-fields">
+                        <legend>Filters</legend>
+                        <div class="filters">
+                            <div>
+                                <label for="cu-08-patient">Patient (health card number)</label>
+                                <input id="cu-08-patient" type="text" maxlength="64" placeholder="All patients">
+                            </div>
+                            <div>
+                                <label for="cu-08-priority">Priority</label>
+                                <select id="cu-08-priority"></select>
+                            </div>
+                            <div>
+                                <label for="cu-08-state">Status</label>
+                                <select id="cu-08-state"></select>
+                            </div>
+                            <div><button id="cu-08-search" type="submit">Show requests</button></div>
+                        </div>
+                    </fieldset>
+                </form>
+                <div class="table-wrap">
+                    <table id="cu-08-table" hidden>
+                        <thead>
+                            <tr>
+                                <th scope="col">Request</th>
+                                <th scope="col">Patient</th>
+                                <th scope="col">Test type</th>
+                                <th scope="col">Priority</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Appointment (hospital time · room)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="cu-08-rows"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="block" aria-labelledby="cu-08-agenda-title">
+                <h2 id="cu-08-agenda-title">Available agenda (read only)</h2>
+                <form id="cu-08-agenda">
+                    <fieldset id="cu-08-agenda-fields">
+                        <legend>Free slots of a test type</legend>
+                        <div class="period">
+                            <div>
+                                <label for="cu-08-test-type">Test type</label>
+                                <select id="cu-08-test-type" required></select>
+                            </div>
+                            <div>
+                                <label for="cu-08-from">First day</label>
+                                <input id="cu-08-from" type="date" required>
+                            </div>
+                            <div>
+                                <label for="cu-08-to">Last day</label>
+                                <input id="cu-08-to" type="date" required>
+                            </div>
+                            <div><button id="cu-08-find" type="submit">Find free slots</button></div>
+                        </div>
+                    </fieldset>
+                </form>
+                <p id="cu-08-agenda-status" class="status" role="status" aria-live="polite"></p>
+                <ul id="cu-08-slots" aria-label="Free slots"></ul>
+            </section>
+        </div>
+    </main>
+    <script type="module" src="./cu-08.js"></script>
+</body>
+</html>
