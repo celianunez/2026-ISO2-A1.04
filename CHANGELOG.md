@@ -18,6 +18,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - CU-15-S (#206): add the admissions waiting list with waiting days, priority changes with justification, and proposals for free slots from future cancellations.
 
 ### radio-report
+- CU-03-S (#209): expose the session patient's performed test history and latest signed reports, with inclusive filters, audited reads and ownership checks.
 - `IReportService` adds `getPatientHistory` and `getPatientReport` for CU-03 (only signed versions, patient of the session, D-56), with `HistoryFilter`, `PatientTestDto`, `ReportAvailability` and `InvalidHistoryFilterException`, as default methods until CU-03-S (D-57) (iteration 5 contracts, #194).
 
 ### radio-execution
