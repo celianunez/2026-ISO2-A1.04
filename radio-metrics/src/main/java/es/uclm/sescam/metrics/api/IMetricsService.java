@@ -39,7 +39,9 @@ public interface IMetricsService {
 
     /**
      * Returns the global statistics of the system (CU-22): active users, requests, appointments and performed tests,
-     * by test type and by role. Counts only, no personal data (D-66).
+     * by test type and by role. Counts only, no personal data (D-66). An active user is a user id with at least one
+     * audit entry in the period recorded with a role, successful or failed; the {@code anonymous} entries and the
+     * {@code system} timer are excluded.
      *
      * @param period the period
      * @return the statistics; zero counts when there is no data (A1)

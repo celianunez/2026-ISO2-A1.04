@@ -7,7 +7,8 @@ import java.util.Optional;
  *
  * @param description   what happened; mandatory, at most {@link IFeedbackService#MAX_DESCRIPTION_LENGTH} characters
  *                      after trimming
- * @param appointmentId one of the appointments of the patient the incident is about; empty when it is about none
+ * @param appointmentId one of the appointments of the patient the incident is about, past or future and in any
+ *                      status; empty when it is about none
  */
 public record NewIncidentDto(String description, Optional<Long> appointmentId) {
 

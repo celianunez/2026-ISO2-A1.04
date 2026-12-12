@@ -10,8 +10,9 @@ import java.util.List;
  *
  * <p>Every operation is for the patient of the session (health card number, D-44), never for a patient given as a
  * parameter, and is allowed only to the patient role (D-09). Every incident and survey written or read is audited
- * (D-10). The completed tests come from {@code IRequestService.findMyRequestsAsPatient()} and the appointments from
- * {@code ISchedulingService.getPatientAppointments(...)}.
+ * (D-10). The completed tests come from {@code IRequestService.findMyRequestsAsPatient()} (D-59). The appointment of an
+ * incident is read with {@code ISchedulingService.findAppointmentById(...)} (D-49), so it may be any appointment of the
+ * patient, past or future and in any status; its patient must be the one of the session (D-64).
  */
 public interface IFeedbackService {
 
@@ -31,10 +32,12 @@ public interface IFeedbackService {
      * Stores an incident of the patient of the session (steps 1–2 of CU-04), {@link IncidentStatus#OPEN}, and audits
      * it.
      *
-     * @param incident the description and, optionally, one of the appointments of the patient
+     * @param incident the description and, optionally, one of the appointments of the patient, in any status
      * @return the stored incident
-     * @throws InvalidFeedbackException if the description is blank or too long, or the appointment does not exist or
-     *                                  is of another patient (field {@code appointmentId})
+     * @throws InvalidFeedbackException if the description is blank or too long (field {@code description}), or the
+     *                                  appointment does not exist or is of another patient (field
+     *                                  {@code appointmentId}; the same answer for both, so the existence of another
+     *                                  patient's appointment is not revealed, E1)
      * @throws org.springframework.security.access.AccessDeniedException if the caller does not have the patient role
      */
     IncidentDto submitIncident(NewIncidentDto incident);
@@ -63,9 +66,12 @@ public interface IFeedbackService {
      * @param requestId identifier of a request of the patient in {@code PERFORMED} or {@code REPORTED}
      * @param answers   the three ratings and the optional comment
      * @return the stored survey
-     * @throws InvalidFeedbackException if a rating is out of range, the comment is too long, or the request is not
-     *                                  completed (field {@code requestId})
-     * @throws es.uclm.sescam.common.api.NotFoundException if the request does not exist or is of another patient
+     * @throws InvalidFeedbackException if a rating is out of range, the comment is too long, or the request of the
+     *                                  patient is not completed (field {@code requestId})
+     * @throws es.uclm.sescam.common.api.NotFoundException if the request does not exist (404)
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if the request is of another patient (403); the
+     *                                                                denied access is audited as a failure, as in
+     *                                                                CU-03 (D-56)
      * @throws SurveyAlreadyAnsweredException if the survey of that request is already answered
      * @throws org.springframework.security.access.AccessDeniedException if the caller does not have the patient role
      */
