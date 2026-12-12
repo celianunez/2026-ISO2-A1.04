@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My tests - SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+        .history-filters label { display: grid; gap: .25rem; }
+        .report-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+        table { width: 100%; }
+        th, td { padding: .5rem; text-align: left; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>My tests</h1>
+        <p id="history-status" class="status" role="status" aria-live="polite">Checking your session…</p>
+        <section id="history-panel" aria-label="Test history" hidden>
+            <form id="history-filters" class="history-filters">
+                <label>From <input id="history-from" type="date"></label>
+                <label>To <input id="history-to" type="date"></label>
+                <label>Test type code <input id="history-type" type="text"></label>
+                <button type="submit">Apply filters</button>
+                <button id="history-clear" type="button" class="secondary">Clear filters</button>
+            </form>
+            <p id="history-empty" hidden>No tests match these filters.</p>
+            <table id="history-table" aria-label="Performed tests" hidden>
+                <thead>
+                    <tr><th scope="col">Performed on</th><th scope="col">Test type</th><th scope="col">Report</th></tr>
+                </thead>
+                <tbody id="history-rows"></tbody>
+            </table>
+            <section id="history-detail" aria-labelledby="history-detail-title" hidden>
+                <h2 id="history-detail-title">Signed report</h2>
+                <p id="history-detail-status" role="status" aria-live="polite"></p>
+                <div id="history-report"></div>
+            </section>
+        </section>
+    </main>
+    <script type="module" src="./cu-03.js"></script>
+</body>
+</html>
