@@ -15,10 +15,12 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-request
 - `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
+- `IRequestService.findOwnership(requestId)`: the patient, physician and status of a request, not audited, for the access checks of other modules; `findById` audits a read by the patient of the request with the `PATIENT` role. `radio-image` checks the access with it, so a denied access no longer leaves a successful `READ` (D-67, #241).
 
 ### Documentation
 - D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
 - D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
+- D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 

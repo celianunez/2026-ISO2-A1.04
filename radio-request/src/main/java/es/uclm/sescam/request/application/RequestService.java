@@ -19,6 +19,7 @@ import es.uclm.sescam.request.api.NewFollowUpSeriesDto;
 import es.uclm.sescam.request.api.NewRequestDto;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestFilter;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.request.domain.DiagnosticRequest;
 import es.uclm.sescam.request.domain.PriorityChange;
@@ -177,14 +178,27 @@ public class RequestService implements IRequestService {
         return request.map(DiagnosticRequest::toDto);
     }
 
+    /** Not audited: no clinical text, and the caller audits the access it decides (D-67). */
+    @Override
+    public Optional<RequestOwnershipDto> findOwnership(long requestId) {
+        return requests.findById(requestId).map(request -> new RequestOwnershipDto(request.getId(),
+                request.getPatientId(), request.toDto().physicianId(), request.getStatus()));
+    }
+
     /** Every read of clinical data is audited (D-10): one {@code READ} entry per request returned. */
     private List<RequestDto> audited(List<DiagnosticRequest> found) {
         found.forEach(this::auditRead);
         return found.stream().map(DiagnosticRequest::toDto).toList();
     }
 
+    /** The patient of the request reading it is recorded as {@code PATIENT}, whatever other roles they have (D-67). */
     private void auditRead(DiagnosticRequest request) {
-        audit.record(readerOrNull(), READ, resource(request));
+        UserRef reader = readerOrNull();
+        if (reader != null && reader.id().equals(request.getPatientId())
+                && CurrentUser.findRoles().contains(Role.PATIENT)) {
+            reader = new UserRef(reader.id(), reader.displayName(), Role.PATIENT);
+        }
+        audit.record(reader, READ, resource(request));
     }
 
     @Override
