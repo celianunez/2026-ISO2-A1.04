@@ -120,9 +120,9 @@ export async function startPreparationPage(document, request, options = {}) {
     async function loadGuides() {
         const requestNumber = ++latestGuideRequest;
         const code = typeSelect.value;
+        clear(guidesBox);
         if (!code) {
             announce(guidesStatus, 'Select a test type to see its guide.', true);
-            clear(guidesBox);
             return;
         }
         announce(guidesStatus, 'Loading guide...');

@@ -186,3 +186,26 @@ test('C8 keeps the newest guide response when an earlier request finishes later'
     assert.equal(elements['cu-05-guides-status'].textContent,
         'No preparation guide is available for this test type.');
 });
+
+test('C9 clears a rendered guide when the next test type load fails', async () => {
+    const {document, elements} = dom();
+    const responses = calendarGuideStubs();
+    const request = async (path) => {
+        if (path === '/api/catalogue/test-types/ECO-ABD/guides') {
+            throw Object.assign(new Error('Boom'), {status: 500});
+        }
+        return structuredClone(responses[path]);
+    };
+    await startPreparationPage(document, request);
+
+    elements['cu-05-test-type'].value = 'RX-THORAX';
+    await elements['cu-05-show-guides'].events.click();
+    assert.equal(elements['cu-05-guides'].children[0].children[0].textContent, 'Prep');
+
+    elements['cu-05-test-type'].value = 'ECO-ABD';
+    await elements['cu-05-test-type'].events.change();
+
+    assert.equal(elements['cu-05-guides'].children.length, 0);
+    assert.equal(elements['cu-05-guides-status'].textContent, 'Boom');
+    assert.equal(elements['cu-05-guides-status'].attributes.role, 'alert');
+});
