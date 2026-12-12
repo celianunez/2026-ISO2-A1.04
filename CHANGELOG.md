@@ -7,6 +7,10 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
+
+Internal configuration of iteration 5 (Construction, D-40), on top of CFG-04. Five use cases, each with its client and server parts: periodic follow-up series with a daily timer (CU-07), the physician's requests with a read-only agenda (CU-08), the patient's test history and signed reports (CU-03), daily worklists with reassignment (CU-14), and waiting lists with justified priority changes and freed-slot proposals (CU-15). No new modules: `radio-request`, `radio-scheduling`, `radio-report`, `radio-execution`, `radio-jobs` and `radio-app` change. Known open defect: #241, a denied read of a request is also audited as a successful `READ`, planned for CFG-06.
+
 ### radio-request
 - `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
 - `IRequestService.findMyRequestsAsPatient()` for CU-03: the requests of the patient of the session, whoever prescribed them, patient role only and audited (D-59, #209).
@@ -265,7 +269,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...develop
+[0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
 [0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
 [0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03
 [0.3.0-alpha.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...cfg-iter02
