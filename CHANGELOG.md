@@ -26,6 +26,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-execution
 - `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
 
+### radio-jobs
+- CU-07 (#195, HU-07-T2): `FollowUpJob` calls `generateDueFollowUps()` every day at `radio.jobs.follow-ups.cron` (default `0 5 0 * * *`, Europe/Madrid) and once when the application is ready, so the dates that came while it was stopped are created at once; the generation is idempotent (D-51). A failed run is logged and never stops the timer (E5). `radio.jobs.enabled=false` switches both runs off.
+
 ### radio-app
 - CU-03-C (#208): add **My tests** to the patient menu, with date and test-type filters, pending and available report states, and a read-only view of the latest signed report.
 - CU-07-C (#196): `static/cu-07/` *Follow-up tests* for physicians (menu entry): order a series with only the test types suitable for follow-up, every N weeks or months from a first date, a number of tests or an end date; the list of the physician's series with their planned dates and requests, suspend (A1) and change the recurrence (A2); the page checks the fields and shows the messages of the server; `?demo=physician` runs it without a server.
