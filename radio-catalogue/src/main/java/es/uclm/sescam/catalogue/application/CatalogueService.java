@@ -113,17 +113,16 @@ public class CatalogueService implements ICatalogueService {
                             "Demo guide: bring previous imaging if available. Remove metal objects from the chest area."),
                     new ClinicalGuideDto(code, "After the test (demo)",
                             "Demo guide: no special care is usually needed. Follow the physician's instructions."));
-            case "ECO-ABD" -> List.of(
+            case "US-ABD" -> List.of(
                     new ClinicalGuideDto(code, "Preparation (demo)",
                             "Demo guide: fasting may be requested depending on the indication. Drink water as instructed."));
-            case "TAC-CRANEO" -> List.of(
+            case "CT-HEAD" -> List.of(
                     new ClinicalGuideDto(code, "Before the test (demo)",
                             "Demo guide: inform staff about allergies or pregnancy. Stay still during the scan."));
-            case "RM-RODILLA" -> List.of(
+            case "MR-KNEE" -> List.of(
                     new ClinicalGuideDto(code, "Preparation (demo)",
                             "Demo guide: remove metal objects and inform staff about implants or devices."));
-            default -> List.of(new ClinicalGuideDto(code, "General guide (demo)",
-                    "Demo guide: follow the preparation instructions provided for this test type and ask staff if you have questions."));
+            default -> List.of();
         };
     }
 

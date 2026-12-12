@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -224,14 +225,15 @@ class CatalogueServiceTest {
         verify(repository, never()).findById("NOT A CODE");
     }
 
-    @Test
-    void returnsDemoGuidesForAKnownTestType() {
-        when(repository.findById("RX-THORAX")).thenReturn(Optional.of(TestType.create("RX-THORAX", valid())));
+    @ParameterizedTest
+    @ValueSource(strings = {"RX-THORAX", "US-ABD", "CT-HEAD", "MR-KNEE"})
+    void returnsDemoGuidesForAKnownTestTypeWithGuides(String code) {
+        when(repository.findById(code)).thenReturn(Optional.of(TestType.create(code, valid())));
 
-        assertThat(service.getGuides("RX-THORAX"))
+        assertThat(service.getGuides(code))
                 .isNotEmpty()
                 .allSatisfy(guide -> {
-                    assertThat(guide.testTypeCode()).isEqualTo("RX-THORAX");
+                    assertThat(guide.testTypeCode()).isEqualTo(code);
                     assertThat(guide.title()).isNotBlank();
                     assertThat(guide.content()).isNotBlank();
                 });
@@ -239,10 +241,23 @@ class CatalogueServiceTest {
     }
 
     @Test
-    void guidesAreEmptyForUnknownOrMalformedCode() {
+    void guidesAreEmptyForAKnownTestTypeWithoutGuides() {
+        when(repository.findById("MG-BREAST")).thenReturn(Optional.of(TestType.create("MG-BREAST", valid())));
+
+        assertThat(service.getGuides("MG-BREAST")).isEmpty();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void guidesAreEmptyForAnUnknownCode() {
         when(repository.findById("MISSING")).thenReturn(Optional.empty());
 
         assertThat(service.getGuides("MISSING")).isEmpty();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void guidesAreEmptyForAMalformedCode() {
         assertThat(service.getGuides("not a code")).isEmpty();
         verify(repository, never()).findById("NOT A CODE");
         verifyNoInteractions(audit);
