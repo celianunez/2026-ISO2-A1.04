@@ -44,8 +44,9 @@ import java.util.Optional;
 public interface ISchedulingService {
 
     /**
-     * Returns the free slots for a test type between two dates (CU-13, admissions). Only slots that can be booked now
-     * are returned: inside the opening hours, inside the booking window of the policy and without overlaps.
+     * Returns the free slots for a test type between two dates (CU-13, admissions), also to physicians, who only consult
+     * the agenda and cannot book (CU-08). Only slots that can be booked now are returned: inside the opening hours,
+     * inside the booking window of the policy and without overlaps.
      *
      * @param testTypeCode code of a requestable test type
      * @param from         first day to search (inclusive)

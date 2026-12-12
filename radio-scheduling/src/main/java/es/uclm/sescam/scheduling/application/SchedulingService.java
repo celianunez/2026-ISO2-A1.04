@@ -120,7 +120,7 @@ public class SchedulingService {
         return path.length() <= IAuditService.MAX_RESOURCE_LENGTH ? path : patient;
     }
 
-    @PreAuthorize("hasRole('ADMISSIONS')")
+    @PreAuthorize("hasAnyRole('ADMISSIONS', 'PHYSICIAN')")
     @Transactional(readOnly = true)
     public List<SlotDto> findFreeSlots(String testTypeCode, LocalDate from, LocalDate to) {
         if (from == null || to == null || from.isAfter(to)) {

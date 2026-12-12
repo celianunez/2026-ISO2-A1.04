@@ -80,27 +80,33 @@ Patient -> Page : Open an available report
 Page -> Controller : GET /api/reports/patient/history/{requestId}
 Controller -> Reports : getPatientReport(requestId)
 Reports -> Requests : findById(requestId)
-alt Request belongs to another patient
-  Reports -> Audit : READ failure as PATIENT
-  Reports --> Controller : ForbiddenOperationException
-  Controller --> Page : 403
-else Unknown request or no performed test
-  opt Owned request with eligible status
-    Reports -> Executions : getPerformedOnForPatient(requestId)
-  end
+alt Request is unknown
   Reports -> Audit : READ failure as PATIENT
   Reports --> Controller : NotFoundException
   Controller --> Page : 404
-else Owned, performed test
-  Reports -> Executions : getPerformedOnForPatient(requestId)
-  Reports -> Versions : latest version with signedAt set
-  Reports -> Audit : READ report as PATIENT
-  alt Signed version found
-    Reports --> Controller : ReportDto
-    Controller --> Page : 200, patient-facing fields only
-  else No signed version
-    Reports --> Controller : empty
-    Controller --> Page : 204, report pending
+else Request belongs to another patient
+  Reports -> Audit : READ failure as PATIENT
+  Reports --> Controller : ForbiddenOperationException
+  Controller --> Page : 403
+else Request belongs to the patient
+  opt Request status is PERFORMED or REPORTED
+    Reports -> Executions : getPerformedOnForPatient(requestId)
+    Executions --> Reports : actual date or empty
+  end
+  alt Request is not performed or the execution date is missing
+    Reports -> Audit : READ failure as PATIENT
+    Reports --> Controller : NotFoundException
+    Controller --> Page : 404
+  else Performed test with an execution date
+    Reports -> Versions : latest version with signedAt set
+    Reports -> Audit : READ report as PATIENT
+    alt Signed version found
+      Reports --> Controller : ReportDto
+      Controller --> Page : 200, patient-facing fields only
+    else No signed version
+      Reports --> Controller : empty
+      Controller --> Page : 204, report pending
+    end
   end
 end
 @enduml
@@ -150,4 +156,7 @@ ReportService --> IExecutionService : actual performance date
 ReportService --> IAuditService : allowed and refused reads
 ReportService --> ReportVersionRepository
 ReportVersionRepository ..> ReportVersion
+note bottom of ReportVersionRepository
+  Only the repository methods used by CU-03 are shown.
+end note
 @enduml
