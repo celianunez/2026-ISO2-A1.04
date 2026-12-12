@@ -1,0 +1,201 @@
+@startuml cu-08-analysis
+!pragma layout smetana
+title CU-08 - Track my requests and consult the agendas (analysis)
+left to right direction
+
+actor Physician
+boundary "My requests page" as Page
+boundary "Authenticated session (CU-20)" as Session
+control "List my requests" as MyRequests
+control "Consult the free slots" as Agenda
+entity "Diagnostic request (CU-06)" as Request
+entity "Appointment (CU-13)" as Appointment
+entity "Priority level (CU-17)" as Priority
+entity "Test type (CU-23)" as TestType
+entity "Agenda: rooms, opening hours\nand booking window (CU-13)" as Rooms
+entity "Audit entry (CU-19)" as Audit
+
+Physician --> Page : opens My requests, filters,\nconsults the agenda
+Page --> MyRequests : patient, priority, status
+Page --> Agenda : test type and period
+MyRequests --> Session : PHYSICIAN; only the requests\nof the physician (D-47)
+Agenda --> Session : PHYSICIAN or ADMISSIONS (D-61)
+MyRequests --> Priority : configured level (E1)
+MyRequests --> Request : filters, newest first (D-55)
+MyRequests --> Appointment : current appointment of each\nSCHEDULED request (D-49)
+Agenda --> TestType : requestable test type
+Agenda --> Rooms : free slots, read only
+Agenda --> Appointment : overlaps
+MyRequests --> Audit : every request and appointment read (D-10)
+Request "1" -- "0..1" Appointment : current
+
+note bottom of MyRequests
+  Main flow: the requests of the physician of the session, newest first, with patient,
+  test type, priority, status and, if SCHEDULED, the date and room of the appointment.
+  A1: no request matches the filters: empty list, the page says so.
+  A2: no free slot in the period: the page asks for another period.
+  E1: unknown status or priority, or a period whose end is before its start (400).
+  E2: no session (401); not a physician (403); a physician cannot book (403, CU-13).
+  E3: the requests of another physician are never returned, whatever the filters.
+  Nothing changes: the use case only reads.
+end note
+@enduml
+
+@startuml cu-08-server-sequence
+!pragma layout smetana
+title CU-08-S - My requests with their appointment, and the read-only agenda
+hide footbox
+autonumber
+
+actor Physician
+boundary "cu-08 page" as Page
+boundary "PhysicianRequestsController" as Controller
+control "PhysicianRequestsService" as Service
+participant "IRequestService\n(RequestService)" as Requests
+participant "IConfigurationService" as Configuration
+control "AppointmentLookupService" as Lookups
+boundary "SchedulingController" as Slots
+control "SchedulingService" as Scheduling
+participant "IAuditService" as Audit
+
+note over Controller, Service
+  @PreAuthorize PHYSICIAN on the controller and on the service (D-09).
+  The join lives in radio-scheduling, which already depends on
+  radio-request: the other way round would be a cycle (D-05, D-61).
+end note
+
+== My requests (steps 1-2) ==
+Physician -> Page : opens My requests, or filters by\npatient, priority and status
+Page -> Controller : GET /api/appointments/physician/requests\n?patientId=&priority=&status=
+alt No session
+  Controller --> Page : 401
+else Not a physician
+  Controller --> Page : 403
+else Unknown status (not a RequestStatus)
+  Controller --> Page : 400, radio-request not called
+else
+  Controller -> Service : findMyRequests(RequestFilter)
+  Service -> Requests : find(filter)
+  Requests -> Configuration : getPriorityLevels(), only if a priority is given
+  alt Priority that is not a configured level (E1)
+    Requests --> Controller : InvalidRequestException(priority)
+    Controller --> Page : 400 with the field
+  else
+    Requests -> Requests : search(physician of the session (D-47),\npatient, status, priority), newest first
+    loop Each request returned
+      Requests -> Audit : record(physician, READ, patient/{id}/request/{id})
+    end
+    Requests --> Service : List<RequestDto>
+    loop Each SCHEDULED request
+      Service -> Lookups : findCurrentByRequestId(requestId)
+      Lookups -> Audit : record(READ, appointment)
+      Lookups --> Service : AppointmentDto (slot), or empty if cancelled
+    end
+    Service --> Controller : List<PhysicianRequestView>
+    Controller --> Page : 200 [{request, appointment}], [] if none (A1)
+  end
+end
+
+== Available agenda (step 3) ==
+Physician -> Page : test type and period
+Page -> Page : period end before its start: rejected, no call (E1)
+Page -> Slots : GET /api/appointments/slots?testTypeCode=&from=&to=
+note right of Slots
+  @PreAuthorize ADMISSIONS or PHYSICIAN (D-61);
+  POST /api/appointments stays ADMISSIONS only (CU-13).
+end note
+Slots -> Scheduling : findFreeSlots(testTypeCode, from, to)
+alt Invalid period or test type (E1)
+  Slots --> Page : 400
+else
+  Scheduling -> Scheduling : opening hours, booking window,\nno overlaps (same rules as CU-13)
+  Slots --> Page : 200 List<SlotDto>, [] if none (A2)
+end
+@enduml
+
+@startuml cu-08-server-classes
+!pragma layout smetana
+title CU-08-S - Design classes (radio-scheduling, radio-request)
+hide empty members
+skinparam classAttributeIconSize 0
+
+package "radio-scheduling" {
+  class PhysicianRequestsController <<web>> {
+    +requests(patientId: String, status: RequestStatus, priority: String): List<PhysicianRequestView>
+  }
+  class PhysicianRequestsService <<application>> {
+    +findMyRequests(filter: RequestFilter): List<PhysicianRequestView>
+    -appointmentOf(request: RequestDto): SlotDto
+  }
+  class PhysicianRequestView <<application record>> {
+    +request: RequestDto
+    +appointment: SlotDto
+  }
+  class AppointmentLookupService <<application>> {
+    +findCurrentByRequestId(requestId: long): Optional<AppointmentDto>
+  }
+  class SchedulingController <<web>> {
+    +findFreeSlots(testTypeCode: String, from: LocalDate, to: LocalDate): List<SlotDto>
+  }
+  class SchedulingFacade <<application>> {
+    +findFreeSlots(testTypeCode, from, to): List<SlotDto>
+  }
+  class SchedulingService <<application>> {
+    +findFreeSlots(testTypeCode, from, to): List<SlotDto>
+  }
+  interface ISchedulingService <<api>>
+  class SlotDto <<api>> {
+    +roomCode: String
+    +startsAt: LocalDateTime
+    +endsAt: LocalDateTime
+  }
+}
+
+package "radio-request" {
+  interface IRequestService <<api>> {
+    +find(filters: RequestFilter): List<RequestDto>
+  }
+  class RequestService <<application>> {
+    -configuredPriorityOrNull(priority: String): String
+  }
+  class RequestFilter <<api>> {
+    +patientId: String
+    +status: RequestStatus
+    +priority: String
+  }
+  class RequestDto <<api>>
+  enum RequestStatus <<api>> {
+    PENDING_APPOINTMENT
+    SCHEDULED
+    PERFORMED
+    REPORTED
+    CANCELLED
+  }
+}
+
+interface IConfigurationService <<external API>>
+interface IAuditService <<external API>>
+
+PhysicianRequestsController --> PhysicianRequestsService
+PhysicianRequestsService --> IRequestService : find(filter)
+PhysicianRequestsService --> AppointmentLookupService : SCHEDULED only
+PhysicianRequestsService ..> PhysicianRequestView : creates
+PhysicianRequestView --> RequestDto
+PhysicianRequestView --> SlotDto
+RequestService ..|> IRequestService
+RequestService --> IConfigurationService : priority levels (E1)
+RequestService --> IAuditService
+AppointmentLookupService --> IAuditService
+SchedulingController --> SchedulingService
+SchedulingFacade ..|> ISchedulingService
+SchedulingFacade --> SchedulingService
+IRequestService ..> RequestFilter
+RequestFilter --> RequestStatus
+
+note bottom of PhysicianRequestsService
+  @PreAuthorize("hasRole('PHYSICIAN')"), also on the controller.
+  Not in the api: only the REST endpoint of CU-08 uses it (D-61).
+  findFreeSlots: hasAnyRole('ADMISSIONS', 'PHYSICIAN');
+  booking stays ADMISSIONS only.
+end note
+@enduml
