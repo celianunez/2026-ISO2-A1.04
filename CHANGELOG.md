@@ -7,6 +7,18 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-feedback
+- New module (iteration 6 contracts, #249): `IFeedbackService` for CU-04 (`submitIncident`, `getMyIncidents`, `getTestsAwaitingSurvey`, `submitSurvey`), with `NewIncidentDto`, `IncidentDto`, `IncidentStatus`, `SurveyAnswersDto`, `SurveyDto`, `InvalidFeedbackException` and `SurveyAlreadyAnsweredException`; depends on `radio-scheduling`, `radio-request` and `radio-audit` (D-64). Contract and skeleton; the code is CU-04-S (#252).
+
+### radio-metrics
+- New module (iteration 6 contracts, #249): `IMetricsService`, the one metrics engine of CU-11, CU-16 and CU-22 (D-11): `physicianMetrics`, `operationalReport`, `globalStatistics`, `exportOperationalReport` and `exportGlobalStatistics` (CSV), with their period, filter, result and export types and `InvalidMetricsFilterException`; read-only queries on the other modules' tables, depends only on `radio-audit` (D-63, D-66). Contract and skeleton; the code is CU-11-S (#258), CU-16-S (#261) and CU-22-S (#264).
+
+### radio-request
+- `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
+
+### Documentation
+- D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
+
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 
 Internal configuration of iteration 5 (Construction, D-40), on top of CFG-04. Five use cases, each with its client and server parts: periodic follow-up series with a daily timer (CU-07), the physician's requests with a read-only agenda (CU-08), the patient's test history and signed reports (CU-03), daily worklists with reassignment (CU-14), and waiting lists with justified priority changes and freed-slot proposals (CU-15). No new modules: `radio-request`, `radio-scheduling`, `radio-report`, `radio-execution`, `radio-jobs` and `radio-app` change. Known open defect: #241, a denied read of a request is also audited as a successful `READ`, planned for CFG-06.
