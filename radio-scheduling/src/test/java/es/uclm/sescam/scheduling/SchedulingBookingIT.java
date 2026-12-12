@@ -66,6 +66,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -264,6 +266,39 @@ class SchedulingBookingIT {
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson(1)))
                 .andExpect(status().isForbidden());
         assertThat(appointments.count()).isZero();
+    }
+
+    @Test
+    void aPhysicianConsultsTheFreeSlotsButCannotBook() throws Exception {
+        scheduling.book(1, ROOM, ORIGINAL_START);
+        authenticateAs("PHYSICIAN");
+        assertThat(starts()).doesNotContain(ORIGINAL_START).contains(ORIGINAL_START.plusMinutes(10));
+
+        mvc.perform(get("/api/appointments/slots").with(user("demo-physician").roles("PHYSICIAN"))
+                        .param("testTypeCode", TYPE)
+                        .param("from", APPOINTMENT_DAY.toString())
+                        .param("to", APPOINTMENT_DAY.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].roomCode").value(ROOM))
+                .andExpect(jsonPath("$[0].startsAt").value(APPOINTMENT_DAY.atTime(8, 0) + ":00"))
+                .andExpect(jsonPath("$[*].startsAt", not(hasItem(ORIGINAL_START + ":00"))));
+
+        mvc.perform(post("/api/appointments").with(user("demo-physician").roles("PHYSICIAN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(bookingJson(2)))
+                .andExpect(status().isForbidden());
+        authenticateAs("PHYSICIAN");
+        assertThatThrownBy(() -> scheduling.book(2, ROOM, ORIGINAL_START.plusMinutes(10)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(appointments.count()).isEqualTo(1);
+    }
+
+    @Test
+    void aPhysicianGetsTheSameChecksOfThePeriod() {
+        authenticateAs("PHYSICIAN");
+
+        assertThatThrownBy(() -> scheduling.findFreeSlots(TYPE, APPOINTMENT_DAY, ORIGINAL_DATE))
+                .isInstanceOf(InvalidSlotSearchException.class);
+        assertThat(scheduling.findFreeSlots(TYPE, ORIGINAL_DATE, ORIGINAL_DATE)).isEmpty();
     }
 
     @Test
