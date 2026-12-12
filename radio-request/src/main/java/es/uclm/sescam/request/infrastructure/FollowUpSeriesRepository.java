@@ -28,4 +28,13 @@ public interface FollowUpSeriesRepository extends JpaRepository<FollowUpSeries, 
      */
     @Query("select s.id from FollowUpSeries s where s.status = :status order by s.id")
     List<Long> findIdsByStatus(@Param("status") SeriesStatus status);
+
+    /**
+     * The series of a patient in a status, oldest first, as the calendar of CU-05 shows them (D-65).
+     *
+     * @param patientId the patient of the session
+     * @param status the status
+     * @return the matching series
+     */
+    List<FollowUpSeries> findByPatientIdAndStatusOrderByCreatedAtAscIdAsc(String patientId, SeriesStatus status);
 }
