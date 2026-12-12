@@ -1,6 +1,8 @@
 package es.uclm.sescam.request;
 
+import es.uclm.sescam.request.application.FollowUpService;
 import es.uclm.sescam.request.application.RequestService;
+import es.uclm.sescam.request.web.FollowUpSeriesController;
 import es.uclm.sescam.request.web.RequestController;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -15,9 +17,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 
 /**
  * Module test composition: the real request and audit modules on H2. The patient, catalogue and configuration
@@ -29,14 +29,14 @@ import java.time.ZoneId;
 @EntityScan(basePackages = {"es.uclm.sescam.request.domain", "es.uclm.sescam.audit.domain"})
 @EnableJpaRepositories(basePackages = {"es.uclm.sescam.request.infrastructure", "es.uclm.sescam.audit.infrastructure"})
 @ComponentScan(basePackages = "es.uclm.sescam.audit")
-@Import({RequestService.class, RequestController.class})
+@Import({RequestService.class, FollowUpService.class, RequestController.class, FollowUpSeriesController.class})
 class RequestTestApplication {
 
     static final Instant NOW = Instant.parse("2026-12-02T09:00:00Z");
 
     @Bean
-    Clock clock() {
-        return Clock.fixed(NOW, ZoneId.of("Europe/Madrid"));
+    TestClock clock() {
+        return new TestClock(NOW);
     }
 
     @Bean

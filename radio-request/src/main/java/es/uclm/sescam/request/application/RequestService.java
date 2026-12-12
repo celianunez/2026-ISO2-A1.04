@@ -11,8 +11,11 @@ import es.uclm.sescam.configuration.api.PriorityLevelDto;
 import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.InvalidPatientException;
 import es.uclm.sescam.patient.api.PatientDto;
+import es.uclm.sescam.request.api.FollowUpChangeDto;
+import es.uclm.sescam.request.api.FollowUpSeriesDto;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.InvalidRequestException;
+import es.uclm.sescam.request.api.NewFollowUpSeriesDto;
 import es.uclm.sescam.request.api.NewRequestDto;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestFilter;
@@ -25,6 +28,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -65,18 +69,19 @@ public class RequestService implements IRequestService {
     private final IConfigurationService configuration;
     private final IAuditService audit;
     private final Clock clock;
+    private final FollowUpService followUps;
 
     @Autowired
     public RequestService(DiagnosticRequestRepository requests, PriorityChangeRepository priorityChanges,
             IPatientService patients, ICatalogueService catalogue, IConfigurationService configuration,
-            IAuditService audit, ObjectProvider<Clock> clocks) {
+            IAuditService audit, ObjectProvider<Clock> clocks, FollowUpService followUps) {
         this(requests, priorityChanges, patients, catalogue, configuration, audit,
-                clocks.getIfUnique(() -> Clock.system(ZoneId.of("Europe/Madrid"))));
+                clocks.getIfUnique(() -> Clock.system(ZoneId.of("Europe/Madrid"))), followUps);
     }
 
     RequestService(DiagnosticRequestRepository requests, PriorityChangeRepository priorityChanges,
             IPatientService patients, ICatalogueService catalogue, IConfigurationService configuration,
-            IAuditService audit, Clock clock) {
+            IAuditService audit, Clock clock, FollowUpService followUps) {
         this.requests = requests;
         this.priorityChanges = priorityChanges;
         this.patients = patients;
@@ -84,6 +89,7 @@ public class RequestService implements IRequestService {
         this.configuration = configuration;
         this.audit = audit;
         this.clock = clock;
+        this.followUps = followUps;
     }
 
     @Override
@@ -203,6 +209,42 @@ public class RequestService implements IRequestService {
         return request.toDto();
     }
 
+    // ----- Follow-up series (CU-07-S, D-51): the rules are in FollowUpService. -----
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public FollowUpSeriesDto createFollowUpSeries(NewFollowUpSeriesDto series) {
+        return followUps.create(series);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public FollowUpSeriesDto modifySeries(long seriesId, FollowUpChangeDto change) {
+        return followUps.modify(seriesId, change);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public FollowUpSeriesDto suspendSeries(long seriesId) {
+        return followUps.suspend(seriesId);
+    }
+
+    @Override
+    @PreAuthorize("hasRole('PHYSICIAN')")
+    public List<FollowUpSeriesDto> findMySeries() {
+        return followUps.findMine();
+    }
+
+    /** No role: the timer of {@code radio-jobs} calls it without a session. Each series has its own transaction. */
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int generateDueFollowUps() {
+        return followUps.generateDue();
+    }
+
     @Override
     @Transactional
     public void markReported(long requestId) {
@@ -235,7 +277,7 @@ public class RequestService implements IRequestService {
      * Resource of the audit entry: under the patient, so CU-19 finds it with the patient filter (D-38), unless it
      * does not fit in {@link IAuditService#MAX_RESOURCE_LENGTH}.
      */
-    private static String resource(DiagnosticRequest request) {
+    static String resource(DiagnosticRequest request) {
         String underPatient = "patient/" + request.getPatientId() + "/request/" + request.getId();
         return underPatient.length() <= IAuditService.MAX_RESOURCE_LENGTH ? underPatient : "request/" + request.getId();
     }

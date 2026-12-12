@@ -11,13 +11,16 @@ import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.notification.api.NotificationType;
 import es.uclm.sescam.request.api.IRequestService;
+import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.AppointmentStatus;
 import es.uclm.sescam.scheduling.api.ChangeRequestDto;
 import es.uclm.sescam.scheduling.api.ChangeRequestStatus;
+import es.uclm.sescam.scheduling.api.FreedSlotProposalDto;
 import es.uclm.sescam.scheduling.api.SlotDto;
+import es.uclm.sescam.scheduling.api.WaitingRequestDto;
 import es.uclm.sescam.scheduling.domain.Appointment;
 import es.uclm.sescam.scheduling.domain.AppointmentChangeRequest;
 import es.uclm.sescam.scheduling.domain.Slot;
@@ -34,6 +37,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -118,6 +122,44 @@ public class AdmissionsAppointmentService {
             audit.record(actor, "READ", resource(change.getAppointment()));
             return toDto(change);
         }).toList();
+    }
+
+    /** Returns the requests in the priority order supplied and audited by the request module. */
+    @Transactional(readOnly = true)
+    public List<WaitingRequestDto> getWaitingList() {
+        admissions();
+        ZonedDateTime now = clock.instant().atZone(HOSPITAL_ZONE);
+        return requests.getPendingForScheduling().stream()
+                .map(request -> new WaitingRequestDto(request,
+                        Math.max(0, ChronoUnit.DAYS.between(request.createdAt().atZone(HOSPITAL_ZONE), now))))
+                .toList();
+    }
+
+    /** Computes suggestions for free cancellation slots. Booking rechecks availability when admissions confirms. */
+    @Transactional(readOnly = true)
+    public List<FreedSlotProposalDto> getFreedSlotProposals() {
+        UserRef actor = admissions();
+        List<Appointment> cancelled = appointments.findByStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
+                AppointmentStatus.CANCELLED, hospitalTime(clock.instant()));
+        if (cancelled.isEmpty()) {
+            return List.of();
+        }
+        cancelled.forEach(appointment -> audit.record(actor, "READ", resource(appointment)));
+        Map<String, RequestDto> firstByTestType = requests.getPendingForScheduling().stream()
+                .collect(Collectors.toMap(RequestDto::testTypeCode, request -> request, (first, next) -> first));
+        return cancelled.stream()
+                .filter(appointment -> firstByTestType.containsKey(appointment.getTestTypeCode()))
+                .filter(appointment -> !appointments.existsOverlap(appointment.getSlot()))
+                .map(appointment -> new FreedSlotProposalDto(toDto(appointment.getSlot()),
+                        appointment.getTestTypeCode(), firstByTestType.get(appointment.getTestTypeCode())))
+                .distinct()
+                .toList();
+    }
+
+    /** The request module validates, stores and audits the priority change in its transaction. */
+    public RequestDto changePriority(long requestId, String priority, String justification) {
+        admissions();
+        return requests.changePriority(requestId, priority, justification);
     }
 
     /**
