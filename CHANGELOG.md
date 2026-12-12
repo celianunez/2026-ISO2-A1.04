@@ -20,6 +20,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - CU-08-S (#200): `PhysicianRequestsService` and `GET /api/appointments/physician/requests` (physicians only) list the requests of the physician of the session with their filters (D-55) and the room and time of the current appointment of each scheduled one, every read audited (D-10); physicians can now consult the free slots (`findFreeSlots`, `GET /api/appointments/slots`) but not book (D-61).
 
 ### radio-report
+- CU-03-S (#209): expose the session patient's performed test history and latest signed reports, with inclusive filters, audited reads and ownership checks.
 - `IReportService` adds `getPatientHistory` and `getPatientReport` for CU-03 (only signed versions, patient of the session, D-56), with `HistoryFilter`, `PatientTestDto`, `ReportAvailability` and `InvalidHistoryFilterException`, as default methods until CU-03-S (D-57) (iteration 5 contracts, #194).
 
 ### radio-execution

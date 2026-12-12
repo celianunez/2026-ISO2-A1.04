@@ -7,9 +7,14 @@ import es.uclm.sescam.common.api.ForbiddenOperationException;
 import es.uclm.sescam.common.api.NotFoundException;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.common.api.UserRef;
+import es.uclm.sescam.execution.api.IExecutionService;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.notification.api.NotificationType;
+import es.uclm.sescam.report.api.HistoryFilter;
 import es.uclm.sescam.report.api.IReportService;
+import es.uclm.sescam.report.api.InvalidHistoryFilterException;
+import es.uclm.sescam.report.api.PatientTestDto;
+import es.uclm.sescam.report.api.ReportAvailability;
 import es.uclm.sescam.report.api.ReportContent;
 import es.uclm.sescam.report.api.ReportDto;
 import es.uclm.sescam.report.api.ReportRejectedException;
@@ -25,6 +30,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -33,24 +41,76 @@ import java.util.stream.IntStream;
 import static es.uclm.sescam.report.api.ReportRejectedException.Reason.NO_DRAFT;
 import static es.uclm.sescam.report.api.ReportRejectedException.Reason.REQUEST_NOT_PERFORMED;
 
-/** CU-09 report operations. The report ID is the request ID, so saves and signatures share the same lock key. */
+/** Diagnostic reports and patient test history. The report ID is the request ID. */
 @Service
 public class ReportService implements IReportService {
 
     private final ReportVersionRepository versions;
     private final IRequestService requests;
+    private final IExecutionService executions;
     private final INotificationService notifications;
     private final IAuditService audit;
     private final Clock clock;
     private final List<ReentrantLock> reportLocks = IntStream.range(0, 64).mapToObj(index -> new ReentrantLock()).toList();
 
-    public ReportService(ReportVersionRepository versions, IRequestService requests,
+    public ReportService(ReportVersionRepository versions, IRequestService requests, IExecutionService executions,
             INotificationService notifications, IAuditService audit, ObjectProvider<Clock> clocks) {
         this.versions = versions;
         this.requests = requests;
+        this.executions = executions;
         this.notifications = notifications;
         this.audit = audit;
         this.clock = clocks.getIfUnique(Clock::systemUTC);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PatientTestDto> getPatientHistory(HistoryFilter filter) {
+        UserRef actor = patient();
+        HistoryFilter criteria = filter == null ? HistoryFilter.all() : filter;
+        LocalDate from = criteria.from();
+        LocalDate to = criteria.to();
+        String testType = criteria.testTypeCode() == null ? "" : criteria.testTypeCode().strip();
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new InvalidHistoryFilterException("to", "The end date must be on or after the start date");
+        }
+        List<PatientTestDto> tests = new ArrayList<>();
+        for (RequestDto request : requests.findMyRequestsAsPatient()) {
+            if (!actor.id().equals(request.patientId()) || !isPerformed(request)
+                    || (!testType.isEmpty() && !testType.equals(request.testTypeCode()))) continue;
+            LocalDate performedOn = executions.getPerformedOnForPatient(request.id()).orElse(null);
+            if (performedOn == null || (from != null && performedOn.isBefore(from))
+                    || (to != null && performedOn.isAfter(to))) continue;
+            ReportAvailability availability = versions.existsByRequestIdAndSignedAtIsNotNull(request.id())
+                    ? ReportAvailability.AVAILABLE : ReportAvailability.PENDING;
+            tests.add(new PatientTestDto(request.id(), request.testTypeCode(), performedOn, availability));
+        }
+        audit.record(actor, "READ", patientResource(actor.id(), "report/history"));
+        return tests.stream().sorted(Comparator.comparing(PatientTestDto::performedOn)
+                .thenComparingLong(PatientTestDto::requestId).reversed()).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ReportDto> getPatientReport(long requestId) {
+        UserRef actor = patient();
+        RequestDto request = requests.findById(requestId).orElseThrow(() -> {
+            audit.record(actor, "READ", patientResource(actor.id(), "report/" + requestId), AuditResult.FAILURE);
+            return new NotFoundException("Request " + requestId + " was not found");
+        });
+        String resource = resource(request);
+        if (!actor.id().equals(request.patientId())) {
+            audit.record(actor, "READ", resource, AuditResult.FAILURE);
+            throw new ForbiddenOperationException("The request belongs to another patient");
+        }
+        if (!isPerformed(request) || executions.getPerformedOnForPatient(requestId).isEmpty()) {
+            audit.record(actor, "READ", resource, AuditResult.FAILURE);
+            throw new NotFoundException("The request has not been performed");
+        }
+        Optional<ReportDto> report = versions.findFirstByRequestIdAndSignedAtIsNotNullOrderByNumberDesc(requestId)
+                .map(ReportVersion::toDto);
+        audit.record(actor, "READ", resource);
+        return report;
     }
 
     @Override
@@ -125,14 +185,29 @@ public class ReportService implements IReportService {
     }
 
     private static void requirePerformed(RequestDto request) {
-        if (request.status() != RequestStatus.PERFORMED && request.status() != RequestStatus.REPORTED) {
+        if (!isPerformed(request)) {
             throw new ReportRejectedException(REQUEST_NOT_PERFORMED, "The request has not been performed");
         }
     }
 
+    private static boolean isPerformed(RequestDto request) {
+        return request.status() == RequestStatus.PERFORMED || request.status() == RequestStatus.REPORTED;
+    }
+
+    private static UserRef patient() {
+        if (!CurrentUser.hasRole(Role.PATIENT)) {
+            throw new ForbiddenOperationException("The patient role is required");
+        }
+        String id = CurrentUser.requireUserId();
+        return new UserRef(id, id, Role.PATIENT);
+    }
+
     private static String resource(RequestDto request) {
-        String suffix = "report/" + request.id();
-        String full = "patient/" + request.patientId() + "/" + suffix;
+        return patientResource(request.patientId(), "report/" + request.id());
+    }
+
+    private static String patientResource(String patientId, String suffix) {
+        String full = "patient/" + patientId + "/" + suffix;
         return full.length() <= IAuditService.MAX_RESOURCE_LENGTH ? full : suffix;
     }
 
