@@ -49,6 +49,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -222,6 +223,17 @@ class AdmissionsAppointmentsTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.priority").value("URGENT"));
         verify(requests).changePriority(REQUEST_ID, "URGENT", "Clinical review");
+    }
+
+    @Test
+    void priorityChangeReturnsConflictWhenRequestWasUpdatedConcurrently() throws Exception {
+        when(requests.changePriority(REQUEST_ID, "URGENT", "Clinical review"))
+                .thenThrow(new OptimisticLockingFailureException("Stale request version"));
+
+        mvc.perform(put(ROOT + "/waiting-list/{id}/priority", REQUEST_ID).with(admissions()).with(csrf())
+                        .contentType("application/json")
+                        .content("{\"priority\":\"URGENT\",\"justification\":\"Clinical review\"}"))
+                .andExpect(status().isConflict());
     }
 
     @Test
