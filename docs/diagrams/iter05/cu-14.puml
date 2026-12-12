@@ -88,44 +88,46 @@ Admissions -> Page : confirms reassignment to room and/or professional
 Page -> Controller : POST /api/worklists/{id}/reassign {roomCode, professionalId}
 Controller -> Service : reassign(appointmentId, target)
 Service -> Service : check ADMISSIONS, target and required fields
-Service -> Appointments : read request id and current room
-Service -> Rules : lock request and destination room
-Service -> Appointments : findForUpdate(appointmentId)
-alt Appointment unknown (E3)
+Service -> Appointments : findRequestIdById / findRoomCodeById
+alt Unknown appointment id (E3, initial lookup)
   Appointments --> Service : empty
   Service --> Controller : NotFoundException
   Controller --> Page : 404
-else Appointment found
-  alt Cancelled or already started (E2)
-    Service --> Controller : AppointmentChangeRejectedException
-    Controller --> Page : 400; no change
-  else Appointment can be changed
-  opt Target room differs
-    Service -> Catalogue : findTestType(testTypeCode)
-    alt Incompatible room (E1)
-      Catalogue --> Service : incompatible or inactive
-      Service --> Controller : ROOM_NOT_COMPATIBLE
+else Appointment known
+  Service -> Rules : lock request and destination room
+  Service -> Appointments : findForUpdate(appointmentId)
+  alt Missing row at findForUpdate (E3)
+    Appointments --> Service : empty
+    Service --> Controller : NotFoundException
+    Controller --> Page : 404
+  else Appointment found
+    alt Cancelled or already started (E2)
+      Service --> Controller : AppointmentChangeRejectedException
       Controller --> Page : 400; no change
-    else Compatible room
-      Catalogue --> Service : compatible test type and duration
-      Service -> Configuration : getRoomSchedule(room, current date)
-      Service -> Appointments : check overlap, excluding this appointment
-      alt Closed or occupied target (E1)
-        Service --> Controller : OUTSIDE_OPENING_HOURS or SLOT_TAKEN
+    else Appointment can be changed
+      alt Target room differs and is incompatible, closed or occupied (E1)
+        Service -> Catalogue : findTestType(testTypeCode)
+        Service -> Configuration : getRoomSchedule(room, current date)
+        Service -> Appointments : check overlap, excluding this appointment
+        Service --> Controller : ROOM_NOT_COMPATIBLE / OUTSIDE_OPENING_HOURS / SLOT_TAKEN
         Controller --> Page : 400; no change
-      else Room available
-        Service -> Appointments : reassign room, keep appointment time
-        Service -> Notifications : notify patient in the same transaction
+      else No room change, or room change valid
+        opt Target room differs
+          Service -> Catalogue : findTestType(testTypeCode)
+          Service -> Configuration : getRoomSchedule(room, current date)
+          Service -> Appointments : check overlap, excluding this appointment
+          Service -> Appointments : reassign room, keep appointment time
+          Service -> Notifications : notify patient in the same transaction
+        end
+        opt Professional supplied
+          Service -> Appointments : assign professional id
+        end
+        Service -> Audit : record REASSIGN in current transaction
+        Service --> Controller : updated WorklistEntryDto
+        Controller --> Page : 200 updated appointment
       end
     end
   end
-  end
-  opt Professional supplied
-    Service -> Appointments : assign professional id
-  end
-  Service -> Audit : record REASSIGN in current transaction
-  Service --> Controller : updated WorklistEntryDto
-  Controller --> Page : 200 updated appointment
 end
 
 note over Controller, Service
@@ -221,7 +223,7 @@ interface INotificationService
 interface ICatalogueService
 interface IConfigurationService
 
-WorklistController --> ISchedulingService
+WorklistController --> DailyWorklistService
 SchedulingFacade --> DailyWorklistService
 SchedulingFacade ..> ISchedulingService
 DailyWorklistService --> AppointmentRepository
