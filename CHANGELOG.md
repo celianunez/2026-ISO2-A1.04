@@ -24,6 +24,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-app
 - CU-14-C (#202): daily worklist page (`static/cu-14/`) for admissions: a day with optional room or equipment and professional filters, appointments grouped by room and professional in time order, cancelled ones visible with their status and *Refresh*; each row can be reassigned to another room or professional after a confirmation, the server message is shown on rejection, and the menu entry is hidden from the other roles. UI tests with `node --test` against a stub.
+- CU-15-C (#205): waiting list, priority changes with justification, and freed-slot proposals for Admissions.
 
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
