@@ -40,7 +40,7 @@ public class SchedulingFacade implements ISchedulingService {
     }
 
     @Override
-    @PreAuthorize("hasRole('ADMISSIONS')")
+    @PreAuthorize("hasAnyRole('ADMISSIONS', 'PHYSICIAN')")
     public List<SlotDto> findFreeSlots(String testTypeCode, LocalDate from, LocalDate to) {
         return booking.findFreeSlots(testTypeCode, from, to);
     }

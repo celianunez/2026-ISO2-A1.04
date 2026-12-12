@@ -128,7 +128,24 @@ public class RequestService implements IRequestService {
         // HU-08: a physician only sees the requests they prescribed.
         String physicianId = CurrentUser.hasRole(Role.PHYSICIAN) ? CurrentUser.requireUserId() : null;
         return audited(requests.search(physicianId, blankToNull(filter.patientId()), filter.status(),
-                blankToNull(filter.priority())));
+                configuredPriorityOrNull(filter.priority())));
+    }
+
+    /**
+     * CU-08 E1: a priority filter must be a configured level (CU-17), matched ignoring case like in {@link #create};
+     * an unknown one is rejected instead of giving an empty list. Blank means "no filter".
+     */
+    private String configuredPriorityOrNull(String priority) {
+        String wanted = blankToNull(priority);
+        if (wanted == null) {
+            return null;
+        }
+        return configuration.getPriorityLevels().stream()
+                .map(PriorityLevelDto::code)
+                .filter(code -> code.equalsIgnoreCase(wanted))
+                .findFirst()
+                .orElseThrow(() -> new InvalidRequestException("priority",
+                        "The priority " + wanted + " is not a configured level"));
     }
 
     @Override
