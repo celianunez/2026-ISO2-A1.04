@@ -22,6 +22,7 @@ import es.uclm.sescam.report.domain.ReportVersion;
 import es.uclm.sescam.report.infrastructure.ReportVersionRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -76,7 +77,7 @@ public class ReportService implements IReportService {
         }
         List<PatientTestDto> tests = new ArrayList<>();
         for (RequestDto request : requests.findMyRequestsAsPatient()) {
-            if (!actor.id().equals(request.patientId()) || !isPerformed(request)
+            if (!actor.id().equals(request.patientId()) || !isPerformed(request.status())
                     || (!testType.isEmpty() && !testType.equals(request.testTypeCode()))) continue;
             LocalDate performedOn = executions.getPerformedOnForPatient(request.id()).orElse(null);
             if (performedOn == null || (from != null && performedOn.isBefore(from))
@@ -94,7 +95,7 @@ public class ReportService implements IReportService {
     @Transactional(readOnly = true)
     public Optional<ReportDto> getPatientReport(long requestId) {
         UserRef actor = patient();
-        RequestDto request = requests.findById(requestId).orElseThrow(() -> {
+        RequestOwnershipDto request = requests.findOwnership(requestId).orElseThrow(() -> {
             audit.record(actor, "READ", patientResource(actor.id(), "report/" + requestId), AuditResult.FAILURE);
             return new NotFoundException("Request " + requestId + " was not found");
         });
@@ -103,7 +104,7 @@ public class ReportService implements IReportService {
             audit.record(actor, "READ", resource, AuditResult.FAILURE);
             throw new ForbiddenOperationException("The request belongs to another patient");
         }
-        if (!isPerformed(request) || executions.getPerformedOnForPatient(requestId).isEmpty()) {
+        if (!isPerformed(request.status()) || executions.getPerformedOnForPatient(requestId).isEmpty()) {
             audit.record(actor, "READ", resource, AuditResult.FAILURE);
             throw new NotFoundException("The request has not been performed");
         }
@@ -117,7 +118,7 @@ public class ReportService implements IReportService {
     @Transactional(readOnly = true)
     public Optional<ReportDto> getReport(long requestId) {
         UserRef actor = physician();
-        RequestDto request = ownedRequest(requestId, actor, "READ");
+        RequestOwnershipDto request = ownedRequest(requestId, actor, "READ");
         audit.record(actor, "READ", resource(request));
         return versions.findFirstByRequestIdOrderByNumberDesc(requestId).map(ReportVersion::toDto);
     }
@@ -126,7 +127,7 @@ public class ReportService implements IReportService {
     @Transactional(readOnly = true)
     public List<ReportDto> getVersions(long requestId) {
         UserRef actor = physician();
-        RequestDto request = ownedRequest(requestId, actor, "READ");
+        RequestOwnershipDto request = ownedRequest(requestId, actor, "READ");
         audit.record(actor, "READ", resource(request));
         return versions.findByRequestIdAndSignedAtIsNotNullOrderByNumberAsc(requestId).stream()
                 .map(ReportVersion::toDto).toList();
@@ -137,8 +138,8 @@ public class ReportService implements IReportService {
     public ReportDto saveDraft(long requestId, ReportContent content) {
         UserRef actor = physician();
         lockUntilCompletion(requestId);
-        RequestDto request = ownedRequest(requestId, actor, "SAVE_DRAFT");
-        requirePerformed(request);
+        RequestOwnershipDto request = ownedRequest(requestId, actor, "SAVE_DRAFT");
+        requirePerformed(request.status());
         Optional<ReportVersion> latest = versions.findFirstByRequestIdOrderByNumberDesc(requestId);
         ReportVersion draft = latest.filter(version -> !version.signed()).orElseGet(
                 () -> new ReportVersion(requestId, latest.map(version -> version.number() + 1).orElse(1)));
@@ -153,8 +154,8 @@ public class ReportService implements IReportService {
     public ReportDto sign(long reportId, long draftId, long expectedRevision) {
         UserRef actor = physician();
         lockUntilCompletion(reportId);
-        RequestDto request = ownedRequest(reportId, actor, "SIGN");
-        requirePerformed(request);
+        RequestOwnershipDto request = ownedRequest(reportId, actor, "SIGN");
+        requirePerformed(request.status());
         ReportVersion draft = versions.findFirstByRequestIdOrderByNumberDesc(reportId)
                 .orElseThrow(() -> new NotFoundException("Report " + reportId + " was not found"));
         if (draft.signed()) throw new ReportRejectedException(NO_DRAFT, "The report has no unsigned draft");
@@ -166,8 +167,8 @@ public class ReportService implements IReportService {
         return draft.toDto();
     }
 
-    private RequestDto ownedRequest(long requestId, UserRef actor, String action) {
-        RequestDto request = requests.findById(requestId)
+    private RequestOwnershipDto ownedRequest(long requestId, UserRef actor, String action) {
+        RequestOwnershipDto request = requests.findOwnership(requestId)
                 .orElseThrow(() -> new NotFoundException("Request " + requestId + " was not found"));
         if (!actor.id().equals(request.physicianId())) {
             audit.record(actor, action, resource(request), AuditResult.FAILURE);
@@ -184,14 +185,14 @@ public class ReportService implements IReportService {
         return new UserRef(id, id, Role.PHYSICIAN);
     }
 
-    private static void requirePerformed(RequestDto request) {
-        if (!isPerformed(request)) {
+    private static void requirePerformed(RequestStatus status) {
+        if (!isPerformed(status)) {
             throw new ReportRejectedException(REQUEST_NOT_PERFORMED, "The request has not been performed");
         }
     }
 
-    private static boolean isPerformed(RequestDto request) {
-        return request.status() == RequestStatus.PERFORMED || request.status() == RequestStatus.REPORTED;
+    private static boolean isPerformed(RequestStatus status) {
+        return status == RequestStatus.PERFORMED || status == RequestStatus.REPORTED;
     }
 
     private static UserRef patient() {
@@ -202,7 +203,7 @@ public class ReportService implements IReportService {
         return new UserRef(id, id, Role.PATIENT);
     }
 
-    private static String resource(RequestDto request) {
+    private static String resource(RequestOwnershipDto request) {
         return patientResource(request.patientId(), "report/" + request.id());
     }
 
