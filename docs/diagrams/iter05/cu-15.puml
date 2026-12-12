@@ -1,0 +1,169 @@
+@startuml cu-15-analysis
+title CU-15 • Manage waiting lists and priorities
+left to right direction
+skinparam shadowing false
+actor "Admissions staff" as Staff
+boundary "Waiting list page" as Page
+boundary "Authenticated session" as Session
+control "Manage the waiting list" as List
+control "Change priority" as Change
+control "Suggest freed slots" as Suggest
+control "Book appointment\n(CU-13)" as Book
+entity "Pending diagnostic request" as Request
+entity "Priority level (CU-17)" as Level
+entity "Priority change history" as History
+entity "Audit entry" as Audit
+entity "Future cancelled appointment\n(CU-01 or CU-26)" as Cancelled
+entity "Room schedule" as Schedule
+Staff --> Page : open or refresh
+Page --> List : load
+List --> Session : check Admissions
+List --> Request : rank, age, then ID
+List --> Level : configured order
+List --> Audit : record reads
+Page --> Change : level and justification
+Change --> Request : pending only
+Change --> Level : validate
+Change --> History : old and new levels, reason, actor, time
+Change --> Audit : record change
+Page --> Suggest : recalculate
+Suggest --> Cancelled : future slots
+Suggest --> Schedule : exclude overlaps
+Suggest --> Request : first of same test type
+Page --> Book : confirm
+Book --> Schedule : recheck availability
+Book --> Request : recheck eligibility
+note bottom of Page
+  Main: ordered list and justified change.
+  A1: proposal. A2: ID tie-break. A3: empty list.
+  E1-E2: invalid input or stale request.
+  E3: no match. E4: access denied. E5: concurrent change.
+  Discard hides a proposal until reload.
+  Only confirmation can create a booking.
+end note
+@enduml
+
+@startuml cu-15-server-sequence
+title CU-15 • Waiting list, priority change and freed slots
+hide footbox
+skinparam shadowing false
+autonumber
+boundary "Waiting list\npage" as UI
+participant "AdmissionsAppointments\nController" as Web
+control "AdmissionsAppointment\nService" as S
+participant "IRequestService\n(RequestService)" as R
+participant "AppointmentRepository" as A
+participant "IAuditService" as Log
+participant "CU-13" as Book
+note over UI,Web
+  Base = /api/appointments/admissions/waiting-list
+  Session required (401). Only ADMISSIONS (403).
+end note
+group Open or refresh • independent reads
+UI -> Web : GET Base
+Web -> S : getWaitingList()
+S -> R : getPendingForScheduling()
+R -> Log : record READ for each returned request
+R --> S : pending by rank, createdAt, id (A2)
+S --> Web : requests with whole waiting days
+Web --> UI : ordered rows or empty state (A3)
+UI -> Web : GET Base/proposals
+Web -> S : getFreedSlotProposals()
+S -> A : findByStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(CANCELLED, now)
+opt Future cancellations exist
+S -> Log : record READ per cancellation
+S -> R : getPendingForScheduling()
+R -> Log : record request reads
+S -> S : keep first request per test type
+loop Each cancellation with a matching request
+S -> A : existsOverlap(slot)
+end
+end
+S --> Web : distinct proposals for free slots only
+Web --> UI : no match means no proposal (E3)
+end
+opt Change priority
+UI -> Web : PUT Base/{id}/priority
+Web -> S : changePriority(id, priority, justification)
+S -> R : changePriority(id, priority, justification)
+alt Valid pending request
+R -> R : update request and save PriorityChange
+R -> Log : recordInCurrentTransaction(CHANGE_PRIORITY)
+R --> S : RequestDto
+S --> Web : RequestDto
+Web --> UI : 200 • reload in new order
+else Invalid level, justification or status (E1, E2)
+R --> Web : InvalidRequestException via service
+Web --> UI : 400 • refresh and retain reason
+else Concurrent write
+R --> Web : OptimisticLockingFailureException via service
+Web --> UI : 409 • refresh without retry
+end
+end
+opt Freed slot (A1)
+alt Book
+UI -> Book : POST /api/appointments
+Book -> Book : recheck request and slot
+Book --> UI : booking or rejection • refresh either way
+else Discard
+UI -> UI : hide until next reload
+end
+end
+@enduml
+
+@startuml cu-15-server-classes
+title CU-15 • Server classes and contracts
+skinparam shadowing false
+hide empty members
+skinparam classAttributeIconSize 0
+class AdmissionsAppointmentsController {
+  +waitingList() : List<WaitingRequestDto>
+  +freedSlotProposals() : List<FreedSlotProposalDto>
+  +changePriority(id : long, body : PriorityBody) : RequestDto
+}
+interface ISchedulingService {
+  +getWaitingList() : List<WaitingRequestDto>
+  +getFreedSlotProposals() : List<FreedSlotProposalDto>
+}
+class SchedulingFacade
+class AdmissionsAppointmentService {
+  +getWaitingList() : List<WaitingRequestDto>
+  +getFreedSlotProposals() : List<FreedSlotProposalDto>
+  +changePriority(requestId : long, priority : String, justification : String) : RequestDto
+}
+class WaitingRequestDto <<record>> {
+  request : RequestDto
+  waitingDays : long
+}
+class FreedSlotProposalDto <<record>> {
+  slot : SlotDto
+  testTypeCode : String
+  proposedRequest : RequestDto
+}
+interface IRequestService {
+  +getPendingForScheduling() : List<RequestDto>
+  +changePriority(requestId : long, priority : String, justification : String) : RequestDto
+}
+interface AppointmentRepository {
+  +findByStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(status, startsAt)
+  +existsOverlap(slot)
+}
+interface IAuditService
+interface IConfigurationService
+class RequestService
+class PriorityChange
+class Clock
+AdmissionsAppointmentsController --> AdmissionsAppointmentService
+ISchedulingService <|.. SchedulingFacade
+SchedulingFacade --> AdmissionsAppointmentService : reads
+ISchedulingService ..> WaitingRequestDto
+ISchedulingService ..> FreedSlotProposalDto
+AdmissionsAppointmentService --> Clock
+AdmissionsAppointmentService --> AppointmentRepository
+AdmissionsAppointmentService --> IAuditService
+AdmissionsAppointmentService --> IRequestService
+IRequestService <|.. RequestService
+RequestService --> IConfigurationService : getPriorityLevels()
+RequestService --> IAuditService
+RequestService ..> PriorityChange : creates
+@enduml
