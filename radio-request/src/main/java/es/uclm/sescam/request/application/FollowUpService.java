@@ -14,6 +14,7 @@ import es.uclm.sescam.configuration.api.PriorityLevelDto;
 import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.InvalidPatientException;
 import es.uclm.sescam.patient.api.PatientDto;
+import es.uclm.sescam.request.api.FollowUpCalendarEntryDto;
 import es.uclm.sescam.request.api.FollowUpChangeDto;
 import es.uclm.sescam.request.api.FollowUpSeriesDto;
 import es.uclm.sescam.request.api.InvalidRequestException;
@@ -178,6 +179,26 @@ public class FollowUpService {
     }
 
     /**
+     * The follow-up calendar of the patient of the session (CU-05, D-65): their active series, oldest first, with
+     * the planned dates still to come.
+     *
+     * <p>Every read of clinical data is audited (D-10): one {@code READ} entry per series returned.
+     */
+    @Transactional(readOnly = true)
+    List<FollowUpCalendarEntryDto> calendarForPatient() {
+        UserRef patient = RequestService.patientActor();
+        LocalDate today = today();
+        List<FollowUpCalendarEntryDto> entries = series
+                .findByPatientIdAndStatusOrderByCreatedAtAscIdAsc(patient.id(), SeriesStatus.ACTIVE).stream()
+                .map(one -> toCalendarEntry(one, today))
+                .filter(dto -> !dto.plannedDates().isEmpty())
+                .toList();
+        entries.forEach(entry -> audit.record(patient, RequestService.READ,
+                resource(entry.seriesId(), patient.id())));
+        return entries;
+    }
+
+    /**
      * Creates the requests of every active series whose date has come. Each series runs in its own transaction, so
      * a failure only rolls back that series (E5): it is logged and the next run creates what is missing.
      *
@@ -232,14 +253,32 @@ public class FollowUpService {
     private FollowUpSeriesDto toDto(FollowUpSeries one) {
         List<PlannedFollowUpDto> planned = new ArrayList<>();
         if (one.getId() != null) {
-            occurrences.findBySeriesIdOrderByIndexAsc(one.getId()).forEach(occurrence -> planned.add(
-                    new PlannedFollowUpDto(occurrence.getDate(), Optional.of(occurrence.getRequestId()))));
+            occurrences.findBySeriesIdOrderByIndexAsc(one.getId()).forEach(occurrence ->
+                    planned.add(new PlannedFollowUpDto(occurrence.getDate(), Optional.of(occurrence.getRequestId()))));
         }
         one.datesToCome().forEach(date -> planned.add(new PlannedFollowUpDto(date, Optional.empty())));
         return new FollowUpSeriesDto(one.getId() == null ? 0L : one.getId(), one.getPatientId(),
                 one.getTestTypeCode(), one.getClinicalIndication(), one.getJustification(), one.getPriority(),
                 one.getInterval(), one.getFirstDate(), one.getRepetitions(), one.getEndDate(), one.getStatus(),
                 one.getPhysicianId(), one.getCreatedAt(), planned);
+    }
+
+    private FollowUpCalendarEntryDto toCalendarEntry(FollowUpSeries one, LocalDate today) {
+        List<PlannedFollowUpDto> planned = new ArrayList<>();
+        if (one.getId() != null) {
+            occurrences.findBySeriesIdOrderByIndexAsc(one.getId()).forEach(occurrence -> {
+                if (!occurrence.getDate().isBefore(today)) {
+                    planned.add(new PlannedFollowUpDto(occurrence.getDate(), Optional.of(occurrence.getRequestId())));
+                }
+            });
+        }
+        one.datesToCome().forEach(date -> {
+            if (!date.isBefore(today)) {
+                planned.add(new PlannedFollowUpDto(date, Optional.empty()));
+            }
+        });
+        return new FollowUpCalendarEntryDto(one.getId() == null ? 0L : one.getId(), one.getTestTypeCode(),
+                one.getStatus(), planned);
     }
 
     private FollowUpSeries requireOwnSeries(long seriesId, String action) {
@@ -319,8 +358,12 @@ public class FollowUpService {
 
     /** Under the patient, so CU-19 finds it with the patient filter (D-38), unless it does not fit. */
     private static String resource(FollowUpSeries one) {
-        String suffix = "follow-up/" + one.getId();
-        String path = "patient/" + one.getPatientId() + "/" + suffix;
+        return resource(one.getId(), one.getPatientId());
+    }
+
+    private static String resource(long seriesId, String patientId) {
+        String suffix = "follow-up/" + seriesId;
+        String path = "patient/" + patientId + "/" + suffix;
         return path.length() <= IAuditService.MAX_RESOURCE_LENGTH ? path : suffix;
     }
 
