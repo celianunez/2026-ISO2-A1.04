@@ -50,6 +50,10 @@ public class Appointment {
     @Column(nullable = false)
     private Instant bookedAt;
 
+    /** Professional that performs the test; empty until admissions assigns one (CU-14, D-52). */
+    @Column(name = "professional_id", length = 192)
+    private String professionalId;
+
     @Enumerated(EnumType.STRING)
     @Column(length = 32, nullable = false)
     private AppointmentStatus status;
@@ -99,6 +103,33 @@ public class Appointment {
 
     public AppointmentStatus getStatus() {
         return status;
+    }
+
+    /** The professional that performs the test, or {@code null} until admissions assigns one (CU-14, D-52). */
+    public String getProfessionalId() {
+        return professionalId;
+    }
+
+    /** Assigns the professional of the appointment after the service validates the target (CU-14, D-52). */
+    public void assignProfessional(String professionalId) {
+        this.professionalId = requireText(professionalId, "Professional identifier", 192);
+    }
+
+    /**
+     * Moves the appointment to another room at the same time (CU-14), keeping its status and booking time: the patient
+     * does not have to confirm the appointment again because only the room changes.
+     *
+     * @param roomCode the new room, already validated by the service
+     */
+    public void reassignRoom(String roomCode) {
+        this.roomCode = requireText(roomCode, "Room code", 64);
+    }
+
+    private static String requireText(String value, String name, int maxLength) {
+        if (value == null || value.isBlank() || value.strip().length() > maxLength) {
+            throw new IllegalArgumentException(name + " is required and must not exceed " + maxLength + " characters");
+        }
+        return value.strip();
     }
 
     /** Registers attendance after the service validates the appointment. */

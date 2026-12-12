@@ -218,4 +218,63 @@ public interface ISchedulingService {
      * @return the appointment, or empty if no appointment has that id
      */
     Optional<AppointmentDto> findAppointmentForUpdate(long appointmentId);
+
+    // ----- Iteration 5 contracts (#194). Default methods until their use case implements them in SchedulingFacade. ---
+
+    /**
+     * Returns the appointments of a day in time order, for the daily worklist (CU-14, admissions), as they are at the
+     * moment of the call, including the cancelled ones with their status, so that <i>Refresh</i> shows the
+     * cancellations made since the list was loaded (A2 of CU-14); {@link #reassign} still rejects a cancelled
+     * appointment. The client groups them by room and professional. Added by the iteration 5 contracts (D-52).
+     *
+     * @param date   the day
+     * @param filter room or equipment and professional; {@link WorklistFilter#all()} for none
+     * @return the appointments of the day with their professional, or an empty list if there are none
+     */
+    default List<WorklistEntryDto> getDailyWorklist(LocalDate date, WorklistFilter filter) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-14-S (#203)");
+    }
+
+    /**
+     * Moves an appointment of the worklist to another compatible room or assigns it a professional, at the same time
+     * (step 4 of CU-14, admissions). The room is checked and locked as in {@link #book}, so it cannot overlap another
+     * appointment; the change is audited and, when the room changes, the patient gets an inbox message, in the same
+     * transaction (D-43). The professional is a user id that this module does not check against the users (D-09):
+     * the client offers the professionals (D-52). Added by the iteration 5 contracts.
+     *
+     * @param appointmentId identifier of the appointment
+     * @param target        the new room, the professional, or both
+     * @return the appointment with its new room and professional
+     * @throws es.uclm.sescam.common.api.NotFoundException if the appointment does not exist
+     * @throws AppointmentChangeRejectedException if it is cancelled or has already started
+     * @throws BookingRejectedException if the room is not compatible with the test type ({@code ROOM_NOT_COMPATIBLE}),
+     *                                  is closed at that time ({@code OUTSIDE_OPENING_HOURS}) or is busy
+     *                                  ({@code SLOT_TAKEN}); nothing changes
+     */
+    default WorklistEntryDto reassign(long appointmentId, ReassignmentDto target) {
+        throw new UnsupportedOperationException("Not implemented yet: CU-14-S (#203)");
+    }
+
+    /**
+     * Returns the waiting list (CU-15, admissions): the requests waiting for an appointment, ordered by the rank of
+     * their priority level (CU-17), then the oldest first, then the lowest id, with their waiting time. Added by the
+     * iteration 5 contracts.
+     *
+     * @return the waiting requests, or an empty list if there are none
+     */
+    default List<WaitingRequestDto> getWaitingList() {
+        throw new UnsupportedOperationException("Not implemented yet: CU-15-S (#206)");
+    }
+
+    /**
+     * Returns the proposals for the slots freed by cancellations (A1 of CU-15, admissions), computed when it is called,
+     * with no event bus (D-12) and no stored state (D-53): each future slot of a cancelled appointment that is still
+     * free gets the most prioritised waiting request of the same test type. A slot with no compatible waiting request
+     * gets no proposal (E3). A proposal books nothing.
+     *
+     * @return the proposals, ordered by the start of the slot, or an empty list if there are none
+     */
+    default List<FreedSlotProposalDto> getFreedSlotProposals() {
+        throw new UnsupportedOperationException("Not implemented yet: CU-15-S (#206)");
+    }
 }

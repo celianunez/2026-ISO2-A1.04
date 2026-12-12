@@ -32,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -178,6 +179,29 @@ public class ExecutionService implements IExecutionService {
         // Only an execution that is returned is clinical data read; an empty answer is not audited.
         execution.ifPresent(found -> audit.record(physician, READ, resource(request, "execution/" + found.getId())));
         return execution.map(ExecutionService::toDto);
+    }
+
+    /**
+     * D-58, for CU-03: the day of the actual start, only for a patient and their own request. Added by the iteration 5
+     * contracts (#216) for the owner of {@code radio-execution} to confirm.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<LocalDate> getPerformedOnForPatient(long requestId) {
+        if (!CurrentUser.hasRole(Role.PATIENT)) {
+            throw new ForbiddenOperationException("The patient role is required");
+        }
+        String id = CurrentUser.requireUserId();
+        UserRef patient = new UserRef(id, id, Role.PATIENT);
+        RequestDto request = requests.findById(requestId)
+                .orElseThrow(() -> new NotFoundException("Request " + requestId + " was not found"));
+        if (!id.equals(request.patientId())) {
+            audit.record(patient, READ, resource(request, "execution"), AuditResult.FAILURE);
+            throw new ForbiddenOperationException("This request belongs to another patient");
+        }
+        Optional<Execution> execution = executions.findFirstByRequestIdOrderByIdDesc(requestId);
+        execution.ifPresent(found -> audit.record(patient, READ, resource(request, "execution/" + found.getId())));
+        return execution.map(found -> found.getActualStart().toLocalDate());
     }
 
     private void requireOwner(UserRef physician, RequestDto request, String action, String resource) {
