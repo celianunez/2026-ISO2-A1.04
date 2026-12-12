@@ -5,9 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.LookupOutcome;
 import es.uclm.sescam.patient.api.PatientLookupDto;
-import es.uclm.sescam.request.application.FollowUpService;
 import es.uclm.sescam.request.application.RequestService;
-import es.uclm.sescam.request.web.FollowUpSeriesController;
 import es.uclm.sescam.request.web.RequestController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -107,7 +105,7 @@ class RequestFlowIT {
     @EnableJpaRepositories(basePackages = "es.uclm.sescam")
     @ComponentScan(basePackages = {"es.uclm.sescam.audit", "es.uclm.sescam.hceadapter", "es.uclm.sescam.patient",
         "es.uclm.sescam.catalogue", "es.uclm.sescam.configuration"})
-    @Import({RequestService.class, FollowUpService.class, RequestController.class, FollowUpSeriesController.class})
+    @Import({RequestService.class, RequestController.class})
     static class FlowApplication {
 
         @Bean

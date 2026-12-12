@@ -22,7 +22,6 @@ import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
 import es.uclm.sescam.scheduling.application.AppointmentLookupService;
 import es.uclm.sescam.scheduling.application.BookingRules;
-import es.uclm.sescam.scheduling.application.DailyWorklistService;
 import es.uclm.sescam.scheduling.application.PatientAppointmentService;
 import es.uclm.sescam.scheduling.application.SchedulingFacade;
 import es.uclm.sescam.scheduling.application.SchedulingService;
@@ -136,7 +135,7 @@ class ExecutionRescheduleIT {
     @EnableJpaRepositories(basePackageClasses = {ExecutionRepository.class, AppointmentRepository.class})
     @Import({ExecutionService.class, SchedulingFacade.class, AppointmentLookupService.class,
         AdmissionsAppointmentService.class, SchedulingService.class, PatientAppointmentService.class,
-        BookingRules.class, DailyWorklistService.class})
+        BookingRules.class})
     static class TestApplication {
 
         @Bean

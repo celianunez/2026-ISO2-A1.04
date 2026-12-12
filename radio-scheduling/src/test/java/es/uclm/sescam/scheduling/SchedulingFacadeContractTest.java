@@ -1,11 +1,8 @@
 package es.uclm.sescam.scheduling;
 
 import es.uclm.sescam.scheduling.api.ISchedulingService;
-import es.uclm.sescam.scheduling.api.ReassignmentDto;
-import es.uclm.sescam.scheduling.api.WorklistFilter;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
 import es.uclm.sescam.scheduling.application.AppointmentLookupService;
-import es.uclm.sescam.scheduling.application.DailyWorklistService;
 import es.uclm.sescam.scheduling.application.PatientAppointmentService;
 import es.uclm.sescam.scheduling.application.SchedulingFacade;
 import es.uclm.sescam.scheduling.application.SchedulingService;
@@ -48,9 +45,6 @@ class SchedulingFacadeContractTest {
     @MockitoBean
     private AppointmentLookupService lookups;
 
-    @MockitoBean
-    private DailyWorklistService worklist;
-
     @Test
     @WithMockUser(roles = "PATIENT")
     void patientOperationsUseThePatientServiceAndCannotUseAdmissionsOperations() {
@@ -68,13 +62,9 @@ class SchedulingFacadeContractTest {
         assertThrows(AccessDeniedException.class, () -> scheduling.book(42L, ROOM, START));
         assertThrows(AccessDeniedException.class, () -> scheduling.reschedule(17L, ROOM, START));
         assertThrows(AccessDeniedException.class, scheduling::getPendingChangeRequests);
-        assertThrows(AccessDeniedException.class, scheduling::getWaitingList);
-        assertThrows(AccessDeniedException.class, scheduling::getFreedSlotProposals);
         assertThrows(AccessDeniedException.class, () -> scheduling.acceptChange(2L, ROOM, START));
         assertThrows(AccessDeniedException.class, () -> scheduling.rejectChange(2L, "No available slot"));
-        assertThrows(AccessDeniedException.class, () -> scheduling.getDailyWorklist(DATE, WorklistFilter.all()));
-        assertThrows(AccessDeniedException.class, () -> scheduling.reassign(17L, new ReassignmentDto(ROOM, null)));
-        verifyNoInteractions(booking, admissions, worklist);
+        verifyNoInteractions(booking, admissions);
     }
 
     @Test
@@ -86,12 +76,8 @@ class SchedulingFacadeContractTest {
         scheduling.cancel(17L, null);
         scheduling.reschedule(17L, ROOM, START);
         scheduling.getPendingChangeRequests();
-        scheduling.getWaitingList();
-        scheduling.getFreedSlotProposals();
         scheduling.acceptChange(2L, ROOM, START);
         scheduling.rejectChange(2L, "No available slot");
-        scheduling.getDailyWorklist(DATE, WorklistFilter.all());
-        scheduling.reassign(17L, new ReassignmentDto(ROOM, "DEMO-PROFESSIONAL-01"));
 
         verify(booking).findFreeSlots("RX-THORAX", DATE, DATE);
         verify(booking).book(42L, ROOM, START);
@@ -99,12 +85,8 @@ class SchedulingFacadeContractTest {
         verify(admissions).cancel(17L, null);
         verify(admissions).reschedule(17L, ROOM, START);
         verify(admissions).getPendingChangeRequests();
-        verify(admissions).getWaitingList();
-        verify(admissions).getFreedSlotProposals();
         verify(admissions).acceptChange(2L, ROOM, START);
         verify(admissions).rejectChange(2L, "No available slot");
-        verify(worklist).getDailyWorklist(DATE, WorklistFilter.all());
-        verify(worklist).reassign(17L, new ReassignmentDto(ROOM, "DEMO-PROFESSIONAL-01"));
 
         assertThrows(AccessDeniedException.class, () -> scheduling.confirm(17L));
         assertThrows(AccessDeniedException.class, () -> scheduling.requestChange(17L, "Prefer an afternoon"));
@@ -116,9 +98,7 @@ class SchedulingFacadeContractTest {
     void otherRolesCannotReadOrCancelAppointments() {
         assertThrows(AccessDeniedException.class, () -> scheduling.getPatientAppointments(PATIENT_ID));
         assertThrows(AccessDeniedException.class, () -> scheduling.cancel(17L, null));
-        assertThrows(AccessDeniedException.class, () -> scheduling.getDailyWorklist(DATE, WorklistFilter.all()));
-        assertThrows(AccessDeniedException.class, () -> scheduling.reassign(17L, new ReassignmentDto(ROOM, null)));
-        verifyNoInteractions(booking, patients, admissions, worklist);
+        verifyNoInteractions(booking, patients, admissions);
     }
 
     @Test
