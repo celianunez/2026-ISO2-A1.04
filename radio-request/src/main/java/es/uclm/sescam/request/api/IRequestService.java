@@ -35,6 +35,8 @@ public interface IRequestService {
      *
      * @param filters the filters to apply; use {@link RequestFilter#all()} for no filter
      * @return the matching requests, or an empty list if there are none
+     * @throws InvalidRequestException if the priority filter is not a configured level (CU-17); it is matched ignoring
+     *                                 case (CU-08 E1)
      */
     List<RequestDto> find(RequestFilter filters);
 
