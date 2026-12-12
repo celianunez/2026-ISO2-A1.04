@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### Documentation
+- D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
+
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 
 Internal configuration of iteration 5 (Construction, D-40), on top of CFG-04. Five use cases, each with its client and server parts: periodic follow-up series with a daily timer (CU-07), the physician's requests with a read-only agenda (CU-08), the patient's test history and signed reports (CU-03), daily worklists with reassignment (CU-14), and waiting lists with justified priority changes and freed-slot proposals (CU-15). No new modules: `radio-request`, `radio-scheduling`, `radio-report`, `radio-execution`, `radio-jobs` and `radio-app` change. Known open defect: #241, a denied read of a request is also audited as a successful `READ`, planned for CFG-06.
