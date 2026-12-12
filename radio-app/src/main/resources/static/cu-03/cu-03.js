@@ -1,4 +1,4 @@
-// Provisional REST paths for CU-03-S (#209). Keep the transport replaceable until the server PR confirms them.
+// CU-03-S exposes this patient-only route and its signed-report detail in #239.
 const HISTORY = '/api/reports/patient/history';
 
 function element(document, tag, text) {

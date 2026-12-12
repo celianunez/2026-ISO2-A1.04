@@ -123,6 +123,15 @@ class SchedulingFacadeContractTest {
 
     @Test
     @WithMockUser(roles = "PHYSICIAN")
+    void aPhysicianConsultsTheFreeSlotsButCannotBook() {
+        scheduling.findFreeSlots("RX-THORAX", DATE, DATE);
+
+        verify(booking).findFreeSlots("RX-THORAX", DATE, DATE);
+        assertThrows(AccessDeniedException.class, () -> scheduling.book(42L, ROOM, START));
+    }
+
+    @Test
+    @WithMockUser(roles = "PHYSICIAN")
     void theLookupsOfD49AndD50DelegateWithoutARoleCheckOfTheirOwn() {
         scheduling.findCurrentAppointmentByRequestId(42L);
         scheduling.findAppointmentById(17L);
