@@ -12,6 +12,7 @@ export const MENU = Object.freeze([
     {path: 'cu-03/index.html', label: 'My tests', roles: ['PATIENT']},
     {path: 'cu-06/index.html', label: 'Prescribe a test', roles: ['PHYSICIAN']},
     {path: 'cu-07/index.html', label: 'Follow-up tests', roles: ['PHYSICIAN']},
+    {path: 'cu-08/index.html', label: 'My requests', roles: ['PHYSICIAN']},
     {path: 'cu-09/index.html', label: 'Diagnostic reports', roles: ['PHYSICIAN']},
     {path: 'cu-10/index.html', label: 'Record execution', roles: ['PHYSICIAN']},
     {path: 'cu-12/index.html', label: 'Patients', roles: ['ADMISSIONS']},
