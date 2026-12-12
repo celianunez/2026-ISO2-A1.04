@@ -34,6 +34,9 @@
         <module>radio-image</module>
         <module>radio-execution</module>
         <module>radio-report</module>
+        <!-- Iteration 6 (CFG-06): created by the iteration 6 contracts (#249). -->
+        <module>radio-feedback</module>
+        <module>radio-metrics</module>
         <module>radio-app</module>
     </modules>
 
@@ -161,6 +164,16 @@
             <dependency>
                 <groupId>es.uclm.sescam</groupId>
                 <artifactId>radio-report</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-feedback</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-metrics</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>
