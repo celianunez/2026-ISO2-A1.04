@@ -11,6 +11,7 @@ import es.uclm.sescam.configuration.api.PriorityLevelDto;
 import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.patient.api.InvalidPatientException;
 import es.uclm.sescam.patient.api.PatientDto;
+import es.uclm.sescam.request.api.FollowUpCalendarEntryDto;
 import es.uclm.sescam.request.api.FollowUpChangeDto;
 import es.uclm.sescam.request.api.FollowUpSeriesDto;
 import es.uclm.sescam.request.api.IRequestService;
@@ -273,6 +274,12 @@ public class RequestService implements IRequestService {
     }
 
     @Override
+    @PreAuthorize("hasRole('PATIENT')")
+    public List<FollowUpCalendarEntryDto> getFollowUpCalendar() {
+        return followUps.calendarForPatient();
+    }
+
+    @Override
     @Transactional
     public void markReported(long requestId) {
         DiagnosticRequest request = requireRequest(requestId);
@@ -315,6 +322,11 @@ public class RequestService implements IRequestService {
         Set<Role> roles = CurrentUser.findRoles();
         Role role = roles.contains(preferred) ? preferred : firstRole(roles);
         return new UserRef(id, id, role);
+    }
+
+    static UserRef patientActor() {
+        String id = CurrentUser.requireUserId();
+        return new UserRef(id, id, Role.PATIENT);
     }
 
     /**

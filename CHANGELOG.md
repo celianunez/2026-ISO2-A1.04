@@ -13,8 +13,12 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-metrics
 - New module (iteration 6 contracts, #249): `IMetricsService`, the one metrics engine of CU-11, CU-16 and CU-22 (D-11): `physicianMetrics`, `operationalReport`, `globalStatistics`, `exportOperationalReport` and `exportGlobalStatistics` (CSV), with their period, filter, result and export types and `InvalidMetricsFilterException`; read-only queries on the other modules' tables, depends only on `radio-audit` (D-63, D-66). Contract and skeleton; the code is CU-11-S (#258), CU-16-S (#261) and CU-22-S (#264).
 
+### radio-catalogue
+- CU-05-S (#255): the clinical guides of a test type (`ICatalogueService.getGuides`) are now demo/seed content, without real medical content: a guide for each known test type and a generic one for the rest, and an empty list for an unknown or malformed code. The endpoint `GET /api/catalogue/test-types/{code}/guides` is unchanged (D-65).
+
 ### radio-request
 - `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
+- CU-05-S (#255): `getFollowUpCalendar()` implemented: the `ACTIVE` follow-up series of the patient of the session, oldest first, each with the planned dates still to come and the request already generated for the dates that came (D-51). Only the patient role (D-09); every series returned is audited (D-10). Endpoint `GET /api/requests/follow-up/calendar`.
 
 ### Documentation
 - D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.

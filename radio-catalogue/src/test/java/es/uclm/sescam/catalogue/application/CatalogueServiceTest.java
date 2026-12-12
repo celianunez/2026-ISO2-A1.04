@@ -225,9 +225,27 @@ class CatalogueServiceTest {
     }
 
     @Test
-    void guidesAreEmptyUntilTheSixthIteration() {
-        assertThat(service.getGuides("RX-THORAX")).isEmpty();
-        verifyNoInteractions(repository, audit);
+    void returnsDemoGuidesForAKnownTestType() {
+        when(repository.findById("RX-THORAX")).thenReturn(Optional.of(TestType.create("RX-THORAX", valid())));
+
+        assertThat(service.getGuides("RX-THORAX"))
+                .isNotEmpty()
+                .allSatisfy(guide -> {
+                    assertThat(guide.testTypeCode()).isEqualTo("RX-THORAX");
+                    assertThat(guide.title()).isNotBlank();
+                    assertThat(guide.content()).isNotBlank();
+                });
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void guidesAreEmptyForUnknownOrMalformedCode() {
+        when(repository.findById("MISSING")).thenReturn(Optional.empty());
+
+        assertThat(service.getGuides("MISSING")).isEmpty();
+        assertThat(service.getGuides("not a code")).isEmpty();
+        verify(repository, never()).findById("NOT A CODE");
+        verifyNoInteractions(audit);
     }
 
     @Test
