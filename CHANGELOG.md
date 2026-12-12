@@ -20,6 +20,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
 - CU-05-S (#255): `getFollowUpCalendar()` implemented: the `ACTIVE` follow-up series of the patient of the session, oldest first, each with the planned dates still to come and the request already generated for the dates that came (D-51). Only the patient role (D-09); every series returned is audited (D-10). Endpoint `GET /api/requests/follow-up/calendar`.
 
+### radio-app
+- CU-05-C (#254): `static/cu-05/` *Guides and follow-ups* for patients (menu entry): the follow-up calendar of the session (each active series with the test type and its planned dates still to come, marking the ones whose request already exists) and the clinical guides of a test type chosen from the catalogue or from the calendar; empty states and the messages of the server, a 403 hides the page; `?demo=patient` runs it without a server. UI tests with `node --test` against a stub.
+
 ### Documentation
 - D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
 - D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
