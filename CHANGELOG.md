@@ -9,6 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-request
 - `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
+- `IRequestService.findMyRequestsAsPatient()` for CU-03: the requests of the patient of the session, whoever prescribed them, patient role only and audited (D-59, #209).
 - CU-07-S (#197): follow-up series. `FollowUpService` orders a series (a test type suitable for follow-up, a positive ISO period, a first date from today, exactly one of repetitions or end date, at most 52 dates), creates at once the requests already due (D-51), modifies the dates to come from the last generated one, suspends, lists the series of the physician, and `generateDueFollowUps()` creates the due requests once and only once (one transaction per series, a failure retried on the next run, actor `system` in the audit, D-60). Tables `follow_up_series` and `follow_up_occurrences`; endpoints `POST`/`GET /api/requests/series`, `PUT /api/requests/series/{id}` and `POST /api/requests/series/{id}/suspend`.
 
 ### radio-scheduling
@@ -29,6 +30,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### Documentation
 - D-51 to D-58 (iteration 5 contracts); architecture proposal v1.2, §4.4 (#194).
+- D-59: the requests of the patient of the session for CU-03 (#209).
 
 ## [0.5.0] - 2026-12-07 — CFG-04 · Iteration 4 (internal)
 
