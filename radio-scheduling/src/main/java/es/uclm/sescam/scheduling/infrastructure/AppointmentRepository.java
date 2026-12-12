@@ -19,6 +19,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByPatientIdAndStatusNotAndStartsAtAfterOrderByStartsAtAscIdAsc(
             String patientId, AppointmentStatus excludedStatus, LocalDateTime now);
 
+    /** Returns the future appointments in the given status, ordered by start and then id. */
+    List<Appointment> findByStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
+            AppointmentStatus status, LocalDateTime now);
+
     /** Every appointment that starts in a half-open interval, cancelled ones included (CU-14, A2). */
     List<Appointment> findByStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
             LocalDateTime from, LocalDateTime to);
