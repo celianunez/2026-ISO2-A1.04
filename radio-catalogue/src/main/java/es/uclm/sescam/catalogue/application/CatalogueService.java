@@ -94,13 +94,36 @@ public class CatalogueService implements ICatalogueService {
     /**
      * {@inheritDoc}
      *
-     * <p>Clinical guides arrive in iteration 6 (CU-05), so the list is always empty for now; the
-     * method exists from iteration 1 so that the contract never changes.
+     * <p>Demo/seed clinical guides for CU-05. No real medical content is included.
      */
     @Override
     @Transactional(readOnly = true)
     public List<ClinicalGuideDto> getGuides(String testTypeCode) {
-        return List.of();
+        String normalized = TestType.normalize(testTypeCode);
+        if (normalized == null || repository.findById(normalized).isEmpty()) {
+            return List.of();
+        }
+        return demoGuides(normalized);
+    }
+
+    private static List<ClinicalGuideDto> demoGuides(String code) {
+        return switch (code) {
+            case "RX-THORAX" -> List.of(
+                    new ClinicalGuideDto(code, "Before the test (demo)",
+                            "Demo guide: bring previous imaging if available. Remove metal objects from the chest area."),
+                    new ClinicalGuideDto(code, "After the test (demo)",
+                            "Demo guide: no special care is usually needed. Follow the physician's instructions."));
+            case "US-ABD" -> List.of(
+                    new ClinicalGuideDto(code, "Preparation (demo)",
+                            "Demo guide: fasting may be requested depending on the indication. Drink water as instructed."));
+            case "CT-HEAD" -> List.of(
+                    new ClinicalGuideDto(code, "Before the test (demo)",
+                            "Demo guide: inform staff about allergies or pregnancy. Stay still during the scan."));
+            case "MR-KNEE" -> List.of(
+                    new ClinicalGuideDto(code, "Preparation (demo)",
+                            "Demo guide: remove metal objects and inform staff about implants or devices."));
+            default -> List.of();
+        };
     }
 
     /**
