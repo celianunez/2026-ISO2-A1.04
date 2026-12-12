@@ -158,3 +158,31 @@ test('C7 offers the test types of the calendar even when they are not in the cat
     assert.deepEqual(texts(elements['cu-05-test-type'].children),
         ['Chest X-ray (RX-THORAX)', 'RM-RODILLA (RM-RODILLA)']);
 });
+
+test('C8 keeps the newest guide response when an earlier request finishes later', async () => {
+    const {document, elements} = dom();
+    const responses = calendarGuideStubs();
+    let resolveDelayedGuides;
+    const delayedGuides = new Promise(resolve => { resolveDelayedGuides = resolve; });
+    const request = async (path) => {
+        if (path === '/api/catalogue/test-types/RX-THORAX/guides') return delayedGuides;
+        return structuredClone(responses[path]);
+    };
+    await startPreparationPage(document, request);
+
+    elements['cu-05-test-type'].value = 'RX-THORAX';
+    const delayedLoad = elements['cu-05-show-guides'].events.click();
+    elements['cu-05-test-type'].value = 'ECO-ABD';
+    await elements['cu-05-show-guides'].events.click();
+
+    assert.equal(elements['cu-05-guides'].children[0].textContent,
+        'No preparation guide is available for this test type.');
+
+    resolveDelayedGuides([{testTypeCode: 'RX-THORAX', title: 'Prep', content: 'Remove metal.'}]);
+    await delayedLoad;
+
+    assert.equal(elements['cu-05-guides'].children[0].textContent,
+        'No preparation guide is available for this test type.');
+    assert.equal(elements['cu-05-guides-status'].textContent,
+        'No preparation guide is available for this test type.');
+});

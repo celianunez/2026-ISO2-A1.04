@@ -89,6 +89,7 @@ export async function startPreparationPage(document, request, options = {}) {
     const calendarStatus = byId('cu-05-calendar-status');
     const calendarList = byId('cu-05-calendar');
     let knownTypes = [];
+    let latestGuideRequest = 0;
 
     function showFailure(node, failure, fallback) {
         if (failure && (failure.status === 401 || failure.status === 403)) {
@@ -117,6 +118,7 @@ export async function startPreparationPage(document, request, options = {}) {
     }
 
     async function loadGuides() {
+        const requestNumber = ++latestGuideRequest;
         const code = typeSelect.value;
         if (!code) {
             announce(guidesStatus, 'Select a test type to see its guide.', true);
@@ -126,9 +128,11 @@ export async function startPreparationPage(document, request, options = {}) {
         announce(guidesStatus, 'Loading guide...');
         try {
             const guides = await request(GUIDES(code));
+            if (requestNumber !== latestGuideRequest) return;
             renderGuides(document, guidesBox, guides);
             announce(guidesStatus, guides.length ? '' : 'No preparation guide is available for this test type.');
         } catch (failure) {
+            if (requestNumber !== latestGuideRequest) return;
             showFailure(guidesStatus, failure, 'The guide could not be loaded.');
         }
     }
