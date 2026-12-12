@@ -154,6 +154,30 @@ class RequestControllerTest extends RequestTestSupport {
     }
 
     @Test
+    @DisplayName("7b CU-08: the priority filter ignores case, and no match is an empty list (A1)")
+    void filtersThePriorityIgnoringCase() throws Exception {
+        DiagnosticRequest urgent = store(PATIENT, "URGENT", PHYSICIAN, NOW.minusSeconds(100), false);
+
+        assertThat(ids(BASE + "?priority=urgent")).containsExactly(urgent.getId());
+        assertThat(ids(BASE + "?priority=ROUTINE")).isEmpty();
+        mvc.perform(get(BASE).param("priority", "  ").with(physician()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(urgent.getId()));
+    }
+
+    @Test
+    @DisplayName("7c CU-08 E1: an unknown priority or status is 400 and lists nothing")
+    void rejectsAnUnknownPriorityOrStatus() throws Exception {
+        store(PATIENT, "URGENT", PHYSICIAN, NOW.minusSeconds(100), false);
+
+        mvc.perform(get(BASE + "?priority=SOON").with(physician()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("priority"));
+        mvc.perform(get(BASE + "?status=LOST").with(physician()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("8 the pending list: most urgent first, then the oldest; scheduled requests are not there")
     void ordersThePendingList() throws Exception {
         DiagnosticRequest routineOldest = store(PATIENT, "ROUTINE", PHYSICIAN, NOW.minusSeconds(400), false);

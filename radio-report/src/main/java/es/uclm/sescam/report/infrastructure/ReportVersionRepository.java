@@ -11,4 +11,8 @@ public interface ReportVersionRepository extends JpaRepository<ReportVersion, Lo
     Optional<ReportVersion> findFirstByRequestIdOrderByNumberDesc(long requestId);
 
     List<ReportVersion> findByRequestIdAndSignedAtIsNotNullOrderByNumberAsc(long requestId);
+
+    boolean existsByRequestIdAndSignedAtIsNotNull(long requestId);
+
+    Optional<ReportVersion> findFirstByRequestIdAndSignedAtIsNotNullOrderByNumberDesc(long requestId);
 }

@@ -32,7 +32,7 @@ public class SchedulingController {
     }
 
     @GetMapping("/slots")
-    @PreAuthorize("hasRole('ADMISSIONS')")
+    @PreAuthorize("hasAnyRole('ADMISSIONS', 'PHYSICIAN')")
     public List<SlotDto> findFreeSlots(@RequestParam String testTypeCode,
                                       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

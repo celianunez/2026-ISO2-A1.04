@@ -38,3 +38,125 @@ note right of History
   E3: no session returns 401; no PATIENT role returns 403.
 end note
 @enduml
+
+@startuml cu-03-server-sequence
+!pragma layout smetana
+title CU-03 - Consult my test history (sequence)
+hide footbox
+
+actor Patient
+boundary "My tests page" as Page
+boundary "PatientHistoryController" as Controller
+control "ReportService" as Reports
+participant "IRequestService" as Requests
+participant "IExecutionService" as Executions
+database "ReportVersionRepository" as Versions
+participant "IAuditService" as Audit
+
+Patient -> Page : Open My tests or change filters
+Page -> Controller : GET /api/reports/patient/history
+alt No session or no PATIENT role
+  Controller --> Page : 401 or 403
+else PATIENT session, including mixed roles
+  Controller -> Reports : getPatientHistory(HistoryFilter)
+  alt End date precedes start date
+    Reports --> Controller : InvalidHistoryFilterException
+    Controller --> Page : 400 with field "to"
+  else Valid filters
+    Reports -> Requests : findMyRequestsAsPatient() (D-59)
+    loop Each eligible request
+      Reports -> Executions : getPerformedOnForPatient(requestId) (D-58)
+      opt Execution exists and date matches
+        Reports -> Versions : existsByRequestIdAndSignedAtIsNotNull(requestId)
+      end
+    end
+    Reports -> Audit : READ report/history as PATIENT
+    Reports --> Controller : Tests sorted by performed date, newest first
+    Controller --> Page : 200, including [] when no tests match
+  end
+end
+
+Patient -> Page : Open an available report
+Page -> Controller : GET /api/reports/patient/history/{requestId}
+Controller -> Reports : getPatientReport(requestId)
+Reports -> Requests : findById(requestId)
+alt Request is unknown
+  Reports -> Audit : READ failure as PATIENT
+  Reports --> Controller : NotFoundException
+  Controller --> Page : 404
+else Request belongs to another patient
+  Reports -> Audit : READ failure as PATIENT
+  Reports --> Controller : ForbiddenOperationException
+  Controller --> Page : 403
+else Request belongs to the patient
+  opt Request status is PERFORMED or REPORTED
+    Reports -> Executions : getPerformedOnForPatient(requestId)
+    Executions --> Reports : actual date or empty
+  end
+  alt Request is not performed or the execution date is missing
+    Reports -> Audit : READ failure as PATIENT
+    Reports --> Controller : NotFoundException
+    Controller --> Page : 404
+  else Performed test with an execution date
+    Reports -> Versions : latest version with signedAt set
+    Reports -> Audit : READ report as PATIENT
+    alt Signed version found
+      Reports --> Controller : ReportDto
+      Controller --> Page : 200, patient-facing fields only
+    else No signed version
+      Reports --> Controller : empty
+      Controller --> Page : 204, report pending
+    end
+  end
+end
+@enduml
+
+@startuml cu-03-server-classes
+!pragma layout smetana
+title CU-03 - Patient test history (design classes)
+skinparam linetype polyline
+hide empty members
+
+package "radio-report" {
+  class PatientHistoryController <<web>> {
+    +history(from, to, testTypeCode): List<PatientTestDto>
+    +report(requestId): ResponseEntity<SignedReport>
+  }
+  interface IReportService <<api>> {
+    +getPatientHistory(filter: HistoryFilter): List<PatientTestDto>
+    +getPatientReport(requestId: long): Optional<ReportDto>
+  }
+  class ReportService <<application>>
+  interface ReportVersionRepository <<infrastructure>> {
+    +existsByRequestIdAndSignedAtIsNotNull(requestId): boolean
+    +findFirstByRequestIdAndSignedAtIsNotNullOrderByNumberDesc(requestId): Optional<ReportVersion>
+  }
+  class ReportVersion <<domain>>
+  class HistoryFilter <<api>>
+  class PatientTestDto <<api>>
+  class "PatientHistoryController.SignedReport" as SignedReport <<web>>
+}
+package "radio-request.api" {
+  interface IRequestService
+}
+package "radio-execution.api" {
+  interface IExecutionService
+}
+package "radio-audit.api" {
+  interface IAuditService
+}
+
+PatientHistoryController --> IReportService
+PatientHistoryController ..> SignedReport : signed-only projection
+IReportService ..> HistoryFilter
+IReportService ..> PatientTestDto
+ReportService ..|> IReportService
+ReportService --> IRequestService : session requests and ownership
+ReportService --> IExecutionService : actual performance date
+ReportService --> IAuditService : allowed and refused reads
+ReportService --> ReportVersionRepository
+ReportVersionRepository ..> ReportVersion
+note bottom of ReportVersionRepository
+  Only the repository methods used by CU-03 are shown.
+end note
+@enduml
