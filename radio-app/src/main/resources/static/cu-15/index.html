@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Waiting list · SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Waiting list</h1>
+        <p id="waiting-status" class="status" role="status" aria-live="polite">Loading the waiting list…</p>
+        <fieldset id="waiting-controls" hidden disabled>
+            <legend>Manage waiting requests</legend>
+            <button type="button" class="secondary" id="waiting-refresh">Refresh</button>
+            <section aria-labelledby="waiting-requests-heading">
+                <h2 id="waiting-requests-heading">Pending requests</h2>
+                <p id="waiting-empty" hidden>No requests are waiting for an appointment.</p>
+                <table id="waiting-table" hidden>
+                    <thead>
+                        <tr>
+                            <th scope="col">Request</th>
+                            <th scope="col">Patient ID</th>
+                            <th scope="col">Test type</th>
+                            <th scope="col">Priority</th>
+                            <th scope="col">Days waiting</th>
+                        </tr>
+                    </thead>
+                    <tbody id="waiting-rows"></tbody>
+                </table>
+                <form id="waiting-priority-form" hidden>
+                    <h3>Change priority</h3>
+                    <label for="waiting-request">Request</label>
+                    <select id="waiting-request" required></select>
+                    <label for="waiting-priority">New priority</label>
+                    <select id="waiting-priority" required></select>
+                    <label for="waiting-justification">Justification</label>
+                    <textarea id="waiting-justification" required></textarea>
+                    <button type="submit">Save priority</button>
+                </form>
+            </section>
+            <section aria-labelledby="waiting-proposals-heading">
+                <h2 id="waiting-proposals-heading">Freed slots</h2>
+                <p id="waiting-no-proposals" hidden>No suggestions for freed slots.</p>
+                <ul id="waiting-proposals"></ul>
+            </section>
+        </fieldset>
+    </main>
+    <script type="module" src="./cu-15.js"></script>
+</body>
+</html>
