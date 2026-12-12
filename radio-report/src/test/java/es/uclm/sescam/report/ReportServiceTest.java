@@ -16,6 +16,7 @@ import es.uclm.sescam.report.api.ReportStatus;
 import es.uclm.sescam.report.application.ReportService;
 import es.uclm.sescam.report.domain.ReportVersion;
 import es.uclm.sescam.report.infrastructure.ReportVersionRepository;
+import es.uclm.sescam.report.web.PatientHistoryController;
 import es.uclm.sescam.report.web.ReportController;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
@@ -82,7 +83,7 @@ class ReportServiceTest {
     @EnableMethodSecurity
     @EntityScan(basePackageClasses = ReportVersion.class)
     @EnableJpaRepositories(basePackageClasses = ReportVersionRepository.class)
-    @Import({ReportService.class, ReportController.class})
+    @Import({ReportService.class, ReportController.class, PatientHistoryController.class})
     static class TestApplication {
 
         @Bean
