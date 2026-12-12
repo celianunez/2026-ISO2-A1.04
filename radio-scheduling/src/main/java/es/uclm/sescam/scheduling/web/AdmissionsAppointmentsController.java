@@ -1,16 +1,23 @@
 package es.uclm.sescam.scheduling.web;
 
+import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.ChangeRequestDto;
+import es.uclm.sescam.scheduling.api.FreedSlotProposalDto;
+import es.uclm.sescam.scheduling.api.WaitingRequestDto;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,6 +47,28 @@ public class AdmissionsAppointmentsController {
     @GetMapping("/change-requests")
     public List<ChangeRequestDto> pendingChangeRequests() {
         return appointments.getPendingChangeRequests();
+    }
+
+    /** The waiting list ordered by priority, seniority and request id. */
+    @GetMapping("/waiting-list")
+    public List<WaitingRequestDto> waitingList() {
+        return appointments.getWaitingList();
+    }
+
+    /** The current proposals for slots freed by cancellations. */
+    @GetMapping("/waiting-list/proposals")
+    public List<FreedSlotProposalDto> freedSlotProposals() {
+        return appointments.getFreedSlotProposals();
+    }
+
+    /** Changes a waiting request's priority with a mandatory justification. */
+    @PutMapping("/waiting-list/{id}/priority")
+    public RequestDto changePriority(@PathVariable("id") long id, @RequestBody PriorityBody body) {
+        try {
+            return appointments.changePriority(id, body.priority(), body.justification());
+        } catch (OptimisticLockingFailureException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The request was updated concurrently", exception);
+        }
     }
 
     /** Rejects a change request with an answer for the patient. */
@@ -75,5 +104,9 @@ public class AdmissionsAppointmentsController {
 
     /** Body of a rejection. */
     public record AnswerBody(String answer) {
+    }
+
+    /** A configured priority code and the reason for the change. */
+    public record PriorityBody(String priority, String justification) {
     }
 }
