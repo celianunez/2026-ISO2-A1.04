@@ -14,7 +14,7 @@ import es.uclm.sescam.report.api.ReportDto;
 import es.uclm.sescam.report.api.ReportRejectedException;
 import es.uclm.sescam.report.api.ReportStatus;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -190,6 +190,8 @@ class ReportServiceContractTest {
                 .isInstanceOf(ForbiddenOperationException.class);
         assertThatThrownBy(() -> reports.sign(foreignId, 1, 1)).isInstanceOf(ForbiddenOperationException.class);
 
+        verify(requests, never()).findById(foreignId);
+
         long unknownId = 999;
         assertThatThrownBy(() -> reports.getReport(unknownId)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> reports.getVersions(unknownId)).isInstanceOf(NotFoundException.class);
@@ -210,8 +212,7 @@ class ReportServiceContractTest {
     }
 
     private void givenRequest(long id, RequestStatus status, String physicianId) {
-        when(requests.findById(id)).thenReturn(Optional.of(new RequestDto(id, PATIENT, "RX-THORAX",
-                "Fictitious reason", "Fictitious indication", "ROUTINE", status, physicianId,
-                Instant.parse("2026-12-01T08:00:00Z"))));
+        when(requests.findOwnership(id)).thenReturn(Optional.of(
+                new RequestOwnershipDto(id, PATIENT, physicianId, status)));
     }
 }

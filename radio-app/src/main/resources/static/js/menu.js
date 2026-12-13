@@ -24,6 +24,7 @@ export const MENU = Object.freeze([
     {path: 'cu-18/index.html', label: 'Roles and permissions', roles: ['ADMINISTRATOR']},
     {path: 'cu-19/index.html', label: 'Audit log', roles: ['ADMINISTRATOR']},
     {path: 'cu-21/index.html', label: 'HCE integration status', roles: ['ADMINISTRATOR']},
+    {path: 'cu-22/index.html', label: 'Global statistics', roles: ['ADMINISTRATOR']},
     {path: 'cu-23/index.html', label: 'Catalogue of test types', roles: ['ADMINISTRATOR']},
     {path: 'cu-24/index.html', label: 'RIS/PACS integration status', roles: ['ADMINISTRATOR']},
     {path: 'cu-26/index.html', label: 'Agenda and change requests', roles: ['ADMISSIONS']},
