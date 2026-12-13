@@ -5,6 +5,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.metrics.domain.ActiveSeries;
+import es.uclm.sescam.metrics.api.OperationalReportFilter;
+import es.uclm.sescam.metrics.domain.OperationalReportCalculator.Hours;
+import es.uclm.sescam.metrics.domain.OperationalReportCalculator.Schedule;
+import es.uclm.sescam.metrics.domain.OperationalReportCalculator.Slot;
 import es.uclm.sescam.metrics.domain.FollowUpDate;
 import es.uclm.sescam.metrics.domain.PerformedTest;
 import es.uclm.sescam.metrics.domain.PeriodBounds;
@@ -324,5 +328,48 @@ public class MetricsQueries {
             return utc.toLocalDateTime().toInstant(java.time.ZoneOffset.UTC);
         }
         return row.getObject(column, OffsetDateTime.class).toInstant();
+    }
+
+    /** Include inactive catalogue entries for historical reports. */
+    public boolean knownTestType(String code) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*) > 0 FROM test_type WHERE code = :code",
+                Map.of("code", code), Boolean.class));
+    }
+
+    public List<Slot> slots(PeriodBounds bounds, OperationalReportFilter filter) {
+        String sql = """
+                SELECT a.room_code, a.starts_at, a.ends_at, a.status
+                  FROM appointments a JOIN diagnostic_requests r ON r.id = a.request_id
+                 WHERE a.starts_at >= :start AND a.starts_at < :end
+                """;
+        var params = new MapSqlParameterSource("start", bounds.start()).addValue("end", bounds.end());
+        if (filter.testTypeCode().isPresent()) {
+            sql += " AND r.test_type_code = :type";
+            params.addValue("type", filter.testTypeCode().get());
+        }
+        if (filter.priority().isPresent()) {
+            sql += " AND r.priority = :priority";
+            params.addValue("priority", filter.priority().get());
+        }
+        return jdbc.query(sql, params, (row, index) -> new Slot(row.getString("room_code"),
+                row.getObject("starts_at", LocalDateTime.class), row.getObject("ends_at", LocalDateTime.class),
+                "CANCELLED".equals(row.getString("status"))));
+    }
+
+    /** Keep empty versions too, as they close the room from their effective date. */
+    public List<Schedule> schedules(PeriodBounds bounds) {
+        return jdbc.query("""
+                SELECT parameter_key, valid_from, parameter_value FROM system_parameter
+                 WHERE parameter_group = 'ROOM_SCHEDULE' AND valid_from <= :last
+                 ORDER BY valid_from, id
+                """, Map.of("last", bounds.to()), (row, index) -> {
+            try {
+                Hours[] hours = mapper.readValue(row.getString("parameter_value"), Hours[].class);
+                return new Schedule(row.getString("parameter_key"), row.getObject("valid_from", LocalDate.class),
+                        List.of(hours));
+            } catch (JsonProcessingException error) {
+                throw new IllegalStateException("Cannot read the configured room schedule", error);
+            }
+        });
     }
 }
