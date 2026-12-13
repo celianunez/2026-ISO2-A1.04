@@ -18,6 +18,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-catalogue
 - CU-05-S (#255): the clinical guides of a test type (`ICatalogueService.getGuides`) are now demo/seed content, without real medical content: demo guides for `RX-THORAX`, `US-ABD`, `CT-HEAD` and `MR-KNEE`, and an empty list for a known test type without guides, an unknown code or a malformed code. The endpoint `GET /api/catalogue/test-types/{code}/guides` is unchanged (D-65).
 
+### radio-report
+- Check request ownership before reporting operations without recording a full request read (D-67, #241).
+
 ### radio-request
 - `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
 - `IRequestService.findOwnership(requestId)`: the patient, physician and status of a request, not audited, for the access checks of other modules; `findById` audits a read by the patient of the request with the `PATIENT` role. `radio-image` checks the access with it, so a denied access no longer leaves a successful `READ` (D-67, #241).
