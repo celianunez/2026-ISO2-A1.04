@@ -20,7 +20,7 @@ import es.uclm.sescam.execution.infrastructure.ExecutionRepository;
 import es.uclm.sescam.execution.infrastructure.IncidentRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.IllegalStatusTransitionException;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestFilter;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
@@ -110,7 +110,7 @@ public class ExecutionService implements IExecutionService {
         // Locked until commit (D-50): a move or cancellation of CU-26 / CU-01 waits, or has committed and is seen here.
         AppointmentDto appointment = scheduling.findAppointmentForUpdate(appointmentId)
                 .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " was not found"));
-        RequestDto request = requests.findById(appointment.requestId())
+        RequestOwnershipDto request = requests.findOwnership(appointment.requestId())
                 .orElseThrow(() -> new NotFoundException("Request " + appointment.requestId() + " was not found"));
         requireOwner(physician, request, CREATE, resource(request, "execution"));
 
@@ -156,7 +156,7 @@ public class ExecutionService implements IExecutionService {
         UserRef physician = physician();
         Execution execution = executions.findById(executionId)
                 .orElseThrow(() -> new NotFoundException("Execution " + executionId + " was not found"));
-        RequestDto request = requests.findById(execution.getRequestId())
+        RequestOwnershipDto request = requests.findOwnership(execution.getRequestId())
                 .orElseThrow(() -> new NotFoundException("Execution " + executionId + " was not found"));
         requireOwner(physician, request, CREATE, resource(request, "execution/" + executionId + "/incident"));
         validate(data, hospitalNow());
@@ -172,7 +172,7 @@ public class ExecutionService implements IExecutionService {
     @Transactional(readOnly = true)
     public Optional<ExecutionDto> getExecution(long requestId) {
         UserRef physician = physician();
-        RequestDto request = requests.findById(requestId)
+        RequestOwnershipDto request = requests.findOwnership(requestId)
                 .orElseThrow(() -> new NotFoundException("Request " + requestId + " was not found"));
         requireOwner(physician, request, READ, resource(request, "execution"));
         Optional<Execution> execution = executions.findFirstByRequestIdOrderByIdDesc(requestId);
@@ -193,7 +193,7 @@ public class ExecutionService implements IExecutionService {
         }
         String id = CurrentUser.requireUserId();
         UserRef patient = new UserRef(id, id, Role.PATIENT);
-        RequestDto request = requests.findById(requestId)
+        RequestOwnershipDto request = requests.findOwnership(requestId)
                 .orElseThrow(() -> new NotFoundException("Request " + requestId + " was not found"));
         if (!id.equals(request.patientId())) {
             audit.record(patient, READ, resource(request, "execution"), AuditResult.FAILURE);
@@ -204,7 +204,7 @@ public class ExecutionService implements IExecutionService {
         return execution.map(found -> found.getActualStart().toLocalDate());
     }
 
-    private void requireOwner(UserRef physician, RequestDto request, String action, String resource) {
+    private void requireOwner(UserRef physician, RequestOwnershipDto request, String action, String resource) {
         if (!physician.id().equals(request.physicianId())) {
             audit.record(physician, action, resource, AuditResult.FAILURE);
             throw new ForbiddenOperationException("This request belongs to another physician");
@@ -281,7 +281,7 @@ public class ExecutionService implements IExecutionService {
     }
 
     /** {@code patient/<id>/request/<id>/<tail>}, or {@code request/<id>/<tail>} if that would be too long (D-37). */
-    static String resource(RequestDto request, String tail) {
+    private static String resource(RequestOwnershipDto request, String tail) {
         String suffix = "request/" + request.id() + "/" + tail;
         String path = "patient/" + request.patientId() + "/" + suffix;
         return path.length() <= IAuditService.MAX_RESOURCE_LENGTH ? path : suffix;

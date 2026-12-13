@@ -16,7 +16,7 @@ import es.uclm.sescam.execution.infrastructure.IncidentRepository;
 import es.uclm.sescam.notification.api.INotificationService;
 import es.uclm.sescam.patient.api.IPatientService;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
 import es.uclm.sescam.scheduling.application.AdmissionsAppointmentService;
@@ -172,9 +172,8 @@ class ExecutionRescheduleIT {
         appointmentId = appointments.saveAndFlush(Appointment.book(REQUEST_ID, PATIENT, "RX-THORAX",
                 new Slot("RX-1", SLOT_START, SLOT_START.plusMinutes(15)), Instant.parse("2026-12-01T08:00:00Z")))
                 .getId();
-        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(new RequestDto(REQUEST_ID, PATIENT, "RX-THORAX",
-                "Persistent cough", "Rule out pneumonia", "ROUTINE", RequestStatus.SCHEDULED, PHYSICIAN,
-                Instant.parse("2026-12-01T08:00:00Z"))));
+        when(requests.findOwnership(REQUEST_ID)).thenReturn(Optional.of(
+                new RequestOwnershipDto(REQUEST_ID, PATIENT, PHYSICIAN, RequestStatus.SCHEDULED)));
         when(configuration.getAppointmentPolicy()).thenReturn(new AppointmentPolicyDto(1, 60, 24));
         when(configuration.getRoomSchedule(eq("RX-1"), any())).thenReturn(Arrays.stream(DayOfWeek.values())
                 .map(day -> new OpeningHoursDto(day, LocalTime.of(8, 0), LocalTime.of(20, 0))).toList());
