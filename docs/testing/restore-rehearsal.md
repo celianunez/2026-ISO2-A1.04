@@ -27,10 +27,14 @@ and PACS. Keep the application bound to localhost. The application opens
    **Linux and macOS (Bash)**
 
    ```bash
-   jar='/absolute/path/to/the-built-radio-app.jar'
-   rehearsal_dir=$(mktemp -d "${TMPDIR:-/tmp}/sescam-restore.XXXXXX")
-   cd "$rehearsal_dir" || exit 1
-   java -jar "$jar" --spring.profiles.active=demo --server.address=127.0.0.1 --server.port=18767
+   start_rehearsal() {
+     jar='/absolute/path/to/the-built-radio-app.jar'
+     rehearsal_dir=$(mktemp -d "${TMPDIR:-/tmp}/sescam-restore.XXXXXX") || return 1
+     cd "$rehearsal_dir" || return 1
+     printf 'Rehearsal directory: %s\n' "$rehearsal_dir"
+     java -jar "$jar" --spring.profiles.active=demo --server.address=127.0.0.1 --server.port=18767
+   }
+   start_rehearsal
    ```
 
 3. Use Admissions to register a fictitious patient, a demo physician to
@@ -122,14 +126,18 @@ Set-Content -LiteralPath 'offset-seconds.txt' -Value $seconds -Encoding ascii
 **Linux and macOS (Bash)**
 
 ```bash
-after_end='2026-12-15T10:15:00+0100'
-if [ "$(uname -s)" = Darwin ]; then
-  target_epoch=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "$after_end" '+%s') || exit 1
-else
-  target_epoch=$(date -d "$after_end" '+%s') || exit 1
-fi
-printf '%s\n' "$((target_epoch - $(date '+%s')))" > offset-seconds.tmp
-mv offset-seconds.tmp offset-seconds.txt
+set_rehearsal_offset() {
+  after_end='2026-12-15T10:15:00+0100'
+  if [ "$(uname -s)" = Darwin ]; then
+    target_epoch=$(date -j -f '%Y-%m-%dT%H:%M:%S%z' "$after_end" '+%s') || return 1
+  else
+    target_epoch=$(date -d "$after_end" '+%s') || return 1
+  fi
+  now_epoch=$(date '+%s') || return 1
+  printf '%s\n' "$((target_epoch - now_epoch))" > offset-seconds.tmp || return 1
+  mv offset-seconds.tmp offset-seconds.txt
+}
+set_rehearsal_offset
 ```
 
 Use the same clock fixture and offset for the loss and restore restarts. The
@@ -151,7 +159,8 @@ before continuing.
    use `cfg-iter06-candidate` and record the SHA of `release/0.7.0-beta.1`.
    Set the configuration, version and commit in the example to the values for the
    build you are rehearsing. Run the backup, quarantine and restore blocks in the
-   same terminal so their variables stay available.
+   same terminal so their variables stay available. If a step reports an error,
+   fix it before running the next step.
 
    **Windows (PowerShell)**
 
@@ -181,36 +190,37 @@ before continuing.
    **Linux and macOS (Bash)**
 
    ```bash
-   configuration='cfg-iter05'
-   version='v0.6.0'
-   commit='cdb8afe029bcb7ee7aa0adf6a7eba0c22b0fffb9'
-   rehearsal_dir=$(pwd -P)
-   backup_root="$HOME/sescam-configuration-backups"
-   run=$(date '+%Y%m%d-%H%M%S')
-   umask 077
-   mkdir -p "$backup_root/$configuration" || exit 1
-   backup_dir="$backup_root/$configuration/$run"
-   mkdir "$backup_dir" || exit 1
-   db="$rehearsal_dir/data/radio.mv.db"
-   backup="$backup_dir/radio.mv.db"
+   backup_rehearsal_db() {
+     configuration='cfg-iter05'
+     version='v0.6.0'
+     commit='cdb8afe029bcb7ee7aa0adf6a7eba0c22b0fffb9'
+     rehearsal_dir=$(pwd -P)
+     backup_root="$HOME/sescam-configuration-backups"
+     run=$(date '+%Y%m%d-%H%M%S') || return 1
+     backup_dir="$backup_root/$configuration/$run"
+     (umask 077; mkdir -p "$backup_root/$configuration" && mkdir "$backup_dir") || return 1
+     db="$rehearsal_dir/data/radio.mv.db"
+     backup="$backup_dir/radio.mv.db"
 
-   sha256() {
-     if command -v sha256sum >/dev/null 2>&1; then
-       sha256sum "$1" | awk '{print $1}'
-     else
-       shasum -a 256 "$1" | awk '{print $1}'
+     sha256() {
+       if command -v sha256sum >/dev/null 2>&1; then
+         sha256sum "$1" | awk '{print $1}'
+       else
+         shasum -a 256 "$1" | awk '{print $1}'
+       fi
+     }
+
+     cp "$db" "$backup" || return 1
+     digest=$(sha256 "$backup")
+     if [ -z "$digest" ] || [ "$(sha256 "$db")" != "$digest" ]; then
+       echo 'Backup checksum mismatch' >&2
+       return 1
      fi
+     printf '%s\n' "$digest" > "$backup_dir/sha256.txt" || return 1
+     printf 'configuration=%s\nversion=%s\ncommit=%s\ndate=%s\n' \
+       "$configuration" "$version" "$commit" "$(date '+%Y-%m-%dT%H:%M:%S%z')" > "$backup_dir/manifest.txt"
    }
-
-   cp "$db" "$backup" || exit 1
-   digest=$(sha256 "$backup")
-   if [ -z "$digest" ] || [ "$(sha256 "$db")" != "$digest" ]; then
-     echo 'Backup checksum mismatch' >&2
-     exit 1
-   fi
-   printf '%s\n' "$digest" > "$backup_dir/sha256.txt"
-   printf 'configuration=%s\nversion=%s\ncommit=%s\ndate=%s\n' \
-     "$configuration" "$version" "$commit" "$(date '+%Y-%m-%dT%H:%M:%S%z')" > "$backup_dir/manifest.txt"
+   backup_rehearsal_db
    ```
 
 2. Simulate loss by moving only the rehearsal database to a different name.
@@ -230,10 +240,13 @@ before continuing.
    **Linux and macOS (Bash)**
 
    ```bash
-   quarantine="$rehearsal_dir/quarantine-$run.mv.db"
-   mv "$db" "$quarantine"
-   # After the optional empty boot, use a fresh name for that database:
-   # mv "$db" "$rehearsal_dir/quarantine-empty-$run.mv.db"
+   quarantine_rehearsal_db() {
+     quarantine="$rehearsal_dir/quarantine-$run.mv.db"
+     mv "$db" "$quarantine" || return 1
+     # After the optional empty boot, use a fresh name for that database:
+     # mv "$db" "$rehearsal_dir/quarantine-empty-$run.mv.db"
+   }
+   quarantine_rehearsal_db
    ```
 
 3. With the application stopped, restore the saved copy to the original path.
@@ -257,16 +270,19 @@ before continuing.
    **Linux and macOS (Bash)**
 
    ```bash
-   if [ -e "$db" ]; then
-     echo 'Move the rehearsal database aside first' >&2
-     exit 1
-   fi
-   cp "$backup" "$db" || exit 1
-   digest=$(cat "$backup_dir/sha256.txt")
-   if [ -z "$digest" ] || [ "$(sha256 "$db")" != "$digest" ]; then
-     echo 'Restored copy checksum mismatch' >&2
-     exit 1
-   fi
+   restore_rehearsal_db() {
+     if [ -e "$db" ]; then
+       echo 'Move the rehearsal database aside first' >&2
+       return 1
+     fi
+     cp "$backup" "$db" || return 1
+     digest=$(cat "$backup_dir/sha256.txt") || return 1
+     if [ -z "$digest" ] || [ "$(sha256 "$db")" != "$digest" ]; then
+       echo 'Restored copy checksum mismatch' >&2
+       return 1
+     fi
+   }
+   restore_rehearsal_db
    ```
 
 4. Start the jar for the matching tag or commit from the same directory. Check
@@ -276,9 +292,8 @@ before continuing.
    verification are expected. Record the duration from restoring the file to the
    last successful check. Record the date, configuration, commit, checks,
    result, duration and any test clock use in
-   [#266](https://github.com/celianunez/2026-ISO2-A1.04/issues/266). Add the Beta
-   result to the Beta release issue as well, and link it from the
-   [gate #267](https://github.com/celianunez/2026-ISO2-A1.04/issues/267).
+   [#266](https://github.com/celianunez/2026-ISO2-A1.04/issues/266). Post the Beta
+   result in the [gate #267](https://github.com/celianunez/2026-ISO2-A1.04/issues/267).
 
 If the page loads but login or another write returns 500, check the server log
 for H2's read-only error. Confirm that the account running Java can write the
