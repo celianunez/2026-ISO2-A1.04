@@ -3,6 +3,7 @@ package es.uclm.sescam.metrics.infrastructure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import es.uclm.sescam.metrics.domain.ActiveSeries;
 import es.uclm.sescam.metrics.domain.FollowUpDate;
 import es.uclm.sescam.metrics.domain.PerformedTest;
 import es.uclm.sescam.metrics.domain.PeriodBounds;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -52,12 +54,24 @@ public class MetricsQueries {
                                        OR (f.actual_start = e.actual_start AND f.id < e.id)))
             """;
 
+    /** The planned dates whose request has been created (one occurrence each), with their first execution. */
     private static final String FOLLOW_UP_DATES = """
             SELECT o.planned_date,
                    (SELECT MIN(e.actual_start) FROM executions e WHERE e.request_id = o.request_id) AS performed_at
               FROM follow_up_occurrences o
               JOIN follow_up_series s ON s.id = o.series_id
              WHERE s.physician_id = :physician AND o.planned_date >= :from AND o.planned_date <= :to
+            """;
+
+    /**
+     * The active series of a physician, with their recurrence: their dates still without a request are computed from it
+     * ({@link ActiveSeries}). A suspended series has no more planned dates (A1 of CU-07), and a finished one has every
+     * date generated.
+     */
+    private static final String ACTIVE_SERIES = """
+            SELECT anchor_date, anchor_index, recurrence, generated_count, repetitions, end_date
+              FROM follow_up_series
+             WHERE physician_id = :physician AND status = 'ACTIVE'
             """;
 
     private static final String PRIORITY_LEVELS = """
@@ -102,8 +116,10 @@ public class MetricsQueries {
     }
 
     /**
-     * Returns the planned dates of the follow-up series of a physician that fall in the period, with the actual start
-     * of the first execution of their requests.
+     * Returns the planned dates of the follow-up series of a physician that fall in the period: the ones whose request
+     * has been created, with the actual start of its first execution, and the dates of the active series whose request
+     * has not been created yet (D-60), which have no execution. The dates of a suspended series that were never
+     * generated are not planned any more, so they are not returned.
      *
      * @param bounds      the period
      * @param physicianId the physician who ordered the series
@@ -114,9 +130,21 @@ public class MetricsQueries {
                 .addValue("physician", physicianId)
                 .addValue("from", bounds.from())
                 .addValue("to", bounds.to());
-        return jdbc.query(FOLLOW_UP_DATES, parameters, (row, number) -> new FollowUpDate(
-                row.getObject("planned_date", LocalDate.class),
-                Optional.ofNullable(row.getObject("performed_at", LocalDateTime.class))));
+        List<FollowUpDate> dates = new ArrayList<>(jdbc.query(FOLLOW_UP_DATES, parameters,
+                (row, number) -> new FollowUpDate(row.getObject("planned_date", LocalDate.class),
+                        Optional.ofNullable(row.getObject("performed_at", LocalDateTime.class)))));
+        List<ActiveSeries> active = jdbc.query(ACTIVE_SERIES, parameters, (row, number) -> new ActiveSeries(
+                row.getObject("anchor_date", LocalDate.class),
+                row.getInt("anchor_index"),
+                Period.parse(row.getString("recurrence")),
+                row.getInt("generated_count"),
+                Optional.ofNullable(row.getObject("repetitions", Integer.class)),
+                Optional.ofNullable(row.getObject("end_date", LocalDate.class))));
+        for (ActiveSeries series : active) {
+            series.datesNotGenerated(bounds.from(), bounds.to())
+                    .forEach(date -> dates.add(new FollowUpDate(date, Optional.empty())));
+        }
+        return dates;
     }
 
     /**

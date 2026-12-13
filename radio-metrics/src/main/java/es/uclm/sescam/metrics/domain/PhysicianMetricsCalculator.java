@@ -27,11 +27,13 @@ import java.util.TreeSet;
  *       no test; the codes that are no longer configured follow, alphabetically.</li>
  *   <li><b>Resource use:</b> the same requests, counted by the room or equipment of the execution and the modality of
  *       the test type; most used first.</li>
- *   <li><b>Follow-up compliance:</b> the planned dates of the period. A date is <i>on time</i> if its request was
- *       performed no later than {@link #ON_TIME_TOLERANCE_DAYS} days after it (the timer of CU-07 creates the
- *       request on the planned date, so it can never be performed before). A date is <i>due</i> if it is on time or
- *       its tolerance has already passed; a date still inside its tolerance and not performed is not counted
- *       yet.</li>
+ *   <li><b>Follow-up compliance:</b> the planned dates of the period, whether their request has been created or
+ *       not (an active series whose date the timer has not generated yet, D-60); the dates a suspended series never
+ *       generated are not planned any more. A date is <i>on time</i> if its request was performed no later than
+ *       {@link #ON_TIME_TOLERANCE_DAYS} days after it (the timer of CU-07 creates the request on the planned date,
+ *       so it can never be performed before). A date is <i>due</i> if it is on time or its tolerance has already
+ *       passed, so a date without a request counts as late once its tolerance is over; a date still inside its
+ *       tolerance and not performed is not counted yet.</li>
  * </ul>
  *
  * <p>Averages and percentages are rounded to two decimals, half up.
@@ -52,7 +54,7 @@ public final class PhysicianMetricsCalculator {
      * @param bounds    the period
      * @param levels    the configured priority levels
      * @param performed the requests of the physician performed in the period
-     * @param followUps the planned dates of the series of the physician that fall in the period
+     * @param followUps the planned dates of the series of the physician that fall in the period, generated or not
      * @param today     today in the hospital
      * @return the metrics; empty figures when there is no data (A1)
      */

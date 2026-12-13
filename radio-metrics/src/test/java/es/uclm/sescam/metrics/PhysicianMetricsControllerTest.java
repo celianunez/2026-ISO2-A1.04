@@ -207,4 +207,43 @@ class PhysicianMetricsControllerTest extends MetricsTestSupport {
         assertThat(entries.get(0).action()).isEqualTo("READ");
         assertThat(entries.get(0).resource()).isEqualTo(resource);
     }
+
+    @Test
+    @WithMockUser(username = PHYSICIAN, roles = "PHYSICIAN")
+    @DisplayName("8: a planned date the timer has not generated counts as late once its 7 days are over (D-60)")
+    void aDateWithoutItsRequestCountsAsLate() throws Exception {
+        // 02/11 generated and performed on 04/11 (on time); 09/11 never generated (for example, the patient is
+        // inactive) and its 7 days ended on 16/11: due and late. Today is 12/12.
+        series(3, PHYSICIAN, "ACTIVE", "P1W", LocalDate.of(2026, 11, 2), 1, 2);
+        request(301, PHYSICIAN, "ROUTINE", RX, at(11, 2, 0));
+        plannedDate(3, LocalDate.of(2026, 11, 2), 301);
+        execution(301, at(11, 4, 9), "RX-1");
+        // 07/12 not generated yet, but its 7 days end on 14/12: not counted yet.
+        series(4, PHYSICIAN, "ACTIVE", "P1W", LocalDate.of(2026, 12, 7), 0, 1);
+        // An overdue date of another physician never counts (D-47).
+        series(5, OTHER_PHYSICIAN, "ACTIVE", "P1W", LocalDate.of(2026, 11, 2), 0, 1);
+
+        metrics("2026-11-01", "2026-12-10")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followUps.dueDates").value(2))
+                .andExpect(jsonPath("$.followUps.performedOnTime").value(1))
+                .andExpect(jsonPath("$.followUps.onTimePercentage").value(50.0));
+    }
+
+    @Test
+    @WithMockUser(username = PHYSICIAN, roles = "PHYSICIAN")
+    @DisplayName("8: the dates a suspended series never generated are not planned any more (A1 of CU-07)")
+    void aSuspendedSeriesHasNoMoreDates() throws Exception {
+        // 02/11 generated and performed on time; the series was then suspended, so 09/11 and 16/11 never come.
+        series(3, PHYSICIAN, "SUSPENDED", "P1W", LocalDate.of(2026, 11, 2), 1, 3);
+        request(301, PHYSICIAN, "ROUTINE", RX, at(11, 2, 0));
+        plannedDate(3, LocalDate.of(2026, 11, 2), 301);
+        execution(301, at(11, 4, 9), "RX-1");
+
+        metrics("2026-11-01", "2026-11-30")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followUps.dueDates").value(1))
+                .andExpect(jsonPath("$.followUps.performedOnTime").value(1))
+                .andExpect(jsonPath("$.followUps.onTimePercentage").value(100.0));
+    }
 }

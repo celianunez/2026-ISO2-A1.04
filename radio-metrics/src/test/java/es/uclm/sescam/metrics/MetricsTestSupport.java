@@ -69,8 +69,25 @@ public abstract class MetricsTestSupport {
                 + "VALUES (?, ?, ?, ?)", requestId, nextAppointment++, actualStart, room);
     }
 
+    /** Writes a finished series: every date has its request, written with {@link #plannedDate}. */
     protected void series(long id, String physician) {
-        jdbc.update("INSERT INTO follow_up_series (id, physician_id) VALUES (?, ?)", id, physician);
+        series(id, physician, "FINISHED", "P1W", LocalDate.of(2026, 12, 1), 0, 0);
+    }
+
+    /**
+     * Writes a series of CU-07 with its recurrence.
+     *
+     * @param status      {@code ACTIVE}, {@code SUSPENDED} or {@code FINISHED}
+     * @param interval    ISO-8601 period between two dates, such as {@code P1W}
+     * @param firstDate   first planned date
+     * @param generated   number of dates whose request has been created
+     * @param repetitions number of dates of the series
+     */
+    protected void series(long id, String physician, String status, String interval, LocalDate firstDate,
+            int generated, int repetitions) {
+        jdbc.update("INSERT INTO follow_up_series (id, physician_id, status, recurrence, anchor_date, anchor_index, "
+                + "generated_count, repetitions) VALUES (?, ?, ?, ?, ?, 0, ?, ?)", id, physician, status, interval,
+                firstDate, generated, repetitions);
     }
 
     protected void plannedDate(long seriesId, LocalDate date, long requestId) {

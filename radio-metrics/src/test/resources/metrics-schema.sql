@@ -31,8 +31,15 @@ CREATE TABLE test_type (
 );
 
 CREATE TABLE follow_up_series (
-    id           BIGINT PRIMARY KEY,
-    physician_id VARCHAR(192) NOT NULL
+    id              BIGINT PRIMARY KEY,
+    physician_id    VARCHAR(192) NOT NULL,
+    status          VARCHAR(16)  NOT NULL,
+    recurrence      VARCHAR(32)  NOT NULL,
+    anchor_date     DATE         NOT NULL,
+    anchor_index    INTEGER      NOT NULL,
+    generated_count INTEGER      NOT NULL,
+    repetitions     INTEGER,
+    end_date        DATE
 );
 
 CREATE TABLE follow_up_occurrences (
