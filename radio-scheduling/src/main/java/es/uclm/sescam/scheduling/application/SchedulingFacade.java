@@ -3,6 +3,7 @@ package es.uclm.sescam.scheduling.application;
 import es.uclm.sescam.common.api.CurrentUser;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
+import es.uclm.sescam.scheduling.api.AppointmentOwnershipDto;
 import es.uclm.sescam.scheduling.api.ChangeRequestDto;
 import es.uclm.sescam.scheduling.api.FreedSlotProposalDto;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
@@ -133,6 +134,19 @@ public class SchedulingFacade implements ISchedulingService {
     @Override
     public Optional<AppointmentDto> findAppointmentForUpdate(long appointmentId) {
         return lookups.findForUpdate(appointmentId);
+    }
+
+    /** Read-only, for other modules under their own authorization (D-69); no {@code @PreAuthorize} on purpose. */
+    @Override
+    public Optional<AppointmentOwnershipDto> findAppointmentOwnership(long appointmentId) {
+        return lookups.findOwnership(appointmentId);
+    }
+
+    /** Read-only, for the patient that owns the appointments; the owner is checked inside (D-69). */
+    @Override
+    @PreAuthorize("hasRole('PATIENT')")
+    public List<AppointmentDto> getPatientAppointmentsInAnyStatus(String patientId) {
+        return patients.getPatientAppointmentsInAnyStatus(patientId);
     }
 
     @Override

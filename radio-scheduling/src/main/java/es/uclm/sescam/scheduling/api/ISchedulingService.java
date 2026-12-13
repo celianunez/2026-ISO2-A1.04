@@ -220,6 +220,37 @@ public interface ISchedulingService {
      */
     Optional<AppointmentDto> findAppointmentForUpdate(long appointmentId);
 
+    /**
+     * Finds who an appointment belongs to, to check an access before reading it (D-69, as D-67 for the requests). It
+     * returns no clinical data (not the test type, the room nor the slot) and is not audited: the caller records the
+     * access it allows or denies. A module that checks the patient of an appointment calls this first and
+     * {@link #findAppointmentById(long)} only once the access is allowed, so a denied access never leaves a successful
+     * {@code READ} of another patient's appointment (D-10).
+     *
+     * <p>Read-only and not exposed over REST, with the same authorization rules as
+     * {@link #findCurrentAppointmentByRequestId(long)}: the caller checks its own permissions.
+     *
+     * @param appointmentId identifier of the appointment
+     * @return the identifier, patient and status of the appointment, or empty if no appointment has that id
+     */
+    Optional<AppointmentOwnershipDto> findAppointmentOwnership(long appointmentId);
+
+    /**
+     * Returns every appointment of a patient, in any status: the past ones, the future ones and the cancelled ones,
+     * newest first (D-69). {@link #getPatientAppointments(String)} returns only the future ones that are not cancelled,
+     * which is the agenda of the patient (CU-01); this one is the complete list, for the patient to choose the
+     * appointment an incident is about (CU-04, D-64).
+     *
+     * <p>A patient only reads their own appointments: {@code patientId} must be their user id (D-44). Every
+     * appointment returned is audited as a {@code READ} (D-10), as in {@link #getPatientAppointments(String)}.
+     *
+     * @param patientId identifier of the patient (health card number, CU-12)
+     * @return the appointments of the patient, or an empty list if they have none
+     * @throws es.uclm.sescam.common.api.ForbiddenOperationException if a patient asks for the appointments of another
+     *                                                                patient
+     */
+    List<AppointmentDto> getPatientAppointmentsInAnyStatus(String patientId);
+
     // ----- Iteration 5 contracts (#194). Default methods until their use case implements them in SchedulingFacade. ---
 
     /**
