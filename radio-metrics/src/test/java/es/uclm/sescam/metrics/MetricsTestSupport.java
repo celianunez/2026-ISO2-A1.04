@@ -69,6 +69,30 @@ public abstract class MetricsTestSupport {
                 + "VALUES (?, ?, ?, ?)", requestId, nextAppointment++, actualStart, room);
     }
 
+    /**
+     * Writes an appointment of a request.
+     *
+     * @param bookedAt when it was booked, local time of the hospital
+     */
+    protected void appointment(long requestId, String testType, LocalDateTime bookedAt) {
+        jdbc.update("INSERT INTO appointments (version, request_id, patient_id, test_type_code, room_code, starts_at,"
+                + " ends_at, booked_at, status) VALUES (0, ?, ?, ?, 'ROOM-1', ?, ?, ?, 'BOOKED')", requestId,
+                PATIENT, testType, bookedAt.plusDays(1), bookedAt.plusDays(1).plusMinutes(15),
+                bookedAt.atZone(PeriodBounds.HOSPITAL_ZONE).toOffsetDateTime());
+    }
+
+    /**
+     * Writes an entry of the audit log (CU-19) with a fixed timestamp, for the active users of CU-22 (D-66).
+     *
+     * @param occurredAt local time of the hospital
+     * @param role       role of the action, or {@code null} when nobody was authenticated
+     */
+    protected void auditEntry(LocalDateTime occurredAt, String userId, String role, String action, String result) {
+        jdbc.update("INSERT INTO audit_entry (occurred_at, user_id, user_role, action, resource, result)"
+                        + " VALUES (?, ?, ?, ?, 'test/resource', ?)",
+                occurredAt.atZone(PeriodBounds.HOSPITAL_ZONE).toOffsetDateTime(), userId, role, action, result);
+    }
+
     /** Writes a finished series: every date has its request, written with {@link #plannedDate}. */
     protected void series(long id, String physician) {
         series(id, physician, "FINISHED", "P1W", LocalDate.of(2026, 12, 1), 0, 0);
