@@ -13,6 +13,7 @@ import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentChangeRejectedException;
+import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.AppointmentStatus;
 import es.uclm.sescam.scheduling.api.ChangeRequestStatus;
 import es.uclm.sescam.scheduling.application.PatientAppointmentService;
@@ -36,6 +37,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -48,10 +52,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -100,6 +107,7 @@ class PatientAppointmentsTest {
     @Autowired private MockMvc mvc;
     @Autowired private AppointmentRepository appointments;
     @Autowired private AppointmentChangeRequestRepository changes;
+    @Autowired private PatientAppointmentService patientService;
     @MockitoBean private IAuditService audit;
     @MockitoBean private IConfigurationService configuration;
     @MockitoBean private IRequestService requests;
@@ -284,6 +292,41 @@ class PatientAppointmentsTest {
                 .isEqualTo(AppointmentStatus.BOOKED);
         verifyNoInteractions(audit, requests);
         assertThat(database.queryForObject("select count(*) from notification", Long.class)).isZero();
+    }
+
+    @Test
+    void theCompleteListOffersThePastFutureAndCancelledAppointmentsAndAuditsThem() {
+        Appointment past = book(PATIENT, -1);
+        Appointment future = book(PATIENT, 48);
+        Appointment cancelled = book(PATIENT, 25);
+        cancelled.cancel();
+        appointments.saveAndFlush(cancelled);
+        Appointment foreign = book(OTHER, 24);
+        signInAsPatient();
+
+        List<AppointmentDto> found = patientService.getPatientAppointmentsInAnyStatus(PATIENT);
+
+        assertThat(found).extracting(AppointmentDto::id).containsExactlyInAnyOrder(past.getId(), future.getId(),
+                cancelled.getId());
+        assertThat(found).extracting(AppointmentDto::status).contains(AppointmentStatus.CANCELLED);
+        verify(audit).record(ACTOR, "READ", resource(past));
+        verify(audit).record(ACTOR, "READ", resource(future));
+        verify(audit).record(ACTOR, "READ", resource(cancelled));
+        verify(audit, never()).record(any(UserRef.class), eq("READ"), eq("patient/" + OTHER + "/appointment/"
+                + foreign.getId()));
+    }
+
+    @Test
+    void theCompleteListDeniesTheAppointmentsOfAnotherPatient() {
+        signInAsPatient();
+
+        assertThatThrownBy(() -> patientService.getPatientAppointmentsInAnyStatus(OTHER))
+                .isInstanceOf(ForbiddenOperationException.class);
+    }
+
+    private void signInAsPatient() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(PATIENT, "n/a",
+                AuthorityUtils.createAuthorityList("ROLE_PATIENT")));
     }
 
     @Test

@@ -121,4 +121,21 @@ class AppointmentLookupServiceTest {
         verify(appointments, never()).findById(anyLong());
         verify(audit).record(null, "READ", "patient/DEMO-PATIENT-001/appointment/17");
     }
+
+    @Test
+    @DisplayName("D-69: the ownership lookup returns the patient and the status and audits nothing")
+    void findsTheOwnerOfAnAppointmentWithoutAuditing() {
+        Appointment cancelled = appointment(17L, AppointmentStatus.CANCELLED);
+        when(appointments.findById(17L)).thenReturn(Optional.of(cancelled));
+        when(appointments.findById(99L)).thenReturn(Optional.empty());
+
+        assertThat(lookups.findOwnership(17L)).hasValueSatisfying(ownership -> {
+            assertThat(ownership.id()).isEqualTo(17L);
+            assertThat(ownership.patientId()).isEqualTo("DEMO-PATIENT-001");
+            assertThat(ownership.status()).isEqualTo(AppointmentStatus.CANCELLED);
+        });
+        assertThat(lookups.findOwnership(99L)).isEmpty();
+        // The caller audits the access it allows or denies, so this lookup leaves no entry of its own (D-10, D-69).
+        verify(audit, never()).record(any(), anyString(), anyString());
+    }
 }
