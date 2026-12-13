@@ -5,6 +5,7 @@ import es.uclm.sescam.common.api.CurrentUser;
 import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
+import es.uclm.sescam.scheduling.api.AppointmentOwnershipDto;
 import es.uclm.sescam.scheduling.api.AppointmentStatus;
 import es.uclm.sescam.scheduling.api.SlotDto;
 import es.uclm.sescam.scheduling.domain.Appointment;
@@ -60,6 +61,17 @@ public class AppointmentLookupService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<AppointmentDto> findForUpdate(long appointmentId) {
         return appointments.findForUpdate(appointmentId).map(this::audited);
+    }
+
+    /**
+     * The owner of an appointment, without clinical data and without auditing (D-69, as D-67 for the requests): the
+     * caller checks the access and records it, so a denied access leaves no successful read of another patient's
+     * appointment in the log.
+     */
+    public Optional<AppointmentOwnershipDto> findOwnership(long appointmentId) {
+        return appointments.findById(appointmentId)
+                .map(appointment -> new AppointmentOwnershipDto(appointment.getId(), appointment.getPatientId(),
+                        appointment.getStatus()));
     }
 
     private AppointmentDto audited(Appointment appointment) {

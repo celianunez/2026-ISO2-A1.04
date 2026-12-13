@@ -16,6 +16,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - CU-22-S (#264): `globalStatistics` counts, for a period of at most 366 days, the active users (distinct user ids with an audit entry recorded with a role, successful or failed; `anonymous` and the `system` timer excluded, D-66), the requests prescribed, the appointments booked and the tests performed, with the breakdown by test type and by role; totals are the sums of the breakdown (A1). `exportGlobalStatistics` returns the same figures as a CSV in long format (UTF-8, one header row) through `GET /api/metrics/global/export`, and `GET /api/metrics/global` returns the JSON; administrators only, every read audited (D-10) with the resource `metrics/global/<from>/<to>` for the consultation and `metrics/global/export/<from>/<to>` for the download.
 - CU-11-S (#258): the metrics engine. `MetricsQueries` holds the shared read-only `SELECT`s (performed requests with their first execution, follow-up dates, priority levels in force) and `MetricsService` implements `physicianMetrics` for the physician of the session (D-47): average wait from prescription to performance by priority level, tests by room or equipment and modality, and follow-up dates performed on time (up to 7 days after the planned date; a date of an active series that the timer has not generated yet counts as late once its 7 days are over, D-60, and the dates a suspended series never generated do not count). A period is checked by `PeriodBounds` (both days included, Europe/Madrid, at most 366 days, 400 on the field). Each consultation is audited (`READ`, `metrics/physician/<from>/<to>`). The other four operations already check their role and wait for CU-16-S and CU-22-S. Endpoint `GET /api/metrics/physician?from=&to=` (by default the last 30 days).
 
+### radio-scheduling
+- `ISchedulingService` adds `findAppointmentOwnership(appointmentId)`: the id, the patient and the status of an appointment, not audited, for the access checks of the other modules; and `getPatientAppointmentsInAnyStatus(patientId)`: every appointment of the patient, past, future and cancelled, newest first, audited (D-69, asked in the review of #282).
+
 ### radio-catalogue
 - CU-05-S (#255): the clinical guides of a test type (`ICatalogueService.getGuides`) are now demo/seed content, without real medical content: demo guides for `RX-THORAX`, `US-ABD`, `CT-HEAD` and `MR-KNEE`, and an empty list for a known test type without guides, an unknown code or a malformed code. The endpoint `GET /api/catalogue/test-types/{code}/guides` is unchanged (D-65).
 
@@ -35,6 +38,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
 - D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
 - D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
+- D-69: the ownership lookup of an appointment and the complete list of the appointments of the patient (asked in the review of #282).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 

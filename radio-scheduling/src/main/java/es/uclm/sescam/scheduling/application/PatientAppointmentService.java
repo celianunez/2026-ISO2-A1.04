@@ -87,6 +87,29 @@ public class PatientAppointmentService {
         }).toList();
     }
 
+    /**
+     * Every appointment of the patient, in any status (past, future and cancelled), newest first (D-69): the complete
+     * list, for the patient to choose the appointment an incident is about (CU-04). Every appointment returned is
+     * audited as a {@code READ} of their own data (D-10), as in {@link #getPatientAppointments(String)}.
+     */
+    @Transactional(readOnly = true)
+    public List<AppointmentDto> getPatientAppointmentsInAnyStatus(String patientId) {
+        UserRef actor = patient();
+        requireOwner(patientId, actor);
+        List<Appointment> found = appointments.findByPatientIdOrderByStartsAtDescIdDesc(actor.id());
+        if (found.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, ChangeRequestStatus> latest = changes.findLatestForAppointments(
+                found.stream().map(Appointment::getId).toList()).stream().collect(Collectors.toMap(
+                        change -> change.getAppointment().getId(), AppointmentChangeRequest::getStatus));
+        return found.stream().map(appointment -> {
+            audit.record(actor, "READ", resource(appointment));
+            return toDto(appointment, Optional.ofNullable(latest.get(appointment.getId())));
+        }).toList();
+    }
+
     @Transactional
     public AppointmentDto confirm(long id) {
         UserRef actor = patient();
