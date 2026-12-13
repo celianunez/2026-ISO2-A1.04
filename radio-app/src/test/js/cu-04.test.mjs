@@ -105,7 +105,7 @@ test('the patient opens the page and sees their incidents and the pending survey
         'GET /api/auth/me',
         'GET /api/feedback/incidents',
         'GET /api/feedback/tests-awaiting-survey',
-        'GET /api/appointments/mine',
+        'GET /api/feedback/appointments',
     ]);
     assert.equal(page.rows().length, 2);
     assert.match(page.rows()[0][1], /waiting room/);
@@ -138,10 +138,12 @@ test('the incident can be sent with one of the appointments of the patient', asy
     await startFeedbackPage(page.document, request);
 
     const options = page.el['cu-04-appointment'].children;
-    assert.equal(options.length, 2);
+    assert.equal(options.length, 3);
     assert.equal(options[0].value, '');
     assert.equal(options[1].value, '31');
     assert.match(options[1].textContent, /RX-THORAX/);
+    assert.equal(options[2].value, '24');
+    assert.match(options[2].textContent, /CT-HEAD.*Cancelled/);
 
     page.fill({description: 'The room was dirty', appointment: '31'});
     await page.submit();
@@ -163,7 +165,7 @@ test('a blank description is rejected on the client and no request is sent', asy
         'GET /api/auth/me',
         'GET /api/feedback/incidents',
         'GET /api/feedback/tests-awaiting-survey',
-        'GET /api/appointments/mine',
+        'GET /api/feedback/appointments',
     ]);
 });
 
@@ -197,7 +199,7 @@ test('the patient answers a survey and it is not offered again (acceptance crite
     survey.comment.value = 'Kind staff';
     await page.sendSurvey();
 
-    assert.equal(requests.at(-1), 'GET /api/appointments/mine');
+    assert.equal(requests.at(-1), 'GET /api/feedback/appointments');
     assert.equal(requests.filter(line => line.startsWith('POST /api/feedback/surveys/')).length, 1);
     assert.equal(page.status.textContent, 'Your answer was sent.');
     assert.equal(page.el['cu-04-surveys'].children.length, 0);
@@ -310,4 +312,19 @@ test('preserves both save confirmations if refreshing fails', async () => {
     await page.sendSurvey();
     assert.match(page.status.textContent, /^Your answer was sent\. The page could not refresh/);
     assert.equal(page.el['cu-04-surveys'].children.length, 0);
+});
+
+test('can link an incident to a past cancelled appointment returned by feedback', async () => {
+    const page = fixture();
+    const seen = [];
+    const demo = createDemoRequest();
+    const request = async (path, options) => {
+        if (path === '/api/feedback/incidents' && options?.method === 'POST') seen.push(options.body);
+        return demo(path, options);
+    };
+    await startFeedbackPage(page.document, request);
+    page.fill({description: 'An incident about a cancelled appointment', appointment: '24'});
+    await page.submit();
+    assert.deepEqual(seen, [{description: 'An incident about a cancelled appointment', appointmentId: 24}]);
+    assert.equal(page.rows()[0][2], '24');
 });

@@ -10,7 +10,7 @@
 
 const INCIDENTS = '/api/feedback/incidents';
 const TESTS = '/api/feedback/tests-awaiting-survey';
-const APPOINTMENTS = '/api/appointments/mine';
+const APPOINTMENTS = '/api/feedback/appointments';
 
 /** The longest description of an incident (`IFeedbackService.MAX_DESCRIPTION_LENGTH`). */
 export const MAX_DESCRIPTION_LENGTH = 1000;
@@ -254,7 +254,8 @@ export async function startFeedbackPage(document, request, options = {}) {
         options[0].value = '';
         for (const item of found) {
             const option = make(document, 'option', formatMoment(item.slot?.startsAt) + ' · '
-                + (item.testTypeCode || '') + ' · room ' + (item.slot?.roomCode || ''));
+                + (item.testTypeCode || '') + ' · room ' + (item.slot?.roomCode || '')
+                + (item.status === 'CANCELLED' ? ' · Cancelled' : ''));
             option.value = String(item.id);
             options.push(option);
         }
@@ -351,7 +352,7 @@ export async function startFeedbackPage(document, request, options = {}) {
 
 /**
  * Fictitious transport to try the page without a server (`?demo=patient` or `?demo=physician`) and the server stub of
- * the tests: it answers the four calls of the page the way the server does, checks the description and the ratings
+ * the tests: it answers the calls of the page the way the server does, checks the description and the ratings
  * again (400), refuses a second answer of the same test (409) and refuses a session without the patient role (403).
  *
  * @param {string} [sessionRole] role of the simulated session
@@ -375,6 +376,9 @@ export function createDemoRequest(sessionRole = 'PATIENT') {
         {id: 31, requestId: 7, patientId: sessionId, testTypeCode: 'RX-THORAX',
             slot: {roomCode: 'R-1', startsAt: '2026-12-20T09:00:00', endsAt: '2026-12-20T09:30:00'},
             bookedAt: '2026-12-10T08:00:00Z', status: 'BOOKED'},
+        {id: 24, requestId: 6, patientId: sessionId, testTypeCode: 'CT-HEAD',
+            slot: {roomCode: 'CT-1', startsAt: '2026-11-20T09:00:00', endsAt: '2026-11-20T09:30:00'},
+            bookedAt: '2026-11-10T08:00:00Z', status: 'CANCELLED'},
     ];
     const answered = new Set();
 
