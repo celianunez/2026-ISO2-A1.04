@@ -15,7 +15,7 @@ import es.uclm.sescam.pacsadapter.api.IPacsGateway;
 import es.uclm.sescam.pacsadapter.api.PacsStudyDto;
 import es.uclm.sescam.pacsadapter.api.PacsUnavailableException;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -53,7 +53,7 @@ public class ImageService implements IImageService {
     @Override
     @PreAuthorize("hasRole('PHYSICIAN')")
     public ImageViewerDto openViewer(long requestId) {
-        RequestDto request = requests.findById(requestId)
+        RequestOwnershipDto request = requests.findOwnership(requestId)
                 .orElseThrow(() -> new NotFoundException("No request with id " + requestId));
         String userId = CurrentUser.requireUserId();
         UserRef physician = new UserRef(userId, userId, Role.PHYSICIAN);
@@ -99,7 +99,7 @@ public class ImageService implements IImageService {
     }
 
     /** Under the patient, so CU-19 finds it with the patient filter (D-38), unless it does not fit. */
-    private static String resource(RequestDto request) {
+    private static String resource(RequestOwnershipDto request) {
         String suffix = "request/" + request.id() + "/images";
         String path = "patient/" + request.patientId() + "/" + suffix;
         return path.length() <= IAuditService.MAX_RESOURCE_LENGTH ? path : suffix;

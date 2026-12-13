@@ -13,7 +13,7 @@ import es.uclm.sescam.pacsadapter.api.IPacsGateway;
 import es.uclm.sescam.pacsadapter.api.PacsStudyDto;
 import es.uclm.sescam.pacsadapter.api.PacsUnavailableException;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +26,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -70,9 +69,8 @@ class ImageServiceTest {
     }
 
     private void givenRequest(RequestStatus status, String physicianId) {
-        when(requests.findById(REQUEST)).thenReturn(Optional.of(new RequestDto(REQUEST, "DEMO-PATIENT-001",
-                "RX-THORAX", "Indication", "Justification", "URGENT", status, physicianId,
-                Instant.parse("2026-12-01T09:00:00Z"))));
+        when(requests.findOwnership(REQUEST)).thenReturn(Optional.of(new RequestOwnershipDto(REQUEST,
+                "DEMO-PATIENT-001", physicianId, status)));
     }
 
     private static PacsStudyDto study(String uid, LocalDate date) {
@@ -189,7 +187,7 @@ class ImageServiceTest {
     @Test
     @DisplayName("8 an unknown request: 404, nothing audited")
     void anUnknownRequestIsNotFound() {
-        when(requests.findById(anyLong())).thenReturn(Optional.empty());
+        when(requests.findOwnership(anyLong())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> images.openViewer(7L)).isInstanceOf(NotFoundException.class);
         verify(audit, never()).record(org.mockito.ArgumentMatchers.any(), anyString(), anyString());
