@@ -10,11 +10,16 @@ import java.util.Optional;
  * Public contract of the incidents and the satisfaction surveys of the patients (CU-04, iteration 6 contracts, D-64).
  * Implemented by CU-04-S (#252).
  *
+ * <p>This is the interface merged in #249, extended with {@code getMyAppointments()} (D-69, asked in the review of
+ * #250); the operations of #249 keep their signatures and their behaviour.
+ *
  * <p>Every operation is for the patient of the session (health card number, D-44), never for a patient given as a
  * parameter, and is allowed only to the patient role (D-09). Every incident and survey written or read is audited
- * (D-10). The completed tests come from {@code IRequestService.findMyRequestsAsPatient()} (D-59). The appointment of an
- * incident is read with {@code ISchedulingService.findAppointmentById(...)} (D-49), so it may be any appointment of the
- * patient, past or future and in any status; its patient must be the one of the session (D-64).
+ * (D-10). The completed tests come from {@code IRequestService.findMyRequestsAsPatient()} (D-59). The ownership of the
+ * appointment of an incident is checked with the unaudited lookup
+ * {@code ISchedulingService.findAppointmentOwnership(...)} (D-69), and the appointment is read with
+ * {@code ISchedulingService.findAppointmentById(...)} (D-49) only once the access is allowed, so it may be any
+ * appointment of the patient, past or future and in any status (D-64).
  */
 public interface IFeedbackService {
 
