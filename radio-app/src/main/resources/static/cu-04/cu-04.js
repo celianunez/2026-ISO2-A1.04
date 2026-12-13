@@ -240,7 +240,7 @@ export async function startFeedbackPage(document, request, options = {}) {
                     show(problems.join(' '), true);
                     return;
                 }
-                return run(() => sendSurvey(test.id, answers));
+                return run(() => sendSurvey(test.id, answers, box));
             });
             box.append(surveyForm);
             return box;
@@ -284,11 +284,10 @@ export async function startFeedbackPage(document, request, options = {}) {
         if (chosen) body.appointmentId = Number(chosen);
         await request(INCIDENTS, {method: 'POST', body});
         description.value = '';
-        await load();
-        show('Your incident was sent.');
+        await refreshAfterSend('Your incident was sent.');
     }
 
-    async function sendSurvey(requestId, answers) {
+    async function sendSurvey(requestId, answers, box) {
         const body = {
             punctuality: Number(answers.punctuality),
             treatment: Number(answers.treatment),
@@ -296,8 +295,20 @@ export async function startFeedbackPage(document, request, options = {}) {
         };
         if (answers.comment) body.comment = answers.comment;
         await request('/api/feedback/surveys/' + requestId, {method: 'POST', body});
-        await load();
-        show('Your answer was sent.');
+        const remaining = Array.from(surveys.children).filter(survey => survey !== box);
+        surveys.replaceChildren(...remaining);
+        surveysEmpty.hidden = remaining.length > 0;
+        await refreshAfterSend('Your answer was sent.');
+    }
+
+    async function refreshAfterSend(confirmation) {
+        try {
+            await load();
+            show(confirmation);
+        } catch (error) {
+            if (error.status === 401 || error.status === 403) throw error;
+            show(confirmation + ' The page could not refresh. Reload to see the latest results.');
+        }
     }
 
     async function run(action) {
@@ -325,15 +336,16 @@ export async function startFeedbackPage(document, request, options = {}) {
         return run(() => sendIncident());
     });
 
+    let verified = false;
     try {
         await requireUser(['PATIENT']);
+        verified = true;
         await load();
         content.hidden = false;
     } catch (error) {
         showError(error);
-        // An unexpected failure (for example a 500) leaves the page usable: the patient can try again. A 401 and a 403
-        // keep it hidden (api.js redirects and there is no permission).
-        if (error.status !== 401 && error.status !== 403) content.hidden = false;
+        // A verified patient can still use the form after a recoverable data-load failure.
+        if (verified && error.status !== 401 && error.status !== 403) content.hidden = false;
     }
 }
 
