@@ -63,7 +63,7 @@ public class CatalogueController {
     }
 
     /**
-     * Returns the clinical guides of a test type (CU-05). Empty until iteration 6.
+     * Returns the clinical guides of a test type (CU-05). They are demo content (D-65).
      *
      * @param code code of the test type
      * @return the guides of the test type; empty if it has none or does not exist

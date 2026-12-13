@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Global statistics — SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .statistics { display: grid; gap: 1rem; }
+        fieldset { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
+        .fields > div { margin: 0; }
+        .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
+        .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .8rem; margin: 0; }
+        .totals > div { margin: 0; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .totals dt { color: var(--muted); font-size: .85rem; }
+        .totals dd { margin: .2rem 0 0; font-size: 1.6rem; font-weight: 600; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
+        caption { text-align: left; padding: .4rem 0; color: var(--muted); }
+        th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+        td.number, th.number { text-align: right; }
+        h2 { margin: 0; font-size: 1.1rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Global statistics</h1>
+        <p class="muted">Counts of the activity of the hospital in a period of up to 366 days. Only counts: no personal
+            data (D-66).</p>
+        <p id="cu-22-status" class="status" role="status" aria-live="polite">Loading…</p>
+        <section id="cu-22-admin" class="statistics" aria-label="Global statistics" hidden>
+            <form id="cu-22-form" novalidate>
+                <fieldset>
+                    <legend>Period</legend>
+                    <div class="fields">
+                        <div>
+                            <label for="cu-22-from">From (date)</label>
+                            <input id="cu-22-from" name="from" type="date">
+                        </div>
+                        <div>
+                            <label for="cu-22-to">To (date, included)</label>
+                            <input id="cu-22-to" name="to" type="date">
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button id="cu-22-apply" type="submit">Show statistics</button>
+                        <a id="cu-22-export" class="button secondary" href="#">Export CSV</a>
+                    </div>
+                </fieldset>
+            </form>
+            <dl class="totals" aria-label="Totals">
+                <div>
+                    <dt>Active users</dt>
+                    <dd id="cu-22-active-users">0</dd>
+                </div>
+                <div>
+                    <dt>Requests prescribed</dt>
+                    <dd id="cu-22-requests">0</dd>
+                </div>
+                <div>
+                    <dt>Appointments booked</dt>
+                    <dd id="cu-22-appointments">0</dd>
+                </div>
+                <div>
+                    <dt>Tests performed</dt>
+                    <dd id="cu-22-performed">0</dd>
+                </div>
+            </dl>
+            <h2>By test type</h2>
+            <div class="table-wrap">
+                <table>
+                    <caption>Requests, appointments and performed tests of each test type</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Test type</th>
+                            <th scope="col" class="number">Requests</th>
+                            <th scope="col" class="number">Appointments</th>
+                            <th scope="col" class="number">Performed tests</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cu-22-type-rows"></tbody>
+                </table>
+            </div>
+            <h2>By role</h2>
+            <div class="table-wrap">
+                <table>
+                    <caption>Active users of each role; a user who acted with two roles appears in both rows</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Role</th>
+                            <th scope="col" class="number">Active users</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cu-22-role-rows"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <script type="module" src="./cu-22.js"></script>
+</body>
+</html>
