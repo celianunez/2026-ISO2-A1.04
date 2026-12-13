@@ -17,6 +17,7 @@ import es.uclm.sescam.execution.web.ExecutionController;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.IllegalStatusTransitionException;
 import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestFilter;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
@@ -348,7 +349,7 @@ class ExecutionsTest {
                         .contentType(MediaType.APPLICATION_JSON).content(validBody()))
                 .andExpect(status().isNotFound());
 
-        when(requests.findById(REQUEST_ID)).thenReturn(Optional.empty());
+        when(requests.findOwnership(REQUEST_ID)).thenReturn(Optional.empty());
         record(validBody()).andExpect(status().isNotFound());
         assertNothingRecorded();
     }
@@ -454,7 +455,7 @@ class ExecutionsTest {
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         verifyNoInteractions(audit);
 
-        when(requests.findById(98)).thenReturn(Optional.empty());
+        when(requests.findOwnership(98)).thenReturn(Optional.empty());
         mvc.perform(get(ROOT + "/by-request/98").with(physician())).andExpect(status().isNotFound());
 
         givenRequest(RequestStatus.PERFORMED, OTHER_PHYSICIAN);
@@ -573,7 +574,8 @@ class ExecutionsTest {
     }
 
     private void givenRequest(RequestStatus status, String physicianId) {
-        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(request(REQUEST_ID, status, physicianId)));
+        when(requests.findOwnership(REQUEST_ID))
+                .thenReturn(Optional.of(new RequestOwnershipDto(REQUEST_ID, PATIENT, physicianId, status)));
     }
 
     private void givenAppointment(AppointmentStatus status, LocalDateTime startsAt) {

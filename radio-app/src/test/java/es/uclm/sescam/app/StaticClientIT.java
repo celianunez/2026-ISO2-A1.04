@@ -34,7 +34,8 @@ class StaticClientIT {
             "/cu-06/index.html", "/cu-06/cu-06.js", "/cu-08/index.html", "/cu-08/cu-08.js", "/cu-12/index.html", "/cu-12/cu-12.js", "/cu-18/index.html", "/cu-18/cu-18.js", "/cu-19/index.html",
             "/cu-19/cu-19.js", "/cu-22/index.html", "/cu-22/cu-22.js", "/cu-23/index.html",
             "/cu-23/cu-23.js", "/cu-26/index.html", "/cu-26/cu-26.js", "/cu-25/cu-25.js",
-            "/cu-07/index.html", "/cu-07/cu-07.js", "/cu-05/index.html", "/cu-05/cu-05.js"})
+            "/cu-07/index.html", "/cu-07/cu-07.js", "/cu-05/index.html", "/cu-05/cu-05.js",
+            "/cu-11/index.html", "/cu-11/cu-11.js"})
     void theClientFilesArePublic(String path) throws Exception {
         mvc.perform(get(path)).andExpect(status().isOk());
     }

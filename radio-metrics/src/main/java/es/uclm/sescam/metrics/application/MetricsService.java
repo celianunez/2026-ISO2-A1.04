@@ -8,6 +8,8 @@ import es.uclm.sescam.metrics.api.ExportFormat;
 import es.uclm.sescam.metrics.api.ExportedFile;
 import es.uclm.sescam.metrics.api.GlobalStatisticsDto;
 import es.uclm.sescam.metrics.api.IMetricsService;
+import es.uclm.sescam.metrics.api.InvalidMetricsFilterException;
+import es.uclm.sescam.metrics.domain.OperationalReportCalculator;
 import es.uclm.sescam.metrics.api.MetricsPeriod;
 import es.uclm.sescam.metrics.api.OperationalReportDto;
 import es.uclm.sescam.metrics.api.OperationalReportFilter;
@@ -30,7 +32,7 @@ import java.util.Optional;
  * queries of {@link MetricsQueries}; the only row written is the audit of the access (D-10).
  *
  * <p>CU-11-S (#258) implements {@link #physicianMetrics}, and CU-22-S (#264) {@link #globalStatistics} with its
- * export. The operations of CU-16-S (#261) already check their role and are completed by their owner.
+ * export. CU-16-S (#261) reports on operations for admissions.
  */
 @Service
 @Transactional(readOnly = true)
@@ -65,7 +67,9 @@ public class MetricsService implements IMetricsService {
     @Override
     @PreAuthorize("hasRole('ADMISSIONS')")
     public OperationalReportDto operationalReport(OperationalReportFilter filter) {
-        throw new UnsupportedOperationException("Implemented by CU-16-S (#261)");
+        var report = computeOperational(filter);
+        auditOperational(filter, "operational");
+        return report;
     }
 
     @Override
@@ -80,7 +84,33 @@ public class MetricsService implements IMetricsService {
     @Override
     @PreAuthorize("hasRole('ADMISSIONS')")
     public ExportedFile exportOperationalReport(OperationalReportFilter filter, ExportFormat format) {
-        throw new UnsupportedOperationException("Implemented by CU-16-S (#261)");
+        if (format != ExportFormat.CSV) {
+            throw new IllegalArgumentException("Unsupported export format");
+        }
+        var file = OperationalReportCsv.write(computeOperational(filter));
+        auditOperational(filter, "operational/export");
+        return file;
+    }
+
+    private OperationalReportDto computeOperational(OperationalReportFilter filter) {
+        PeriodBounds bounds = PeriodBounds.of(filter.period());
+        filter.testTypeCode().ifPresent(code -> {
+            if (!queries.knownTestType(code)) {
+                throw new InvalidMetricsFilterException("testTypeCode", "Unknown test type");
+            }
+        });
+        filter.priority().ifPresent(code -> {
+            if (queries.priorityLevels(today()).stream().noneMatch(level -> code.equals(level.code()))) {
+                throw new InvalidMetricsFilterException("priority", "Unknown priority");
+            }
+        });
+        return OperationalReportCalculator.calculate(filter, queries.slots(bounds, filter),
+                queries.schedules(bounds), queries.performedTests(bounds, Optional.empty()));
+    }
+
+    private void auditOperational(OperationalReportFilter filter, String path) {
+        String id = CurrentUser.requireUserId();
+        audit.record(new UserRef(id, id, Role.ADMISSIONS), READ, resource(path, PeriodBounds.of(filter.period())));
     }
 
     @Override
