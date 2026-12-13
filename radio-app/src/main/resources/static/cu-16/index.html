@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Operational report — SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        [hidden] { display: none !important; }
+        #results { margin-top: 1.5rem; }
+        #results h2 { margin: 1.2rem 0 .4rem; }
+        fieldset { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
+        .fields > div { margin: 0; }
+        .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
+        .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .8rem; margin: 0; }
+        .totals > div { margin: 0; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .totals dt { color: var(--muted); font-size: .85rem; }
+        .totals dd { margin: .2rem 0 0; font-size: 1.6rem; font-weight: 600; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
+        caption { text-align: left; padding: .4rem 0; color: var(--muted); }
+        th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+        td.number, th.number { text-align: right; }
+        h2 { margin: 0; font-size: 1.1rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Operational report</h1>
+        <p class="muted">Dates include both days in Madrid. Choose up to 366 days. Leave codes blank for all requests.</p>
+        <p id="status" role="status" aria-live="polite">Checking access…</p>
+        <form id="filters" hidden>
+            <fieldset>
+                <legend>Report filters</legend>
+                <div class="fields">
+                    <div><label for="from">From</label><input id="from" type="date" required></div>
+                    <div><label for="to">To</label><input id="to" type="date" required></div>
+                    <div><label for="testTypeCode">Test type code</label><input id="testTypeCode" placeholder="RX-THORAX"></div>
+                    <div><label for="priority">Priority code</label><input id="priority" placeholder="URGENT"></div>
+                </div>
+                <div class="form-actions">
+                    <button id="generate" type="submit">Generate report</button>
+                    <a id="download" hidden>Download CSV</a>
+                </div>
+            </fieldset>
+        </form>
+        <section id="results" hidden aria-label="Report">
+            <dl class="totals">
+                <div><dt>Average wait (days)</dt><dd id="wait"></dd></div>
+                <div><dt>Appointments</dt><dd id="appointments"></dd></div>
+                <div><dt>Cancelled</dt><dd id="cancelled"></dd></div>
+                <div><dt>Cancellation rate</dt><dd id="rate"></dd></div>
+            </dl>
+            <h2>Room occupancy</h2>
+            <div class="table-wrap">
+                <table>
+                    <caption>Filters apply to bookings. Opening hours stay unchanged. A dash means unavailable.</caption>
+                    <thead><tr><th>Room</th><th>Booked minutes</th><th>Open minutes</th><th>Occupancy</th></tr></thead>
+                    <tbody id="rooms"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+    <script type="module">
+        import * as api from '../js/api.js';
+        import {startOperationalReportPage} from './cu-16.js';
+        startOperationalReportPage(document, api);
+    </script>
+</body>
+</html>
