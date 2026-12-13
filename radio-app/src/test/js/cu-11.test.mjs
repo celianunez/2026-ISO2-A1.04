@@ -8,7 +8,7 @@ const source = await readFile(
     new URL('../../main/resources/static/cu-11/cu-11.js', import.meta.url), 'utf8',
 );
 const {
-    createDemoRequest, formatValue, lastDays, startMetricsPage, toQuery, validate,
+    createDemoRequest, formatValue, hospitalDay, startMetricsPage, toQuery, validate,
 } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 const TAGS = {
@@ -25,9 +25,11 @@ const TAGS = {
     'cu-11-percentage': 'dd',
 };
 
-/** The day the tests use as today: 13/12/2026. */
-const TODAY = new Date(2026, 11, 13);
-const DEFAULT_QUERY = 'GET /api/metrics/physician?from=2026-11-14&to=2026-12-13';
+/** The clock of the stub server: 13/12/2026 at 12:00 in Madrid, so its default period is 14/11 to 13/12. */
+const NOW = () => new Date('2026-12-13T11:00:00Z');
+/** The first query carries no dates: the server chooses the period (D-63). */
+const FIRST_QUERY = 'GET /api/metrics/physician';
+const demoServer = (role = 'PHYSICIAN', now = NOW) => createDemoRequest(role, {now});
 
 class Element {
     children = [];
@@ -90,13 +92,14 @@ function recording(demo) {
 test('1: a physician opens the metrics of the last 30 days and they match the hand calculation (criterion 2)',
     async () => {
         const page = fixture();
-        const { request, requests } = recording(createDemoRequest());
-        await startMetricsPage(page.document, request, {today: TODAY});
+        const { request, requests } = recording(demoServer());
+        await startMetricsPage(page.document, request);
 
         assert.equal(page.section.hidden, false);
-        assert.deepEqual(requests, ['GET /api/auth/me', DEFAULT_QUERY]);
+        assert.deepEqual(requests, ['GET /api/auth/me', FIRST_QUERY]);
         assert.equal(page.status.textContent, 'Metrics of 2026-11-14 to 2026-12-13.');
         assert.equal(page.status.attributes.role, 'status');
+        assert.deepEqual([page.el['cu-11-from'].value, page.el['cu-11-to'].value], ['2026-11-14', '2026-12-13']);
         assert.deepEqual(page.rows('wait-rows'), [
             ['URGENT', '2', '1.5'],
             ['PREFERENTIAL', '0', '–'],
@@ -114,24 +117,23 @@ test('1: a physician opens the metrics of the last 30 days and they match the ha
 test('2: the page sends only the period, never the physician: the server takes it from the session (criterion 1)',
     async () => {
         const page = fixture();
-        const { request, requests } = recording(createDemoRequest());
-        await startMetricsPage(page.document, request, {today: TODAY});
+        const { request, requests } = recording(demoServer());
+        await startMetricsPage(page.document, request);
 
         page.fill({from: '2026-12-01', to: '2026-12-10'});
         await page.submit();
 
         const queries = requests.filter(line => line.includes('/api/metrics/'));
         assert.equal(queries.length, 2);
-        for (const line of queries) {
-            const url = new URL(line.slice('GET '.length), 'https://example.invalid');
-            assert.deepEqual([...url.searchParams.keys()], ['from', 'to']);
-        }
+        const keys = queries.map(line => [...new URL(line.slice('GET '.length), 'https://example.invalid')
+            .searchParams.keys()]);
+        assert.deepEqual(keys, [[], ['from', 'to']]);   // the server's default period, then the chosen one
         assert.ok(requests.every(line => line.startsWith('GET ')));   // the page only reads (D-63)
     });
 
 test('3: a period without requests shows empty indicators and no error (A1, criterion 3)', async () => {
     const page = fixture();
-    await startMetricsPage(page.document, createDemoRequest(), {today: TODAY});
+    await startMetricsPage(page.document, demoServer());
 
     page.fill({from: '2026-10-01', to: '2026-10-31'});
     await page.submit();
@@ -150,8 +152,8 @@ test('3: a period without requests shows empty indicators and no error (A1, crit
 
 test('4: applying another period sends it and shows its metrics', async () => {
     const page = fixture();
-    const { request, requests } = recording(createDemoRequest());
-    await startMetricsPage(page.document, request, {today: TODAY});
+    const { request, requests } = recording(demoServer());
+    await startMetricsPage(page.document, request);
     page.fill({from: '2026-10-01', to: '2026-10-31'});
     await page.submit();
 
@@ -166,8 +168,8 @@ test('4: applying another period sends it and shows its metrics', async () => {
 
 test('5: an invalid period is rejected on the client and no request is sent', async () => {
     const page = fixture();
-    const { request, requests } = recording(createDemoRequest());
-    await startMetricsPage(page.document, request, {today: TODAY});
+    const { request, requests } = recording(demoServer());
+    await startMetricsPage(page.document, request);
 
     page.fill({from: '2026-12-10', to: '2026-12-09'});
     await page.submit();
@@ -179,12 +181,12 @@ test('5: an invalid period is rejected on the client and no request is sent', as
     assert.equal(page.status.attributes.role, 'alert');
     assert.equal(page.status.textContent, 'The period must not be longer than 366 days.');
 
-    assert.deepEqual(requests, ['GET /api/auth/me', DEFAULT_QUERY]);
+    assert.deepEqual(requests, ['GET /api/auth/me', FIRST_QUERY]);
     assert.equal(page.rows('resource-rows').length, 3);   // the metrics on screen stay
 });
 
 test('6: the server repeats the period check and the page shows its message (E1)', async () => {
-    const demo = createDemoRequest();
+    const demo = demoServer();
     await assert.rejects(demo('/api/metrics/physician?from=2026-12-10&to=2026-12-09'),
         {status: 400, field: 'to', message: 'The end of the period is before its start'});
     await assert.rejects(demo('/api/metrics/physician?from=2025-12-11&to=2026-12-12'),
@@ -198,7 +200,7 @@ test('6: the server repeats the period check and the page shows its message (E1)
             throw Object.assign(new Error('The period is longer than 366 days'), {status: 400, field: 'to'});
         }
         return demo(path, options);
-    }, {today: TODAY});
+    });
 
     allowed = false;
     await page.submit();
@@ -210,9 +212,9 @@ test('6: the server repeats the period check and the page shows its message (E1)
 
 test('7: E2: a user without the physician role sees the message and no metrics', async () => {
     const page = fixture();
-    const demo = createDemoRequest('ADMISSIONS');
+    const demo = demoServer('ADMISSIONS');
     const { request, requests } = recording(demo);
-    await startMetricsPage(page.document, request, {today: TODAY});
+    await startMetricsPage(page.document, request);
 
     assert.equal(page.section.hidden, true);
     assert.deepEqual(page.rows('wait-rows'), []);
@@ -224,14 +226,14 @@ test('7: E2: a user without the physician role sees the message and no metrics',
 
 test('8: a 403 of the server while filtering hides the metrics', async () => {
     const page = fixture();
-    const demo = createDemoRequest();
+    const demo = demoServer();
     let allowed = true;
     await startMetricsPage(page.document, async (path, options) => {
         if (!allowed && path.startsWith('/api/metrics/')) {
             throw Object.assign(new Error('You are not allowed to do this.'), {status: 403});
         }
         return demo(path, options);
-    }, {today: TODAY});
+    });
     assert.equal(page.rows('resource-rows').length, 3);
 
     allowed = false;   // for example, the role was removed by an administrator (CU-18)
@@ -251,16 +253,17 @@ test('9: a finished session leaves api.js sending the browser to the login page'
     await startMetricsPage(page.document, async path => {
         requests.push(path);
         throw ended;
-    }, {today: TODAY});
+    });
 
     assert.deepEqual(requests, ['/api/auth/me']);
     assert.equal(page.section.hidden, true);
     assert.equal(page.status.textContent, 'Loading…');
 });
 
-test('10: the helpers: last 30 days, the period checks, the query string and the empty values', () => {
-    assert.deepEqual(lastDays(new Date(2026, 11, 13)), {from: '2026-11-14', to: '2026-12-13'});
-    assert.deepEqual(lastDays(new Date(2026, 0, 1)), {from: '2025-12-03', to: '2026-01-01'});
+test('10: the helpers: the hospital day, the period checks, the query string and the empty values', () => {
+    assert.equal(hospitalDay(new Date('2026-12-13T22:59:00Z')), '2026-12-13');   // 23:59 in Madrid (UTC+1)
+    assert.equal(hospitalDay(new Date('2026-12-13T23:30:00Z')), '2026-12-14');   // 00:30 in Madrid
+    assert.equal(hospitalDay(new Date('2026-06-30T22:30:00Z')), '2026-07-01');   // summer time (UTC+2)
     assert.deepEqual(validate({from: '', to: ''}), []);
     assert.deepEqual(validate({from: '2026-12-01', to: '2026-12-01'}), []);
     assert.deepEqual(validate({from: '2025-12-12', to: '2026-12-12'}), []);   // 366 days
@@ -275,14 +278,65 @@ test('10: the helpers: last 30 days, the period checks, the query string and the
 
 test('11: the demo runs the page without a server, also for a user without the role', async () => {
     const physician = fixture();
-    await startMetricsPage(physician.document, createDemoRequest('PHYSICIAN'), {today: TODAY});
+    await startMetricsPage(physician.document, demoServer('PHYSICIAN'));
     assert.equal(physician.section.hidden, false);
     assert.deepEqual(physician.followUps(), ['4', '3', '75 %']);
 
     const admissions = fixture();
-    await startMetricsPage(admissions.document, createDemoRequest('ADMISSIONS'), {today: TODAY});
+    await startMetricsPage(admissions.document, demoServer('ADMISSIONS'));
     assert.equal(admissions.section.hidden, true);
     assert.equal(admissions.status.textContent, 'You are not allowed to do this.');
 
-    await assert.rejects(createDemoRequest()('/api/metrics/physician', {method: 'POST'}), {status: 405});
+    await assert.rejects(demoServer()('/api/metrics/physician', {method: 'POST'}), {status: 405});
+});
+
+test('12: around midnight in Madrid, a browser in another time zone gets the period of the server (D-63)', async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';   // there it is still 13/12 at 18:30
+    try {
+        const page = fixture();
+        const now = () => new Date('2026-12-13T23:30:00Z');   // 00:30 of 14/12 in Madrid
+        const { request, requests } = recording(demoServer('PHYSICIAN', now));
+        await startMetricsPage(page.document, request);
+
+        assert.deepEqual(requests, ['GET /api/auth/me', FIRST_QUERY]);   // the browser sends no dates
+        assert.deepEqual([page.el['cu-11-from'].value, page.el['cu-11-to'].value], ['2026-11-15', '2026-12-14']);
+        assert.equal(page.status.textContent, 'Metrics of 2026-11-15 to 2026-12-14.');
+    } finally {
+        if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+    }
+});
+
+test('13: a failure of the first load that is not a permission problem leaves the form to retry', async () => {
+    const page = fixture();
+    const demo = demoServer();
+    let failures = 1;
+    const requests = [];
+    await startMetricsPage(page.document, async (path, options) => {
+        requests.push(path);
+        if (path.startsWith('/api/metrics/') && failures-- > 0) {
+            throw Object.assign(new Error('The server could not answer.'), {status: 500});
+        }
+        return demo(path, options);
+    });
+
+    assert.equal(page.section.hidden, false);   // the physician can retry without reloading
+    assert.equal(page.status.attributes.role, 'alert');
+    assert.equal(page.status.textContent, 'The server could not answer.');
+    assert.deepEqual(page.rows('wait-rows'), []);
+
+    page.fill({from: '2026-12-01', to: '2026-12-10'});
+    await page.submit();
+
+    assert.equal(requests.at(-1), '/api/metrics/physician?from=2026-12-01&to=2026-12-10');
+    assert.equal(page.status.attributes.role, 'status');
+    assert.deepEqual(page.followUps(), ['4', '3', '75 %']);
+
+    // If the session itself cannot be checked, nothing is shown: the role was never verified.
+    const unverified = fixture();
+    await startMetricsPage(unverified.document, async () => {
+        throw Object.assign(new Error('The server could not answer.'), {status: 500});
+    });
+    assert.equal(unverified.section.hidden, true);
+    assert.equal(unverified.status.textContent, 'The server could not answer.');
 });

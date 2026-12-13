@@ -6,11 +6,15 @@
  * modality, and the follow-up dates performed on time. Every call goes through `../js/api.js` (injected here, so the
  * demo and the tests share the page code). The page never sends the physician: the server takes it from the session
  * (D-47), checks the role and repeats every check of the period (README, rules 4 to 6). The page only reads (D-63).
+ *
+ * The first query carries no dates: the server chooses the last {@link DEFAULT_DAYS} days in the hospital time zone
+ * (Europe/Madrid, D-63), and the page fills the fields with the period it answers. So the browser clock and time zone
+ * never decide the period.
  */
 
 const BASE = '/api/metrics/physician';
 
-/** Days of the period shown when the page opens, the same default as the server (`PeriodBounds.DEFAULT_DAYS`). */
+/** Days of the period the server shows without dates (`PeriodBounds.DEFAULT_DAYS`); used by the demo server. */
 export const DEFAULT_DAYS = 30;
 
 /** The longest period the server accepts, in days, both included (`IMetricsService.MAX_PERIOD_DAYS`). */
@@ -25,21 +29,16 @@ function make(document, tag, text) {
     return node;
 }
 
-/** A local date (`YYYY-MM-DD`) of a `Date`, as the `<input type="date">` fields use it. */
-function day(date) {
-    const pad = value => String(value).padStart(2, '0');
-    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
-}
-
 /**
- * The period the page shows when it opens: {@link DEFAULT_DAYS} days up to today, both included, as the server does.
+ * The day (`YYYY-MM-DD`) of an instant in the hospital time zone, Europe/Madrid (D-63), whatever the time zone of the
+ * browser. Used by the demo server to answer like `MetricsController`.
  *
- * @param {Date} [today] the day of the hospital; the current day by default
- * @returns {{from: string, to: string}} two `YYYY-MM-DD` days
+ * @param {Date} instant
+ * @returns {string}
  */
-export function lastDays(today = new Date()) {
-    const first = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DEFAULT_DAYS - 1));
-    return {from: day(first), to: day(today)};
+export function hospitalDay(instant) {
+    return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit',
+        day: '2-digit'}).format(instant);
 }
 
 /**
@@ -117,17 +116,17 @@ async function requireRoles(request, roles) {
 }
 
 /**
- * Starts the page: checks the role, shows the metrics of the last days and lets the physician choose another period.
+ * Starts the page: checks the role, shows the metrics of the period the server chooses (the last days) and lets the
+ * physician choose another period.
  *
  * @param {Document} document
  * @param {Function} request the transport of `../js/api.js`, or the demo one
  * @param {object} [options]
  * @param {Function} [options.requireUser] role gate of the page; the default uses `request`
- * @param {Date} [options.today] the day of the hospital, for the default period
  * @returns {Promise<void>} resolved once the page is loaded or the error is shown
  */
 export async function startMetricsPage(document, request, options = {}) {
-    const {requireUser = roles => requireRoles(request, roles), today = new Date()} = options;
+    const {requireUser = roles => requireRoles(request, roles)} = options;
     const status = document.getElementById('cu-11-status');
     const metricsSection = document.getElementById('cu-11-metrics');
     const form = document.getElementById('cu-11-form');
@@ -142,9 +141,6 @@ export async function startMetricsPage(document, request, options = {}) {
         onTime: document.getElementById('cu-11-on-time'),
         percentage: document.getElementById('cu-11-percentage'),
     };
-    const initial = lastDays(today);
-    fields.from.value = initial.from;
-    fields.to.value = initial.to;
     let busy = false;
 
     function show(message, isError = false) {
@@ -193,6 +189,8 @@ export async function startMetricsPage(document, request, options = {}) {
         followUps.due.textContent = String(metrics.followUps.dueDates);
         followUps.onTime.textContent = String(metrics.followUps.performedOnTime);
         followUps.percentage.textContent = formatValue(metrics.followUps.onTimePercentage, ' %');
+        fields.from.value = metrics.period.from;   // the period the server used, also when a date was left empty
+        fields.to.value = metrics.period.to;
         show(isEmpty(metrics)
             ? 'No activity in this period.'
             : 'Metrics of ' + metrics.period.from + ' to ' + metrics.period.to + '.');
@@ -228,13 +226,18 @@ export async function startMetricsPage(document, request, options = {}) {
         return run(() => load(period));
     });
 
+    let verified = false;
     try {
         await requireUser(['PHYSICIAN']);
-        // Keep everything hidden until the server has answered the first query.
-        await load(initial);
+        verified = true;
+        // Keep everything hidden until the server has answered the first query, which carries no dates.
+        await load({from: '', to: ''});
         metricsSection.hidden = false;
     } catch (error) {
         showError(error);
+        // A failure of the first query that is not a permission problem (for example a 500) leaves the form, so the
+        // physician can retry without reloading. A 401 and a 403 keep the page hidden.
+        if (verified && error.status !== 401 && error.status !== 403) metricsSection.hidden = false;
     }
 }
 
@@ -245,9 +248,12 @@ export async function startMetricsPage(document, request, options = {}) {
  * an empty period for October 2026 (A1).
  *
  * @param {string} [sessionRole] role of the simulated session
+ * @param {object} [options]
+ * @param {() => Date} [options.now] the clock of the simulated server; without dates it answers the last
+ *        {@link DEFAULT_DAYS} days up to the day of this instant in Europe/Madrid
  * @returns {Function} a `request(path, {method, body})` like the one of `../js/api.js`
  */
-export function createDemoRequest(sessionRole = 'PHYSICIAN') {
+export function createDemoRequest(sessionRole = 'PHYSICIAN', {now = () => new Date()} = {}) {
     const failure = (status, message, field) => Object.assign(new Error(message), {status, field});
     const isDay = text => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text + 'T00:00:00Z'));
     const shiftDay = (text, days) => {
@@ -287,7 +293,7 @@ export function createDemoRequest(sessionRole = 'PHYSICIAN') {
         const to = param('to');
         if (from !== null && !isDay(from)) throw failure(400, 'Invalid value for from.', 'from');
         if (to !== null && !isDay(to)) throw failure(400, 'Invalid value for to.', 'to');
-        const end = to ?? '2026-12-12';
+        const end = to ?? hospitalDay(now());
         const start = from ?? shiftDay(end, -(DEFAULT_DAYS - 1));
         if (start > end) throw failure(400, 'The end of the period is before its start', 'to');
         if ((Date.parse(end) - Date.parse(start)) / 86_400_000 + 1 > MAX_PERIOD_DAYS) {
