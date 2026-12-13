@@ -3,6 +3,7 @@ package es.uclm.sescam.metrics.infrastructure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import es.uclm.sescam.common.api.Role;
 import es.uclm.sescam.metrics.domain.ActiveSeries;
 import es.uclm.sescam.metrics.domain.FollowUpDate;
 import es.uclm.sescam.metrics.domain.PerformedTest;
@@ -21,14 +22,18 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.Period;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * The read-only queries of the metrics engine (D-63, the exception of D-06): plain {@code SELECT}s on the tables of
- * {@code radio-request}, {@code radio-execution}, {@code radio-catalogue} and {@code radio-configuration}. Nothing is
- * ever written here. The column names are the ones Hibernate gives to the entities of those modules; the integration
- * test {@code MetricsIT} of {@code radio-app} runs these queries on the real schema.
+ * {@code radio-request}, {@code radio-scheduling}, {@code radio-execution}, {@code radio-catalogue},
+ * {@code radio-configuration} and {@code radio-audit}. Nothing is ever written here. The column names are the ones
+ * Hibernate gives to the entities of those modules; the integration tests {@code MetricsIT} and
+ * {@code GlobalStatisticsIT} of {@code radio-app} run these queries on the real schema.
  *
  * <p>Shared by CU-11, CU-16 and CU-22 (D-11): add the new queries here.
  */
@@ -79,6 +84,63 @@ public class MetricsQueries {
              WHERE parameter_group = 'PRIORITY_LEVELS' AND parameter_key = 'global' AND valid_from <= :today
              ORDER BY valid_from DESC, id DESC
              FETCH FIRST 1 ROWS ONLY
+            """;
+
+    /** Requests prescribed in the period, by test type (CU-22). */
+    private static final String REQUESTS_BY_TEST_TYPE = """
+            SELECT test_type_code, COUNT(*) AS total
+              FROM diagnostic_requests
+             WHERE created_at >= :start AND created_at < :end
+             GROUP BY test_type_code
+            """;
+
+    /** Appointments booked in the period, by test type (CU-22). */
+    private static final String APPOINTMENTS_BY_TEST_TYPE = """
+            SELECT test_type_code, COUNT(*) AS total
+              FROM appointments
+             WHERE booked_at >= :start AND booked_at < :end
+             GROUP BY test_type_code
+            """;
+
+    /**
+     * Tests performed in the period, by test type (CU-22). Same rule as {@link #PERFORMED}: only the first execution of
+     * a request counts, so a request performed twice is not counted twice.
+     */
+    private static final String PERFORMED_BY_TEST_TYPE = """
+            SELECT r.test_type_code, COUNT(*) AS total
+              FROM diagnostic_requests r
+              JOIN executions e ON e.request_id = r.id
+             WHERE e.actual_start >= :start AND e.actual_start < :end
+               AND NOT EXISTS (SELECT 1 FROM executions f
+                                WHERE f.request_id = e.request_id
+                                  AND (f.actual_start < e.actual_start
+                                       OR (f.actual_start = e.actual_start AND f.id < e.id)))
+             GROUP BY r.test_type_code
+            """;
+
+    /**
+     * Active users of the period (CU-22, D-66): distinct user ids with at least one audit entry recorded with a role,
+     * successful or failed. The {@code anonymous} entries and the {@code system} timer have no role, and are excluded
+     * explicitly too.
+     */
+    private static final String ACTIVE_USERS = """
+            SELECT COUNT(DISTINCT user_id) AS total
+              FROM audit_entry
+             WHERE occurred_at >= :start AND occurred_at < :end
+               AND user_role IS NOT NULL
+               AND user_id <> 'anonymous'
+               AND user_id <> 'system'
+            """;
+
+    /** Active users of the period by role (CU-22, D-66). A user with two roles counts once in each row. */
+    private static final String ACTIVE_USERS_BY_ROLE = """
+            SELECT user_role, COUNT(DISTINCT user_id) AS total
+              FROM audit_entry
+             WHERE occurred_at >= :start AND occurred_at < :end
+               AND user_role IS NOT NULL
+               AND user_id <> 'anonymous'
+               AND user_id <> 'system'
+             GROUP BY user_role
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -169,6 +231,87 @@ public class MetricsQueries {
         } catch (JsonProcessingException error) {
             throw new IllegalStateException("The configured priority levels cannot be read", error);
         }
+    }
+
+    /**
+     * Returns the requests prescribed in the period, grouped by test type (CU-22).
+     *
+     * @param bounds the period
+     * @return the count of each test type; test types without requests are absent
+     */
+    public Map<String, Long> requestsByTestType(PeriodBounds bounds) {
+        return counts(REQUESTS_BY_TEST_TYPE, instantBounds(bounds));
+    }
+
+    /**
+     * Returns the appointments booked in the period, grouped by test type (CU-22).
+     *
+     * @param bounds the period
+     * @return the count of each test type; test types without appointments are absent
+     */
+    public Map<String, Long> appointmentsByTestType(PeriodBounds bounds) {
+        return counts(APPOINTMENTS_BY_TEST_TYPE, instantBounds(bounds));
+    }
+
+    /**
+     * Returns the tests performed in the period, grouped by test type (CU-22). Only the first execution of a request
+     * counts, as in the physician metrics.
+     *
+     * @param bounds the period
+     * @return the count of each test type; test types without performed tests are absent
+     */
+    public Map<String, Long> performedTestsByTestType(PeriodBounds bounds) {
+        MapSqlParameterSource parameters = new MapSqlParameterSource()
+                .addValue("start", bounds.start())
+                .addValue("end", bounds.end());
+        return counts(PERFORMED_BY_TEST_TYPE, parameters);
+    }
+
+    /**
+     * Returns the number of active users of the period (CU-22, D-66): distinct user ids with at least one audit entry
+     * recorded with a role, successful or failed.
+     *
+     * @param bounds the period
+     * @return the number of active users; 0 if there is none
+     */
+    public long activeUsers(PeriodBounds bounds) {
+        Long total = jdbc.queryForObject(ACTIVE_USERS, instantBounds(bounds), Long.class);
+        return total == null ? 0L : total;
+    }
+
+    /**
+     * Returns the active users of the period by role (CU-22, D-66).
+     *
+     * @param bounds the period
+     * @return the number of distinct active users of each role that was used; roles without activity are absent
+     */
+    public Map<Role, Long> activeUsersByRole(PeriodBounds bounds) {
+        Map<Role, Long> counts = new EnumMap<>(Role.class);
+        for (Map<String, Object> row : jdbc.queryForList(ACTIVE_USERS_BY_ROLE, instantBounds(bounds))) {
+            counts.put(Role.valueOf((String) row.get("user_role")), number(row.get("total")));
+        }
+        return counts;
+    }
+
+    /** The bounds of a period as instants, for the columns stored with their offset ({@code Instant}). */
+    private static MapSqlParameterSource instantBounds(PeriodBounds bounds) {
+        return new MapSqlParameterSource()
+                .addValue("start", bounds.start().atZone(PeriodBounds.HOSPITAL_ZONE).toOffsetDateTime())
+                .addValue("end", bounds.end().atZone(PeriodBounds.HOSPITAL_ZONE).toOffsetDateTime());
+    }
+
+    /** Runs a query that returns a {@code test_type_code} column and a {@code total} column. */
+    private Map<String, Long> counts(String sql, MapSqlParameterSource parameters) {
+        Map<String, Long> counts = new HashMap<>();
+        for (Map<String, Object> row : jdbc.queryForList(sql, parameters)) {
+            counts.put((String) row.get("test_type_code"), number(row.get("total")));
+        }
+        return counts;
+    }
+
+    /** Reads a count that the database may return as an {@code Integer} or a {@code Long}. */
+    private static long number(Object value) {
+        return ((Number) value).longValue();
     }
 
     /** Reads an {@link Instant} column, whether the database keeps its offset or stores it in UTC. */
