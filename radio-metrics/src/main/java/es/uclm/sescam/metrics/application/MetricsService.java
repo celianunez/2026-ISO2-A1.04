@@ -72,13 +72,8 @@ public class MetricsService implements IMetricsService {
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public GlobalStatisticsDto globalStatistics(MetricsPeriod period) {
         PeriodBounds bounds = PeriodBounds.of(period);
-        GlobalStatisticsDto statistics = GlobalStatisticsCalculator.compute(bounds.period(),
-                queries.activeUsers(bounds), queries.requestsByTestType(bounds),
-                queries.appointmentsByTestType(bounds), queries.performedTestsByTestType(bounds),
-                queries.activeUsersByRole(bounds));
-        String administratorId = CurrentUser.requireUserId();
-        audit.record(new UserRef(administratorId, administratorId, Role.ADMINISTRATOR), READ,
-                resource("global", bounds));
+        GlobalStatisticsDto statistics = computeGlobal(bounds);
+        auditGlobal(bounds, "global");
         return statistics;
     }
 
@@ -91,7 +86,25 @@ public class MetricsService implements IMetricsService {
     @Override
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public ExportedFile exportGlobalStatistics(MetricsPeriod period, ExportFormat format) {
-        return GlobalStatisticsCsv.export(globalStatistics(period), format);
+        PeriodBounds bounds = PeriodBounds.of(period);
+        GlobalStatisticsDto statistics = computeGlobal(bounds);
+        // The audit of a download is told apart from the audit of a consultation by the resource (D-10).
+        auditGlobal(bounds, "global/export");
+        return GlobalStatisticsCsv.export(statistics, format);
+    }
+
+    /** The figures of CU-22, without the audit: the consultation and the export write their own entry. */
+    private GlobalStatisticsDto computeGlobal(PeriodBounds bounds) {
+        return GlobalStatisticsCalculator.compute(bounds.period(),
+                queries.activeUsers(bounds), queries.requestsByTestType(bounds),
+                queries.appointmentsByTestType(bounds), queries.performedTestsByTestType(bounds),
+                queries.activeUsersByRole(bounds));
+    }
+
+    private void auditGlobal(PeriodBounds bounds, String indicator) {
+        String administratorId = CurrentUser.requireUserId();
+        audit.record(new UserRef(administratorId, administratorId, Role.ADMINISTRATOR), READ,
+                resource(indicator, bounds));
     }
 
     /** Today in the hospital, for the priority levels in force and the follow-up tolerance. */

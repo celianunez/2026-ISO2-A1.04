@@ -210,6 +210,23 @@ class GlobalStatisticsControllerTest extends MetricsTestSupport {
 
     @Test
     @WithMockUser(username = ADMINISTRATOR, roles = "ADMINISTRATOR")
+    @DisplayName("6: the export is audited as a download, apart from a consultation (D-10)")
+    void theExportIsAuditedApartFromTheConsultation() throws Exception {
+        String consultation = "metrics/global/2026-09-01/2026-09-30";
+        String download = "metrics/global/export/2026-09-01/2026-09-30";
+
+        mvc.perform(get(EXPORT).param("from", "2026-09-01").param("to", "2026-09-30"))
+                .andExpect(status().isOk());
+
+        List<AuditEntryDto> entries = audit.query(new AuditQuery(ADMINISTRATOR, null, null, download));
+        assertThat(entries).hasSize(1);
+        assertThat(entries.get(0).action()).isEqualTo("READ");
+        assertThat(entries.get(0).role()).contains(Role.ADMINISTRATOR);
+        assertThat(audit.query(new AuditQuery(ADMINISTRATOR, null, null, consultation))).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = ADMINISTRATOR, roles = "ADMINISTRATOR")
     @DisplayName("7: the CSV export holds the same figures as the screen and no personal data (acceptance criterion 2)")
     void theExportHoldsTheSameFiguresAndNoPersonalData() throws Exception {
         handCalculationData();

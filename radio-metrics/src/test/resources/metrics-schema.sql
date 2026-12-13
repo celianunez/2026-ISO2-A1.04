@@ -1,7 +1,8 @@
 -- Test-only copy of the columns that MetricsQueries reads, with the names Hibernate gives to the entities of the
 -- other modules. MetricsIT (radio-app) runs the same queries on the real schema, so a renamed column fails there.
--- audit_entry is created by Hibernate from the entity of radio-audit; its rows are removed so that every test starts
--- with an empty log (the metrics of CU-22 count the active users in it).
+-- audit_entry is created by Hibernate from the entity of radio-audit before this script runs (@Sql runs after the
+-- context is up); its rows are removed so that every test starts with an empty log (the metrics of CU-22 count the
+-- active users in it). If the test context ever stops creating the table, the DELETE fails with a clear error.
 DELETE FROM audit_entry;
 DROP TABLE IF EXISTS diagnostic_requests;
 DROP TABLE IF EXISTS executions;
