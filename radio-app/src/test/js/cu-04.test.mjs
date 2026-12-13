@@ -142,6 +142,8 @@ test('the incident can be sent with one of the appointments of the patient', asy
     assert.equal(options[0].value, '');
     assert.equal(options[1].value, '31');
     assert.match(options[1].textContent, /RX-THORAX/);
+    assert.equal(options[2].value, '22');
+    assert.match(options[2].textContent, /CT-HEAD/);
 
     page.fill({description: 'The room was dirty', appointment: '31'});
     await page.submit();
@@ -412,4 +414,19 @@ test('preserves both save confirmations if refreshing fails', async () => {
     await page.sendSurvey();
     assert.match(page.status.textContent, /^Your answer was sent\. The page could not refresh/);
     assert.equal(page.el['cu-04-surveys'].children.length, 0);
+});
+
+test('can link an incident to a past cancelled appointment returned by feedback', async () => {
+    const page = fixture();
+    const seen = [];
+    const demo = createDemoRequest();
+    const request = async (path, options) => {
+        if (path === '/api/feedback/incidents' && options?.method === 'POST') seen.push(options.body);
+        return demo(path, options);
+    };
+    await startFeedbackPage(page.document, request);
+    page.fill({description: 'An incident about a cancelled appointment', appointment: '24'});
+    await page.submit();
+    assert.deepEqual(seen, [{description: 'An incident about a cancelled appointment', appointmentId: 24}]);
+    assert.equal(page.rows()[0][2], '24');
 });

@@ -380,7 +380,7 @@ export async function startFeedbackPage(document, request, options = {}) {
 
 /**
  * Fictitious transport to try the page without a server (`?demo=patient` or `?demo=physician`) and the server stub of
- * the tests: it answers the four calls of the page the way the server does, checks the description and the ratings
+ * the tests: it answers the calls of the page the way the server does, checks the description and the ratings
  * again (400), refuses a second answer of the same test (409) and refuses a session without the patient role (403).
  *
  * @param {string} [sessionRole] role of the simulated session

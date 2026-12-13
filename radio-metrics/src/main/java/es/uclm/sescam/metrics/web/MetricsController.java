@@ -26,6 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.Optional;
+import es.uclm.sescam.metrics.api.OperationalReportDto;
+import es.uclm.sescam.metrics.api.OperationalReportFilter;
 
 /**
  * Endpoints of the metrics engine. CU-11: {@code GET /api/metrics/physician?from=yyyy-MM-dd&to=yyyy-MM-dd}, the
@@ -54,6 +57,28 @@ public class MetricsController {
         return metrics.physicianMetrics(period(from, to));
     }
 
+    @GetMapping("/operational")
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public OperationalReportDto operational(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam Optional<String> testTypeCode,
+            @RequestParam Optional<String> priority) {
+        return metrics.operationalReport(new OperationalReportFilter(period(from, to), testTypeCode, priority));
+    }
+
+    @GetMapping("/operational/export")
+    @PreAuthorize("hasRole('ADMISSIONS')")
+    public ResponseEntity<byte[]> exportOperational(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam Optional<String> testTypeCode,
+            @RequestParam Optional<String> priority,
+            @RequestParam(defaultValue = "CSV") ExportFormat format) {
+        var filter = new OperationalReportFilter(period(from, to), testTypeCode, priority);
+        return download(metrics.exportOperationalReport(filter, format));
+    }
+
     @GetMapping("/global")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
     public GlobalStatisticsDto global(
@@ -73,6 +98,10 @@ public class MetricsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "CSV") ExportFormat format) {
         ExportedFile file = metrics.exportGlobalStatistics(period(from, to), format);
+        return download(file);
+    }
+
+    private ResponseEntity<byte[]> download(ExportedFile file) {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
