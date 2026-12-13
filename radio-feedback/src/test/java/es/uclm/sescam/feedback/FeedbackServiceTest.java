@@ -14,8 +14,8 @@ import es.uclm.sescam.feedback.api.NewIncidentDto;
 import es.uclm.sescam.feedback.api.SurveyAlreadyAnsweredException;
 import es.uclm.sescam.feedback.api.SurveyAnswersDto;
 import es.uclm.sescam.feedback.api.SurveyDto;
-import es.uclm.sescam.feedback.domain.Incident;
-import es.uclm.sescam.feedback.infrastructure.IncidentRepository;
+import es.uclm.sescam.feedback.domain.FeedbackIncident;
+import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
 import es.uclm.sescam.feedback.infrastructure.SurveyRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
@@ -68,7 +68,7 @@ class FeedbackServiceTest {
     @Autowired
     private IFeedbackService feedback;
     @Autowired
-    private IncidentRepository incidents;
+    private FeedbackIncidentRepository incidents;
     @Autowired
     private SurveyRepository surveys;
     @MockitoBean
@@ -176,9 +176,9 @@ class FeedbackServiceTest {
     @Test
     @DisplayName("A2: the list of incidents of the patient does not show the ones of another patient")
     void listsOnlyTheIncidentsOfThePatient() {
-        incidents.save(Incident.create(OTHER_PATIENT, "An incident of another patient", null,
+        incidents.save(FeedbackIncident.create(OTHER_PATIENT, "An incident of another patient", null,
                 FeedbackTestApplication.NOW.minusSeconds(60)));
-        incidents.save(Incident.create(PATIENT, "My incident", null, FeedbackTestApplication.NOW));
+        incidents.save(FeedbackIncident.create(PATIENT, "My incident", null, FeedbackTestApplication.NOW));
 
         assertThat(feedback.getMyIncidents()).extracting(IncidentDto::description)
                 .containsExactly("My incident");

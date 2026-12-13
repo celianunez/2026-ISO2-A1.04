@@ -14,9 +14,9 @@ import es.uclm.sescam.feedback.api.NewIncidentDto;
 import es.uclm.sescam.feedback.api.SurveyAlreadyAnsweredException;
 import es.uclm.sescam.feedback.api.SurveyAnswersDto;
 import es.uclm.sescam.feedback.api.SurveyDto;
-import es.uclm.sescam.feedback.domain.Incident;
+import es.uclm.sescam.feedback.domain.FeedbackIncident;
 import es.uclm.sescam.feedback.domain.Survey;
-import es.uclm.sescam.feedback.infrastructure.IncidentRepository;
+import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
 import es.uclm.sescam.feedback.infrastructure.SurveyRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
@@ -60,7 +60,7 @@ public class FeedbackService implements IFeedbackService {
             .comparing(RequestDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Comparator.comparingLong(RequestDto::id).reversed());
 
-    private final IncidentRepository incidents;
+    private final FeedbackIncidentRepository incidents;
     private final SurveyRepository surveys;
     private final IRequestService requests;
     private final ISchedulingService scheduling;
@@ -79,7 +79,7 @@ public class FeedbackService implements IFeedbackService {
      * @param clocks      provider of the application's clock, if any
      */
     @Autowired
-    public FeedbackService(IncidentRepository incidents, SurveyRepository surveys, IRequestService requests,
+    public FeedbackService(FeedbackIncidentRepository incidents, SurveyRepository surveys, IRequestService requests,
             ISchedulingService scheduling, IAuditService audit, ObjectProvider<Clock> clocks) {
         this(incidents, surveys, requests, scheduling, audit, clocks.getIfUnique(Clock::systemUTC));
     }
@@ -94,7 +94,7 @@ public class FeedbackService implements IFeedbackService {
      * @param audit      the audit log (D-10)
      * @param clock      source of the timestamps
      */
-    FeedbackService(IncidentRepository incidents, SurveyRepository surveys, IRequestService requests,
+    FeedbackService(FeedbackIncidentRepository incidents, SurveyRepository surveys, IRequestService requests,
             ISchedulingService scheduling, IAuditService audit, Clock clock) {
         this.incidents = incidents;
         this.surveys = surveys;
@@ -115,8 +115,8 @@ public class FeedbackService implements IFeedbackService {
         if (appointmentId != null) {
             checkAppointment(actor, appointmentId);
         }
-        Incident stored = incidents.saveAndFlush(
-                Incident.create(actor.id(), description, appointmentId, clock.instant()));
+        FeedbackIncident stored = incidents.saveAndFlush(
+                FeedbackIncident.create(actor.id(), description, appointmentId, clock.instant()));
         audit.recordInCurrentTransaction(actor, CREATE, incidentResource(actor.id(), stored.getId()));
         return stored.toDto();
     }
@@ -125,9 +125,9 @@ public class FeedbackService implements IFeedbackService {
     @PreAuthorize("hasRole('PATIENT')")
     public List<IncidentDto> getMyIncidents() {
         UserRef actor = patient();
-        List<Incident> found = incidents.findByPatientIdOrderByCreatedAtDescIdDesc(actor.id());
+        List<FeedbackIncident> found = incidents.findByPatientIdOrderByCreatedAtDescIdDesc(actor.id());
         found.forEach(incident -> audit.record(actor, READ, incidentResource(actor.id(), incident.getId())));
-        return found.stream().map(Incident::toDto).toList();
+        return found.stream().map(FeedbackIncident::toDto).toList();
     }
 
     @Override

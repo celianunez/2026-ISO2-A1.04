@@ -1,8 +1,8 @@
 package es.uclm.sescam.feedback;
 
 import es.uclm.sescam.feedback.application.FeedbackService;
-import es.uclm.sescam.feedback.domain.Incident;
-import es.uclm.sescam.feedback.infrastructure.IncidentRepository;
+import es.uclm.sescam.feedback.domain.FeedbackIncident;
+import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
 import es.uclm.sescam.feedback.web.FeedbackController;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -27,8 +27,8 @@ import java.time.ZoneOffset;
 @Configuration(proxyBeanMethods = false)
 @EnableAutoConfiguration
 @EnableMethodSecurity
-@EntityScan(basePackageClasses = Incident.class)
-@EnableJpaRepositories(basePackageClasses = IncidentRepository.class)
+@EntityScan(basePackageClasses = FeedbackIncident.class)
+@EnableJpaRepositories(basePackageClasses = FeedbackIncidentRepository.class)
 @Import({FeedbackService.class, FeedbackController.class})
 class FeedbackTestApplication {
 

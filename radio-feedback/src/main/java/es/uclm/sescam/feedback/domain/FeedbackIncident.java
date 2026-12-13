@@ -27,7 +27,7 @@ import java.util.Optional;
 @Table(name = "feedback_incidents", indexes = {
     @Index(name = "idx_feedback_incidents_patient", columnList = "patientId")
 })
-public class Incident {
+public class FeedbackIncident {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,10 +50,11 @@ public class Incident {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    protected Incident() {
+    protected FeedbackIncident() {
     }
 
-    private Incident(String patientId, String description, Long appointmentId, IncidentStatus status, Instant createdAt) {
+    private FeedbackIncident(String patientId, String description, Long appointmentId, IncidentStatus status,
+            Instant createdAt) {
         this.patientId = patientId;
         this.description = description;
         this.appointmentId = appointmentId;
@@ -70,8 +71,8 @@ public class Incident {
      * @param createdAt     when it was sent
      * @return the incident to store
      */
-    public static Incident create(String patientId, String description, Long appointmentId, Instant createdAt) {
-        return new Incident(patientId, description, appointmentId, IncidentStatus.OPEN, createdAt);
+    public static FeedbackIncident create(String patientId, String description, Long appointmentId, Instant createdAt) {
+        return new FeedbackIncident(patientId, description, appointmentId, IncidentStatus.OPEN, createdAt);
     }
 
     /**

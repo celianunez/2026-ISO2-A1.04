@@ -1,8 +1,8 @@
 package es.uclm.sescam.feedback;
 
 import es.uclm.sescam.audit.api.IAuditService;
-import es.uclm.sescam.feedback.domain.Incident;
-import es.uclm.sescam.feedback.infrastructure.IncidentRepository;
+import es.uclm.sescam.feedback.domain.FeedbackIncident;
+import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
 import es.uclm.sescam.feedback.infrastructure.SurveyRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
@@ -46,7 +46,7 @@ class FeedbackWebTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
-    private IncidentRepository incidents;
+    private FeedbackIncidentRepository incidents;
     @Autowired
     private SurveyRepository surveys;
     @MockitoBean
@@ -78,7 +78,7 @@ class FeedbackWebTest {
     @Test
     @DisplayName("GET /api/feedback/incidents: the list of the patient, newest first")
     void listsTheIncidents() throws Exception {
-        incidents.save(Incident.create(PATIENT, "The room was dirty", null, FeedbackTestApplication.NOW));
+        incidents.save(FeedbackIncident.create(PATIENT, "The room was dirty", null, FeedbackTestApplication.NOW));
 
         mvc.perform(get("/api/feedback/incidents").with(user(PATIENT).roles("PATIENT")))
                 .andExpect(status().isOk())
