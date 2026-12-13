@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Incidents and surveys — SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        fieldset { margin: 0 0 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        legend { padding: 0 .4rem; font-weight: 600; }
+        .field { margin: 0 0 .8rem; display: grid; gap: .3rem; }
+        .field textarea, .field select { width: 100%; }
+        .hint { color: var(--muted); font-size: .85rem; margin: 0; }
+        .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: .9rem; }
+        caption { text-align: left; padding: .4rem 0; color: var(--muted); }
+        th, td { padding: .45rem .6rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+        th { background: var(--background); }
+        h2 { margin: 1.4rem 0 .4rem; font-size: 1.1rem; }
+        .surveys { display: grid; gap: 1rem; }
+        .survey { border: 1px solid var(--border); border-radius: .4rem; padding: 1rem; background: var(--surface); }
+        .survey h3 { margin: 0 0 .6rem; font-size: 1rem; }
+        .survey .questions { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .8rem; }
+        .survey .questions > div { margin: 0; display: grid; gap: .3rem; }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Incidents and surveys</h1>
+        <p class="muted">Report an incident and rate the care you received after a completed test. Your data is stored
+            with your health card number and every access is audited.</p>
+        <p id="cu-04-status" class="status" role="status" aria-live="polite">Loading…</p>
+
+        <section id="cu-04-content" aria-label="Incidents and surveys" hidden>
+            <form id="cu-04-incident-form" novalidate>
+                <fieldset>
+                    <legend>Report an incident</legend>
+                    <div class="field">
+                        <label for="cu-04-description">What happened</label>
+                        <textarea id="cu-04-description" name="description" rows="4" maxlength="1000"
+                                  required></textarea>
+                        <p class="hint">At most 1,000 characters.</p>
+                    </div>
+                    <div class="field">
+                        <label for="cu-04-appointment">Appointment (optional)</label>
+                        <select id="cu-04-appointment" name="appointmentId">
+                            <option value="">Not about a particular appointment</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button id="cu-04-submit" type="submit">Send incident</button>
+                    </div>
+                </fieldset>
+            </form>
+
+            <h2>My incidents</h2>
+            <p id="cu-04-incidents-empty" hidden>You have not reported any incident yet.</p>
+            <div class="table-wrap">
+                <table>
+                    <caption>Your incidents, newest first</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Description</th>
+                            <th scope="col">Appointment</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cu-04-incident-rows"></tbody>
+                </table>
+            </div>
+
+            <h2>Surveys pending</h2>
+            <p id="cu-04-surveys-empty" hidden>There is no completed test to rate yet.</p>
+            <div id="cu-04-surveys" class="surveys"></div>
+        </section>
+    </main>
+    <script type="module" src="./cu-04.js"></script>
+</body>
+</html>
