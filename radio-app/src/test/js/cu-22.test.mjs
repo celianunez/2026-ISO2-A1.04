@@ -44,6 +44,7 @@ class Element {
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren(...nodes) { this.children = nodes; }
     setAttribute(name, value) { this.attributes[name] = value; }
+    getAttribute(name) { return this.attributes[name] ?? null; }
     addEventListener(name, callback) { this.events[name] = callback; }
 
     descendants() {
@@ -59,6 +60,7 @@ function fixture() {
     const el = Object.fromEntries(Object.entries(TAGS).map(([id, tag]) => [id, new Element(tag)]));
     el['cu-22-admin'].hidden = true;
     el['cu-22-status'].textContent = 'Loading…';   // the text of the page before the first answer
+    el['cu-22-export'].setAttribute('href', '#');  // the link of the page before the first answer
     el['cu-22-form'].append(el['cu-22-from'], el['cu-22-to'], el['cu-22-apply'], el['cu-22-export']);
     el['cu-22-admin'].append(el['cu-22-form'], el['cu-22-active-users'], el['cu-22-requests'],
         el['cu-22-appointments'], el['cu-22-performed'], el['cu-22-type-rows'], el['cu-22-role-rows']);
@@ -145,6 +147,21 @@ test('applying another period sends it and updates the export link', async () =>
     assert.equal(page.rows('type-rows').length, 3);
 });
 
+test('the export downloads the period on the screen, not the edited fields', async () => {
+    const page = fixture();
+    const { request, requests } = recording(createDemoRequest());
+    await startStatisticsPage(page.document, request, {today: TODAY});
+
+    page.fill({from: '2026-10-01', to: '2026-10-31'});   // edited but not applied
+    const event = page.clickExport();
+
+    assert.equal(event.prevented, false);
+    assert.equal(page.el['cu-22-export'].attributes.href,
+        '/api/metrics/global/export?from=2026-11-14&to=2026-12-13');
+    assert.deepEqual(page.totals(), ['7', '12', '9', '8']);   // the figures of the screen do not change
+    assert.deepEqual(requests, ['GET /api/auth/me', 'GET /api/metrics/global?from=2026-11-14&to=2026-12-13']);
+});
+
 test('an invalid period is rejected on the client and no request is sent', async () => {
     const page = fixture();
     const { request, requests } = recording(createDemoRequest());
@@ -167,19 +184,46 @@ test('an invalid period is rejected on the client and no request is sent', async
 test('the server repeats the period check and the page shows its message (E1)', async () => {
     const demo = createDemoRequest();
     await assert.rejects(demo('/api/metrics/global?from=2026-12-10&to=2026-12-09'),
-        {status: 400, message: "'from' must not be after 'to'"});
+        {status: 400, message: 'The end of the period is before its start'});
     await assert.rejects(demo('/api/metrics/global?from=yesterday'), {status: 400});
     await assert.rejects(demo('/api/metrics/global?from=2025-01-01&to=2026-12-12'), {status: 400});
 
     const page = fixture();
     await startStatisticsPage(page.document, async (path, options) => {
         if (path === '/api/auth/me') return demo(path, options);
-        throw Object.assign(new Error("'from' must not be after 'to'"), {status: 400});
+        throw Object.assign(new Error('The end of the period is before its start'), {status: 400});
     }, {today: TODAY});
 
     assert.equal(page.status.attributes.role, 'alert');
-    assert.equal(page.status.textContent, "'from' must not be after 'to'");
-    assert.equal(page.admin.hidden, true);
+    assert.equal(page.status.textContent, 'The end of the period is before its start');
+    assert.equal(page.admin.hidden, false);   // the form is kept so the administrator can retry
+});
+
+test('a failure of the first load that is not a permission problem leaves the form to retry', async () => {
+    const page = fixture();
+    const demo = createDemoRequest();
+    let fail = true;
+    await startStatisticsPage(page.document, async (path, options) => {
+        if (fail && path.startsWith('/api/metrics/global')) {
+            fail = false;
+            throw Object.assign(new Error('Internal server error.'), {status: 500});
+        }
+        return demo(path, options);
+    }, {today: TODAY});
+
+    assert.equal(page.admin.hidden, false);
+    assert.equal(page.status.attributes.role, 'alert');
+    assert.equal(page.status.textContent, 'Internal server error.');
+    const refused = page.clickExport();   // nothing was loaded, so there is no file to download
+    assert.equal(refused.prevented, true);
+    assert.equal(page.status.textContent, 'There are no statistics to export yet.');
+
+    await page.submit();   // the same period, without reloading the page
+
+    assert.equal(page.admin.hidden, false);
+    assert.deepEqual(page.totals(), ['7', '12', '9', '8']);
+    assert.equal(page.el['cu-22-export'].attributes.href,
+        '/api/metrics/global/export?from=2026-11-14&to=2026-12-13');
 });
 
 test('E2: a session without the administrator role sees the message and no statistics', async () => {
