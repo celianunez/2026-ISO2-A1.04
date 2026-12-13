@@ -1,9 +1,11 @@
 package es.uclm.sescam.metrics;
 
+import es.uclm.sescam.metrics.domain.PeriodBounds;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +109,58 @@ class OperationalReportControllerTest extends MetricsTestSupport {
             mvc.perform(get(path).param("from", "2026-12-02").param("to", "2026-12-01"))
                     .andExpect(status().isBadRequest());
         }
+    }
+
+    /**
+     * Only the part of a booking inside the opening hours counts: 08:45-09:15 in a room open 09:00-10:00 books 15 of
+     * its 60 minutes.
+     */
+    @Test
+    @WithMockUser(roles = "ADMISSIONS")
+    void aBookingOutsideTheOpeningHoursCountsOnlyInside() throws Exception {
+        booking(1, "ROOM-1", at(12, 1, 8).plusMinutes(45), at(12, 1, 9).plusMinutes(15));
+        mvc.perform(get(URL + DAY)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.occupancy[0].roomCode").value("ROOM-1"))
+                .andExpect(jsonPath("$.occupancy[0].bookedMinutes").value(15))
+                .andExpect(jsonPath("$.occupancy[0].openMinutes").value(60))
+                .andExpect(jsonPath("$.occupancy[0].occupancyPercentage").value(25.0));
+    }
+
+    /** Two overlapping bookings of one room count each minute once: 09:00-09:30 and 09:15-09:45 book 45 minutes. */
+    @Test
+    @WithMockUser(roles = "ADMISSIONS")
+    void overlappingBookingsCountEachMinuteOnce() throws Exception {
+        booking(1, "ROOM-1", at(12, 1, 9), at(12, 1, 9).plusMinutes(30));
+        booking(2, "ROOM-1", at(12, 1, 9).plusMinutes(15), at(12, 1, 9).plusMinutes(45));
+        mvc.perform(get(URL + DAY)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.appointments").value(2))
+                .andExpect(jsonPath("$.occupancy[0].bookedMinutes").value(45))
+                .andExpect(jsonPath("$.occupancy[0].occupancyPercentage").value(75.0));
+    }
+
+    /**
+     * Each day uses the schedule in force on it: ROOM-1 is open 09:00-10:00 on Tuesday 01/12 and 09:00-09:30 from
+     * 08/12, so the two Tuesdays give 60 + 30 open minutes; ROOM-2 keeps 60 + 60.
+     */
+    @Test
+    @WithMockUser(roles = "ADMISSIONS")
+    void aScheduleChangeInsideThePeriodAppliesFromItsDate() throws Exception {
+        jdbc.update("INSERT INTO system_parameter (parameter_group, parameter_key, valid_from, parameter_value) "
+                + "VALUES ('ROOM_SCHEDULE', 'ROOM-1', '2026-12-08', ?)",
+                "[{\"weekday\":\"TUESDAY\",\"opening\":\"09:00\",\"closing\":\"09:30\"}]");
+        mvc.perform(get(URL).param("from", "2026-12-01").param("to", "2026-12-08")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.occupancy[0].roomCode").value("ROOM-1"))
+                .andExpect(jsonPath("$.occupancy[0].openMinutes").value(90))
+                .andExpect(jsonPath("$.occupancy[1].roomCode").value("ROOM-2"))
+                .andExpect(jsonPath("$.occupancy[1].openMinutes").value(120));
+    }
+
+    /** Writes a request and its booked appointment in a room, with the given local start and end. */
+    private void booking(long requestId, String room, LocalDateTime start, LocalDateTime end) {
+        request(requestId, PHYSICIAN, "ROUTINE", RX, at(11, 30, 9));
+        jdbc.update("INSERT INTO appointments (version, request_id, patient_id, test_type_code, room_code, starts_at,"
+                + " ends_at, booked_at, status) VALUES (0, ?, ?, ?, ?, ?, ?, ?, 'BOOKED')", requestId, PATIENT, RX,
+                room, start, end, at(11, 30, 9).atZone(PeriodBounds.HOSPITAL_ZONE).toOffsetDateTime());
     }
 
     @Test
