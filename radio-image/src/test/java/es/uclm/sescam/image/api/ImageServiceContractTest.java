@@ -8,7 +8,7 @@ import es.uclm.sescam.pacsadapter.api.IPacsGateway;
 import es.uclm.sescam.pacsadapter.api.PacsStudyDto;
 import es.uclm.sescam.pacsadapter.api.PacsUnavailableException;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +26,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -133,13 +133,14 @@ class ImageServiceContractTest {
 
         assertThatThrownBy(() -> images.openViewer(REQUEST)).isInstanceOf(ForbiddenOperationException.class);
         verify(audit).record(any(), eq("READ"), anyString(), eq(AuditResult.FAILURE));
+        verify(requests, never()).findById(anyLong());   // D-67: the denied access leaves no successful READ.
         verifyNoInteractions(pacs);
     }
 
     @Test
     @DisplayName("404: no request has that id")
     void anUnknownRequestIsNotFound() {
-        when(requests.findById(REQUEST)).thenReturn(Optional.empty());
+        when(requests.findOwnership(REQUEST)).thenReturn(Optional.empty());
         signIn(PHYSICIAN, "PHYSICIAN");
 
         assertThatThrownBy(() -> images.openViewer(REQUEST)).isInstanceOf(NotFoundException.class);
@@ -156,9 +157,8 @@ class ImageServiceContractTest {
     }
 
     private void givenRequest(RequestStatus status, String physicianId) {
-        when(requests.findById(REQUEST)).thenReturn(Optional.of(new RequestDto(REQUEST, "DEMO-PATIENT-001",
-                "RX-THORAX", "Indication", "Justification", "URGENT", status, physicianId,
-                Instant.parse("2026-12-01T09:00:00Z"))));
+        when(requests.findOwnership(REQUEST)).thenReturn(Optional.of(new RequestOwnershipDto(REQUEST,
+                "DEMO-PATIENT-001", physicianId, status)));
     }
 
     private static void assertNoViewer(ImageViewerDto viewer, ViewerStatus status) {

@@ -15,6 +15,7 @@ import es.uclm.sescam.report.domain.ReportVersion;
 import es.uclm.sescam.report.infrastructure.ReportVersionRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -135,6 +137,7 @@ class PatientHistoryTest {
                 .andExpect(jsonPath("$.conclusion").value("Fictitious conclusion"))
                 .andExpect(jsonPath("$.signerId").value(PHYSICIAN))
                 .andExpect(jsonPath("$.signedAt").value(SIGNED_AT.toString()));
+        verify(requests, never()).findById(41);
         verify(audit).record(PATIENT_ACTOR, "READ", "patient/" + PATIENT + "/report/41");
     }
 
@@ -151,18 +154,22 @@ class PatientHistoryTest {
     @Test
     @WithMockUser(username = PATIENT, roles = {"PHYSICIAN", "PATIENT"})
     void foreignReportIsDeniedAndAuditedBeforeExecutionIsLookedUp() {
-        when(requests.findById(41)).thenReturn(Optional.of(request(41, OTHER_PATIENT, ABDOMEN, RequestStatus.REPORTED)));
+        when(requests.findOwnership(41)).thenReturn(Optional.of(
+                new RequestOwnershipDto(41, OTHER_PATIENT, PHYSICIAN, RequestStatus.REPORTED)));
 
         assertThatThrownBy(() -> reports.getPatientReport(41)).isInstanceOf(ForbiddenOperationException.class);
         verify(audit).record(PATIENT_ACTOR, "READ", "patient/" + OTHER_PATIENT + "/report/41", AuditResult.FAILURE);
+        verify(requests, never()).findById(41);
         verifyNoInteractions(executions);
     }
 
     @Test
     @WithMockUser(username = PATIENT, roles = "PATIENT")
     void unknownScheduledAndMissingExecutionAreNotFound() {
-        when(requests.findById(41)).thenReturn(Optional.of(request(41, PATIENT, ABDOMEN, RequestStatus.SCHEDULED)));
-        when(requests.findById(83)).thenReturn(Optional.of(request(83, PATIENT, CHEST, RequestStatus.PERFORMED)));
+        when(requests.findOwnership(41)).thenReturn(Optional.of(
+                new RequestOwnershipDto(41, PATIENT, PHYSICIAN, RequestStatus.SCHEDULED)));
+        when(requests.findOwnership(83)).thenReturn(Optional.of(
+                new RequestOwnershipDto(83, PATIENT, PHYSICIAN, RequestStatus.PERFORMED)));
         for (long id : List.of(41L, 83L, 90L)) {
             assertThatThrownBy(() -> reports.getPatientReport(id)).isInstanceOf(NotFoundException.class);
             verify(audit).record(PATIENT_ACTOR, "READ", "patient/" + PATIENT + "/report/" + id, AuditResult.FAILURE);
@@ -187,7 +194,8 @@ class PatientHistoryTest {
     }
 
     private void givenOwnPerformedRequest(long id) {
-        when(requests.findById(id)).thenReturn(Optional.of(request(id, PATIENT, ABDOMEN, RequestStatus.PERFORMED)));
+        when(requests.findOwnership(id)).thenReturn(Optional.of(
+                new RequestOwnershipDto(id, PATIENT, PHYSICIAN, RequestStatus.PERFORMED)));
         when(executions.getPerformedOnForPatient(id)).thenReturn(Optional.of(EARLIER));
     }
 

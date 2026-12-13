@@ -7,6 +7,43 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-feedback
+- New module (iteration 6 contracts, #249): `IFeedbackService` for CU-04 (`submitIncident`, `getMyIncidents`, `getTestsAwaitingSurvey`, `submitSurvey`), with `NewIncidentDto`, `IncidentDto`, `IncidentStatus`, `SurveyAnswersDto`, `SurveyDto`, `InvalidFeedbackException` and `SurveyAlreadyAnsweredException`; depends on `radio-scheduling`, `radio-request` and `radio-audit` (D-64). Contract and skeleton; the code is CU-04-S (#252).
+
+### radio-metrics
+- New module (iteration 6 contracts, #249): `IMetricsService`, the one metrics engine of CU-11, CU-16 and CU-22 (D-11): `physicianMetrics`, `operationalReport`, `globalStatistics`, `exportOperationalReport` and `exportGlobalStatistics` (CSV), with their period, filter, result and export types and `InvalidMetricsFilterException`; read-only queries on the other modules' tables, depends only on `radio-audit` (D-63, D-66). Contract and skeleton; the code is CU-11-S (#258), CU-16-S (#261) and CU-22-S (#264).
+- CU-22-S (#264): `globalStatistics` counts, for a period of at most 366 days, the active users (distinct user ids with an audit entry recorded with a role, successful or failed; `anonymous` and the `system` timer excluded, D-66), the requests prescribed, the appointments booked and the tests performed, with the breakdown by test type and by role; totals are the sums of the breakdown (A1). `exportGlobalStatistics` returns the same figures as a CSV in long format (UTF-8, one header row) through `GET /api/metrics/global/export`, and `GET /api/metrics/global` returns the JSON; administrators only, every read audited (D-10) with the resource `metrics/global/<from>/<to>` for the consultation and `metrics/global/export/<from>/<to>` for the download.
+- CU-11-S (#258): the metrics engine. `MetricsQueries` holds the shared read-only `SELECT`s (performed requests with their first execution, follow-up dates, priority levels in force) and `MetricsService` implements `physicianMetrics` for the physician of the session (D-47): average wait from prescription to performance by priority level, tests by room or equipment and modality, and follow-up dates performed on time (up to 7 days after the planned date; a date of an active series that the timer has not generated yet counts as late once its 7 days are over, D-60, and the dates a suspended series never generated do not count). A period is checked by `PeriodBounds` (both days included, Europe/Madrid, at most 366 days, 400 on the field). Each consultation is audited (`READ`, `metrics/physician/<from>/<to>`). The other four operations already check their role and wait for CU-16-S and CU-22-S. Endpoint `GET /api/metrics/physician?from=&to=` (by default the last 30 days).
+
+### radio-catalogue
+- CU-05-S (#255): the clinical guides of a test type (`ICatalogueService.getGuides`) are now demo/seed content, without real medical content: demo guides for `RX-THORAX`, `US-ABD`, `CT-HEAD` and `MR-KNEE`, and an empty list for a known test type without guides, an unknown code or a malformed code. The endpoint `GET /api/catalogue/test-types/{code}/guides` is unchanged (D-65).
+
+### radio-report
+- Check request ownership before reporting operations without recording a full request read (D-67, #241).
+
+### radio-request
+- `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
+- `IRequestService.findOwnership(requestId)`: the patient, physician and status of a request, not audited, for the access checks of other modules; `findById` audits a read by the patient of the request with the `PATIENT` role. `radio-image` checks the access with it, so a denied access no longer leaves a successful `READ` (D-67, #241).
+- CU-05-S (#255): `getFollowUpCalendar()` implemented: the `ACTIVE` follow-up series of the patient of the session, oldest first, each with the planned dates still to come and the request already generated for the dates that came (D-51). Only the patient role (D-09); every series returned is audited (D-10). Endpoint `GET /api/requests/follow-up/calendar`.
+
+### radio-app
+- CU-22-C (#263): `static/cu-22/` *Global statistics* for administrators (menu entry): a period of up to 366 days (the last 30 days when the page opens), the totals of active users, requests, appointments and performed tests, the breakdown by test type and by role, and an *Export CSV* link that downloads the same figures; empty periods and the messages of the server, a 403 hides the page; `?demo=admin` runs it without a server. UI tests with `node --test` against a stub.
+- CU-05-C (#254): `static/cu-05/` *Guides and follow-ups* for patients (menu entry): the follow-up calendar of the session (each active series with the test type and its planned dates still to come, marking the ones whose request already exists) and the clinical guides of a test type chosen from the catalogue or from the calendar; empty states and the messages of the server, a 403 hides the page; `?demo=patient` runs it without a server. UI tests with `node --test` against a stub.
+- CU-11-C (#257): `static/cu-11/` *My metrics* for physicians (menu entry): a period of up to 366 days (when the page opens, the server chooses the last 30 days in Europe/Madrid and the page fills the fields with it), the average wait by priority level, the tests performed by room or equipment and modality, and the follow-up compliance (due dates, performed on time, percentage); a missing average or percentage shows "–", an empty period says so (A1), the messages of the server are shown, a 403 hides the page and any other failure of the first load keeps the form to retry. The page sends only the period: the server takes the physician from the session (D-47). `?demo=physician` runs it without a server. UI tests with `node --test` against a stub.
+
+### radio-execution
+- Check request ownership for execution and incident operations and patient execution-date reads without auditing a full request read (D-67, #241).
+
+### Documentation
+- D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
+- D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
+- D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
+- Architecture proposal v1.5, the Beta baseline: real REST paths, `IRequestService.cancel` out of scope for `1.0.0` (D-68), dependency table checked again against the POMs (#265).
+
+## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
+
+Internal configuration of iteration 5 (Construction, D-40), on top of CFG-04. Five use cases, each with its client and server parts: periodic follow-up series with a daily timer (CU-07), the physician's requests with a read-only agenda (CU-08), the patient's test history and signed reports (CU-03), daily worklists with reassignment (CU-14), and waiting lists with justified priority changes and freed-slot proposals (CU-15). No new modules: `radio-request`, `radio-scheduling`, `radio-report`, `radio-execution`, `radio-jobs` and `radio-app` change. Known open defect: #241, a denied read of a request is also audited as a successful `READ`, planned for CFG-06.
+
 ### radio-request
 - `IRequestService` adds the follow-up series of CU-07 (`createFollowUpSeries`, `modifySeries`, `suspendSeries`, `findMySeries`, `generateDueFollowUps`; D-51), with `NewFollowUpSeriesDto`, `FollowUpChangeDto`, `FollowUpSeriesDto`, `PlannedFollowUpDto` and `SeriesStatus`, as default methods until CU-07-S (D-57); and `changePriority` for CU-15, implemented, with the priority changes and their justification kept in `request_priority_changes` and audited (D-54) (iteration 5 contracts, #194).
 - `IRequestService.findMyRequestsAsPatient()` for CU-03: the requests of the patient of the session, whoever prescribed them, patient role only and audited (D-59, #209).
@@ -25,6 +62,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ### radio-execution
 - `IExecutionService` adds `getPerformedOnForPatient` for CU-03: the day a test of the patient of the session was performed, only for their own requests and audited (D-58), implemented in `ExecutionService` (iteration 5 contracts, #194).
+
+### radio-jobs
+- CU-07 (#195, HU-07-T2): `FollowUpJob` calls `generateDueFollowUps()` every day at `radio.jobs.follow-ups.cron` (default `0 5 0 * * *`, Europe/Madrid) and once when the application is ready, so the dates that came while it was stopped are created at once; the generation is idempotent (D-51). A failed run is logged and never stops the timer (E5). `radio.jobs.enabled=false` switches both runs off.
 
 ### radio-app
 - CU-03-C (#208): add **My tests** to the patient menu, with date and test-type filters, pending and available report states, and a read-only view of the latest signed report.
@@ -262,7 +302,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...develop
+[0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
 [0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
 [0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03
 [0.3.0-alpha.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter01...cfg-iter02
