@@ -105,7 +105,7 @@ test('the patient opens the page and sees their incidents and the pending survey
         'GET /api/auth/me',
         'GET /api/feedback/incidents',
         'GET /api/feedback/tests-awaiting-survey',
-        'GET /api/appointments/mine',
+        'GET /api/feedback/appointments',
     ]);
     assert.equal(page.rows().length, 2);
     assert.match(page.rows()[0][1], /waiting room/);
@@ -138,7 +138,7 @@ test('the incident can be sent with one of the appointments of the patient', asy
     await startFeedbackPage(page.document, request);
 
     const options = page.el['cu-04-appointment'].children;
-    assert.equal(options.length, 2);
+    assert.equal(options.length, 4);   // the empty option and the three appointments of the patient
     assert.equal(options[0].value, '');
     assert.equal(options[1].value, '31');
     assert.match(options[1].textContent, /RX-THORAX/);
@@ -147,6 +147,29 @@ test('the incident can be sent with one of the appointments of the patient', asy
     await page.submit();
 
     assert.equal(page.rows()[0][2], '31');
+});
+
+test('the picker offers every appointment of the patient, past, future and cancelled (D-64)', async () => {
+    const page = fixture();
+    const {request, requests} = recording(createDemoRequest());
+    await startFeedbackPage(page.document, request);
+
+    // The list is the complete one of the server, not the agenda of the future appointments that are not cancelled.
+    assert.equal(requests.includes('GET /api/feedback/appointments'), true);
+    assert.equal(requests.includes('GET /api/appointments/mine'), false);
+
+    const options = page.el['cu-04-appointment'].children;
+    assert.equal(options.length, 4);   // the empty option and the three appointments
+    assert.equal(options[0].value, '');
+    assert.deepEqual(options.slice(1).map(option => option.value), ['31', '22', '19']);
+    assert.match(options[1].textContent, /Booked/);
+    assert.match(options[2].textContent, /Confirmed/);   // a past appointment
+    assert.match(options[3].textContent, /Cancelled/);
+
+    page.fill({description: 'The room was dirty', appointment: '19'});
+    await page.submit();
+
+    assert.equal(page.rows()[0][2], '19');   // the incident is about the cancelled appointment
 });
 
 test('a blank description is rejected on the client and no request is sent', async () => {
@@ -163,7 +186,7 @@ test('a blank description is rejected on the client and no request is sent', asy
         'GET /api/auth/me',
         'GET /api/feedback/incidents',
         'GET /api/feedback/tests-awaiting-survey',
-        'GET /api/appointments/mine',
+        'GET /api/feedback/appointments',
     ]);
 });
 
@@ -197,7 +220,7 @@ test('the patient answers a survey and it is not offered again (acceptance crite
     survey.comment.value = 'Kind staff';
     await page.sendSurvey();
 
-    assert.equal(requests.at(-1), 'GET /api/appointments/mine');
+    assert.equal(requests.at(-1), 'GET /api/feedback/appointments');
     assert.equal(requests.filter(line => line.startsWith('POST /api/feedback/surveys/')).length, 1);
     assert.equal(page.status.textContent, 'Your answer was sent.');
     assert.equal(page.el['cu-04-surveys'].children.length, 0);
@@ -260,6 +283,84 @@ test('a finished session leaves api.js sending the browser to the login page', a
     assert.deepEqual(requests, ['/api/auth/me']);
     assert.equal(page.content.hidden, true);
     assert.equal(page.status.textContent, 'Loading…');
+});
+
+test('the form stays hidden when the role of the session could not be checked', async () => {
+    const page = fixture();
+    const failure = Object.assign(new Error('The service is not available.'), {status: 500});
+    const requests = [];
+    await startFeedbackPage(page.document, async path => {
+        requests.push(path);
+        throw failure;
+    });
+
+    // The role was never verified, so the page does not offer the form: only the message of the failure is shown.
+    assert.deepEqual(requests, ['/api/auth/me']);
+    assert.equal(page.content.hidden, true);
+    assert.equal(page.status.attributes.role, 'alert');
+    assert.equal(page.status.textContent, 'The service is not available.');
+});
+
+test('a failure after the role was checked leaves the page usable', async () => {
+    const page = fixture();
+    const demo = createDemoRequest();
+    const failure = Object.assign(new Error('The service is not available.'), {status: 500});
+    await startFeedbackPage(page.document, async (path, options) => {
+        if (path === '/api/feedback/incidents' && !options?.method) throw failure;
+        return demo(path, options);
+    });
+
+    // The patient has the patient role, so the page may be used and the patient can try again.
+    assert.equal(page.content.hidden, false);
+    assert.equal(page.status.attributes.role, 'alert');
+    assert.equal(page.status.textContent, 'The service is not available.');
+});
+
+test('the incident is saved even when the list cannot be refreshed', async () => {
+    const page = fixture();
+    const demo = createDemoRequest();
+    const failure = Object.assign(new Error('The service is not available.'), {status: 500});
+    let saved = false;
+    await startFeedbackPage(page.document, async (path, options) => {
+        if (options?.method === 'POST') {
+            saved = true;
+            return demo(path, options);
+        }
+        if (saved) throw failure;   // the write went through, but the refresh of the list fails
+        return demo(path, options);
+    });
+
+    page.fill({description: 'The room was dirty'});
+    await page.submit();
+
+    // The page says that the incident was sent, so the patient does not send it again (it would be two incidents).
+    assert.equal(page.status.textContent, 'Your incident was sent. The list could not be refreshed; '
+        + 'reload the page to see it.');
+    assert.equal(page.el['cu-04-description'].value, '');   // the form is ready for another incident
+});
+
+test('the answer is saved even when the list cannot be refreshed', async () => {
+    const page = fixture();
+    const demo = createDemoRequest();
+    const failure = Object.assign(new Error('The service is not available.'), {status: 500});
+    let saved = false;
+    await startFeedbackPage(page.document, async (path, options) => {
+        if (options?.method === 'POST') {
+            saved = true;
+            return demo(path, options);
+        }
+        if (saved) throw failure;
+        return demo(path, options);
+    });
+
+    const survey = page.survey();
+    survey.selects[0].value = '4';
+    survey.selects[1].value = '5';
+    survey.selects[2].value = '3';
+    await page.sendSurvey();
+
+    assert.equal(page.status.textContent, 'Your answer was sent. The list could not be refreshed; '
+        + 'reload the page to see it.');
 });
 
 test('the helpers: the moments of the page and the checks of the forms', () => {

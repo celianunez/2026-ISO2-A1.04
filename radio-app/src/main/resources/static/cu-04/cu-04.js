@@ -10,7 +10,13 @@
 
 const INCIDENTS = '/api/feedback/incidents';
 const TESTS = '/api/feedback/tests-awaiting-survey';
-const APPOINTMENTS = '/api/appointments/mine';
+/**
+ * Every appointment of the patient, in any status (past, future and cancelled): the server accepts an incident about
+ * any of them (D-64), so the picker offers the same ones. The agenda of `/api/appointments/mine` only has the future
+ * appointments that are not cancelled, and it would leave the patient without the past or cancelled appointments they
+ * can report.
+ */
+const APPOINTMENTS = '/api/feedback/appointments';
 
 /** The longest description of an incident (`IFeedbackService.MAX_DESCRIPTION_LENGTH`). */
 export const MAX_DESCRIPTION_LENGTH = 1000;
@@ -28,6 +34,13 @@ const STATUS_LABELS = Object.freeze({
     OPEN: 'Open',
     IN_PROGRESS: 'In progress',
     RESOLVED: 'Resolved',
+});
+
+/** The state of an appointment, so the patient tells a past or cancelled one apart in the picker. */
+const APPOINTMENT_STATUS_LABELS = Object.freeze({
+    BOOKED: 'Booked',
+    CONFIRMED: 'Confirmed',
+    CANCELLED: 'Cancelled',
 });
 
 const RATING_LABELS = Object.freeze({
@@ -253,8 +266,9 @@ export async function startFeedbackPage(document, request, options = {}) {
         const options = [make(document, 'option', 'Not about a particular appointment')];
         options[0].value = '';
         for (const item of found) {
+            const state = APPOINTMENT_STATUS_LABELS[item.status] || item.status || '';
             const option = make(document, 'option', formatMoment(item.slot?.startsAt) + ' · '
-                + (item.testTypeCode || '') + ' · room ' + (item.slot?.roomCode || ''));
+                + (item.testTypeCode || '') + ' · room ' + (item.slot?.roomCode || '') + (state ? ' · ' + state : ''));
             option.value = String(item.id);
             options.push(option);
         }
@@ -277,15 +291,32 @@ export async function startFeedbackPage(document, request, options = {}) {
         }
     }
 
+    /**
+     * Refreshes the page after a write that the server has confirmed. When the refresh fails, the message says that
+     * the write was saved, so the patient does not send it again (an incident sent twice is two incidents, and a
+     * survey sent twice is a conflict).
+     *
+     * @param {string} message what the page says when everything goes well
+     */
+    async function refreshAfterWrite(message) {
+        try {
+            await load();
+        } catch (error) {
+            if (error.status === 401) throw error;   // api.js has already sent the browser to the login page.
+            show(message + ' The list could not be refreshed; reload the page to see it.', true);
+            return;
+        }
+        show(message);
+    }
+
     async function sendIncident() {
         const text = description.value.trim();
         const chosen = appointment.value;
         const body = {description: text};
         if (chosen) body.appointmentId = Number(chosen);
         await request(INCIDENTS, {method: 'POST', body});
-        description.value = '';
-        await load();
-        show('Your incident was sent.');
+        description.value = '';   // the incident is saved: the form is ready for another one.
+        await refreshAfterWrite('Your incident was sent.');
     }
 
     async function sendSurvey(requestId, answers) {
@@ -296,8 +327,7 @@ export async function startFeedbackPage(document, request, options = {}) {
         };
         if (answers.comment) body.comment = answers.comment;
         await request('/api/feedback/surveys/' + requestId, {method: 'POST', body});
-        await load();
-        show('Your answer was sent.');
+        await refreshAfterWrite('Your answer was sent.');
     }
 
     async function run(action) {
@@ -327,11 +357,20 @@ export async function startFeedbackPage(document, request, options = {}) {
 
     try {
         await requireUser(['PATIENT']);
+    } catch (error) {
+        // The role was not verified, so the form stays hidden: the page never offers the patient to send an incident
+        // or an answer until the server has confirmed that the session may use them. The server checks the role again
+        // on every call, so this is only the first barrier of the page.
+        showError(error);
+        return;
+    }
+
+    try {
         await load();
         content.hidden = false;
     } catch (error) {
         showError(error);
-        // An unexpected failure (for example a 500) leaves the page usable: the patient can try again. A 401 and a 403
+        // A failure after the role was checked leaves the page usable: the patient can try again. A 401 and a 403
         // keep it hidden (api.js redirects and there is no permission).
         if (error.status !== 401 && error.status !== 403) content.hidden = false;
     }
@@ -363,6 +402,12 @@ export function createDemoRequest(sessionRole = 'PATIENT') {
         {id: 31, requestId: 7, patientId: sessionId, testTypeCode: 'RX-THORAX',
             slot: {roomCode: 'R-1', startsAt: '2026-12-20T09:00:00', endsAt: '2026-12-20T09:30:00'},
             bookedAt: '2026-12-10T08:00:00Z', status: 'BOOKED'},
+        {id: 22, requestId: 4, patientId: sessionId, testTypeCode: 'CT-HEAD',
+            slot: {roomCode: 'R-2', startsAt: '2026-11-05T10:00:00', endsAt: '2026-11-05T10:30:00'},
+            bookedAt: '2026-10-30T08:00:00Z', status: 'CONFIRMED'},
+        {id: 19, requestId: 2, patientId: sessionId, testTypeCode: 'US-ABDOMEN',
+            slot: {roomCode: 'R-3', startsAt: '2026-10-12T08:00:00', endsAt: '2026-10-12T08:30:00'},
+            bookedAt: '2026-10-01T08:00:00Z', status: 'CANCELLED'},
     ];
     const answered = new Set();
 
