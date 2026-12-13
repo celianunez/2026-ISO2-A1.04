@@ -47,6 +47,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
 - D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
 - Architecture proposal v1.5, the Beta baseline: real REST paths, `IRequestService.cancel` out of scope for `1.0.0` (D-68), dependency table checked again against the POMs (#265).
+- Architecture proposal v1.6, the Beta candidate: C10 and C11 implemented with their REST paths, D-69 in §4.1 and §4.5 (`ISchedulingService.findAppointmentOwnership`, `getPatientAppointmentsInAnyStatus`, `IFeedbackService.getMyAppointments`), dependency table checked again on the develop commit with CU-04 and CU-16 (#265).
 - D-69: the ownership lookup of an appointment and the complete list of the appointments of the patient (asked in the review of #282).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
