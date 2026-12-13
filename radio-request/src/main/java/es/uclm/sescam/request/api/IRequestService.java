@@ -52,12 +52,27 @@ public interface IRequestService {
      * Finds a request by its id. Other modules use it under their own authorization, for example CU-13 to read the
      * patient and the test type of the request that admissions is booking. It is not exposed over REST: it returns the
      * clinical indication and the justification, so an endpoint that shows its result must check the permission like
-     * {@link #find} (HU-08).
+     * {@link #find} (HU-08). The request returned is audited as a successful {@code READ} (D-10), so a module that
+     * checks who the request belongs to calls {@link #findOwnership} first and this only once the access is allowed
+     * (D-67). A read by the patient of the request is recorded with the {@code PATIENT} role, also in a session that has
+     * other roles (as D-59).
      *
      * @param requestId identifier of the request
      * @return the request, or empty if no request has that id
      */
     Optional<RequestDto> findById(long requestId);
+
+    /**
+     * Finds who a request belongs to, to check an access before reading it (D-67). It returns no clinical text and is
+     * not audited: the caller records the access it allows or denies. A module that checks the patient or the
+     * physician of a request calls this first and {@link #findById} only once the access is allowed, so a denied
+     * access never leaves a successful {@code READ} of the request (D-10).
+     *
+     * @param requestId identifier of the request
+     * @return the identifier, patient, prescribing physician and status of the request, or empty if no request has
+     *         that id
+     */
+    Optional<RequestOwnershipDto> findOwnership(long requestId);
 
     /**
      * Moves a request from {@link RequestStatus#PENDING_APPOINTMENT} to {@link RequestStatus#SCHEDULED} because an

@@ -14,12 +14,21 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - New module (iteration 6 contracts, #249): `IMetricsService`, the one metrics engine of CU-11, CU-16 and CU-22 (D-11): `physicianMetrics`, `operationalReport`, `globalStatistics`, `exportOperationalReport` and `exportGlobalStatistics` (CSV), with their period, filter, result and export types and `InvalidMetricsFilterException`; read-only queries on the other modules' tables, depends only on `radio-audit` (D-63, D-66). Contract and skeleton; the code is CU-11-S (#258), CU-16-S (#261) and CU-22-S (#264).
 - CU-11-S (#258): the metrics engine. `MetricsQueries` holds the shared read-only `SELECT`s (performed requests with their first execution, follow-up dates, priority levels in force) and `MetricsService` implements `physicianMetrics` for the physician of the session (D-47): average wait from prescription to performance by priority level, tests by room or equipment and modality, and follow-up dates performed on time (up to 7 days after the planned date). A period is checked by `PeriodBounds` (both days included, Europe/Madrid, at most 366 days, 400 on the field). Each consultation is audited (`READ`, `metrics/physician/<from>/<to>`). The other four operations already check their role and wait for CU-16-S and CU-22-S. Endpoint `GET /api/metrics/physician?from=&to=` (by default the last 30 days).
 
+### radio-catalogue
+- CU-05-S (#255): the clinical guides of a test type (`ICatalogueService.getGuides`) are now demo/seed content, without real medical content: demo guides for `RX-THORAX`, `US-ABD`, `CT-HEAD` and `MR-KNEE`, and an empty list for a known test type without guides, an unknown code or a malformed code. The endpoint `GET /api/catalogue/test-types/{code}/guides` is unchanged (D-65).
+
 ### radio-request
 - `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
+- `IRequestService.findOwnership(requestId)`: the patient, physician and status of a request, not audited, for the access checks of other modules; `findById` audits a read by the patient of the request with the `PATIENT` role. `radio-image` checks the access with it, so a denied access no longer leaves a successful `READ` (D-67, #241).
+- CU-05-S (#255): `getFollowUpCalendar()` implemented: the `ACTIVE` follow-up series of the patient of the session, oldest first, each with the planned dates still to come and the request already generated for the dates that came (D-51). Only the patient role (D-09); every series returned is audited (D-10). Endpoint `GET /api/requests/follow-up/calendar`.
+
+### radio-app
+- CU-05-C (#254): `static/cu-05/` *Guides and follow-ups* for patients (menu entry): the follow-up calendar of the session (each active series with the test type and its planned dates still to come, marking the ones whose request already exists) and the clinical guides of a test type chosen from the catalogue or from the calendar; empty states and the messages of the server, a 403 hides the page; `?demo=patient` runs it without a server. UI tests with `node --test` against a stub.
 
 ### Documentation
 - D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
 - D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
+- D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 

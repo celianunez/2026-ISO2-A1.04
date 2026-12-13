@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Guides and follow-ups - SESCAM Radiodiagnostics</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        .grid { display: grid; gap: 1rem; }
+        .row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+        .row label { display: grid; gap: .25rem; }
+        .guide { padding: .75rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .guide h3 { margin: 0 0 .25rem; }
+        .guide p { margin: 0; white-space: pre-wrap; }
+        .series { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+        .series > li { padding: .75rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); }
+        .series p { margin: .25rem 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: .4rem; text-align: left; border-bottom: 1px solid var(--border); }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <p><a href="../app.html">Back to menu</a></p>
+        <h1>Guides and follow-ups</h1>
+        <p id="cu-05-status" class="status" role="status" aria-live="polite">Checking your session...</p>
+
+        <div id="cu-05-content" class="grid" hidden>
+            <section aria-labelledby="cu-05-guides-title">
+                <h2 id="cu-05-guides-title">Preparation guides</h2>
+                <p>Select a test type to see its preparation guide.</p>
+                <div class="row">
+                    <label>Test type
+                        <select id="cu-05-test-type">
+                            <option value="">Select a test type</option>
+                        </select>
+                    </label>
+                    <button id="cu-05-show-guides" type="button">Show guide</button>
+                </div>
+                <p id="cu-05-guides-status" class="status" role="status" aria-live="polite"></p>
+                <div id="cu-05-guides" aria-label="Preparation guides"></div>
+            </section>
+
+            <section aria-labelledby="cu-05-calendar-title">
+                <h2 id="cu-05-calendar-title">My follow-up calendar</h2>
+                <p>Upcoming planned dates for your active follow-up series.</p>
+                <button id="cu-05-refresh" type="button">Refresh</button>
+                <p id="cu-05-calendar-status" class="status" role="status" aria-live="polite"></p>
+                <ul id="cu-05-calendar" class="series" aria-label="Follow-up calendar"></ul>
+            </section>
+        </div>
+    </main>
+    <script type="module" src="./cu-05.js"></script>
+</body>
+</html>
