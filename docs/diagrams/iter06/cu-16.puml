@@ -1,0 +1,140 @@
+@startuml cu-16-analysis
+title CU-16 • Generate operational reports
+left to right direction
+skinparam shadowing false
+actor "Admissions staff" as Staff
+boundary "Operational report page" as Page
+boundary "Authenticated session" as Session
+control "Validate report filters" as Validate
+control "Calculate operational report" as Report
+control "Export CSV" as Export
+entity "Test type catalogue" as Catalogue
+entity "Current priority levels" as Levels
+entity "Appointments" as Slots
+entity "Effective room schedules" as Hours
+entity "Requests and first executions" as Tests
+entity "Audit entries" as Audit
+Staff --> Page : choose dates and filters
+Page --> Validate : generate or download
+Validate --> Session : check ADMISSIONS
+Validate --> Catalogue : include inactive types
+Validate --> Levels : today in Madrid
+Validate --> Report : valid selection
+Report --> Slots : scheduled starts and cancellations
+Report --> Hours : daily capacity
+Report --> Tests : elapsed wait
+Report --> Export : same figures
+Report --> Audit : consultation
+Export --> Audit : download
+note bottom of Page
+  Main: show occupancy, wait and cancellations, then download.
+  A1: keep configured rooms even when no activity matches.
+  E1: correct invalid fields (400). E2: deny access (401/403).
+  On a failed query, keep the form available for retry.
+end note
+@enduml
+
+@startuml cu-16-server-sequence
+title CU-16 • Consultation and download
+skinparam shadowing false
+actor Admissions
+boundary "Operational report page" as Page
+participant MetricsController as Web
+participant MetricsService as Service
+participant MetricsQueries as SQL
+participant OperationalReportCalculator as Calc
+participant OperationalReportCsv as CSV
+participant IAuditService as Audit
+Admissions -> Page : choose filters
+loop Generate or export
+  Page -> Web : GET /api/metrics/operational[/export]
+  alt missing session or role
+    Web --> Page : 401 or 403
+  else ADMISSIONS
+    Web -> Service : operationalReport or exportOperationalReport
+    Service -> SQL : validate optional codes
+    alt invalid period or code
+      Service --> Web : InvalidMetricsFilterException
+      Web --> Page : 400 with field
+    else valid
+      Service -> SQL : slots, schedules, performedTests
+      SQL --> Service : read-only projections
+      Service -> Calc : calculate(filter, slots, schedules, tests)
+      Calc --> Service : OperationalReportDto
+      alt consultation
+        Service -> Audit : READ metrics/operational/{from}/{to}
+        Service --> Web : report
+        Web --> Page : JSON including configured rows
+      else download
+        Service -> CSV : write(report)
+        CSV --> Service : ExportedFile
+        Service -> Audit : READ metrics/operational/export/{from}/{to}
+        Service --> Web : file
+        Web --> Page : CSV attachment
+      end
+    end
+  end
+end
+@enduml
+
+@startuml cu-16-server-classes
+title CU-16 • Operational report design
+skinparam shadowing false
+class "cu-16.js" as Client <<boundary>> {
+  startOperationalReportPage(document, api)
+}
+class MetricsController {
+  operational(from, to, testTypeCode, priority)
+  exportOperational(from, to, testTypeCode, priority, format)
+}
+interface IMetricsService {
+  operationalReport(filter) : OperationalReportDto
+  exportOperationalReport(filter, format) : ExportedFile
+}
+class MetricsService {
+  computeOperational(filter)
+  auditOperational(filter, path)
+}
+class MetricsQueries {
+  knownTestType(code)
+  priorityLevels(today)
+  slots(bounds, filter)
+  schedules(bounds)
+  performedTests(bounds, physicianId)
+}
+class OperationalReportCalculator {
+  calculate(filter, slots, schedules, tests)
+}
+class OperationalReportCsv {
+  write(report) : ExportedFile
+}
+class OperationalReportDto {
+  averageWaitDays
+  appointments
+  cancelled
+  cancellationRate
+}
+class RoomOccupancyDto {
+  roomCode
+  bookedMinutes
+  openMinutes
+  occupancyPercentage
+}
+class OperationalReportFilter {
+  period
+  testTypeCode
+  priority
+}
+interface IAuditService
+Client ..> MetricsController : HTTP
+MetricsController --> IMetricsService
+IMetricsService <|.. MetricsService
+MetricsService --> MetricsQueries
+MetricsService --> IAuditService
+MetricsService ..> OperationalReportCalculator
+MetricsService ..> OperationalReportCsv
+OperationalReportCalculator ..> OperationalReportDto
+OperationalReportCsv ..> OperationalReportDto
+OperationalReportDto *-- OperationalReportFilter
+OperationalReportDto *-- "0..*" RoomOccupancyDto
+@enduml
