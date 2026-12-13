@@ -253,7 +253,7 @@ export async function startFeedbackPage(document, request, options = {}) {
                     show(problems.join(' '), true);
                     return;
                 }
-                return run(() => sendSurvey(test.id, answers));
+                return run(() => sendSurvey(test.id, answers, box));
             });
             box.append(surveyForm);
             return box;
@@ -291,24 +291,6 @@ export async function startFeedbackPage(document, request, options = {}) {
         }
     }
 
-    /**
-     * Refreshes the page after a write that the server has confirmed. When the refresh fails, the message says that
-     * the write was saved, so the patient does not send it again (an incident sent twice is two incidents, and a
-     * survey sent twice is a conflict).
-     *
-     * @param {string} message what the page says when everything goes well
-     */
-    async function refreshAfterWrite(message) {
-        try {
-            await load();
-        } catch (error) {
-            if (error.status === 401) throw error;   // api.js has already sent the browser to the login page.
-            show(message + ' The list could not be refreshed; reload the page to see it.', true);
-            return;
-        }
-        show(message);
-    }
-
     async function sendIncident() {
         const text = description.value.trim();
         const chosen = appointment.value;
@@ -316,10 +298,10 @@ export async function startFeedbackPage(document, request, options = {}) {
         if (chosen) body.appointmentId = Number(chosen);
         await request(INCIDENTS, {method: 'POST', body});
         description.value = '';   // the incident is saved: the form is ready for another one.
-        await refreshAfterWrite('Your incident was sent.');
+        await refreshAfterSend('Your incident was sent.');
     }
 
-    async function sendSurvey(requestId, answers) {
+    async function sendSurvey(requestId, answers, box) {
         const body = {
             punctuality: Number(answers.punctuality),
             treatment: Number(answers.treatment),
@@ -327,7 +309,27 @@ export async function startFeedbackPage(document, request, options = {}) {
         };
         if (answers.comment) body.comment = answers.comment;
         await request('/api/feedback/surveys/' + requestId, {method: 'POST', body});
-        await refreshAfterWrite('Your answer was sent.');
+        const remaining = Array.from(surveys.children).filter(survey => survey !== box);
+        surveys.replaceChildren(...remaining);
+        surveysEmpty.hidden = remaining.length > 0;
+        await refreshAfterSend('Your answer was sent.');
+    }
+
+    /**
+     * Refreshes the page after a write that the server has confirmed. When the refresh fails, the message says that
+     * the write was saved, so the patient does not send it again (an incident sent twice is two incidents, and a
+     * survey sent twice is a conflict).
+     *
+     * @param {string} confirmation what the page says when everything goes well
+     */
+    async function refreshAfterSend(confirmation) {
+        try {
+            await load();
+            show(confirmation);
+        } catch (error) {
+            if (error.status === 401 || error.status === 403) throw error;
+            show(confirmation + ' The page could not refresh. Reload to see the latest results.');
+        }
     }
 
     async function run(action) {

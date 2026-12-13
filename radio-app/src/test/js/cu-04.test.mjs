@@ -334,8 +334,8 @@ test('the incident is saved even when the list cannot be refreshed', async () =>
     await page.submit();
 
     // The page says that the incident was sent, so the patient does not send it again (it would be two incidents).
-    assert.equal(page.status.textContent, 'Your incident was sent. The list could not be refreshed; '
-        + 'reload the page to see it.');
+    assert.equal(page.status.textContent, 'Your incident was sent. The page could not refresh. '
+        + 'Reload to see the latest results.');
     assert.equal(page.el['cu-04-description'].value, '');   // the form is ready for another incident
 });
 
@@ -359,8 +359,9 @@ test('the answer is saved even when the list cannot be refreshed', async () => {
     survey.selects[2].value = '3';
     await page.sendSurvey();
 
-    assert.equal(page.status.textContent, 'Your answer was sent. The list could not be refreshed; '
-        + 'reload the page to see it.');
+    assert.equal(page.status.textContent, 'Your answer was sent. The page could not refresh. '
+        + 'Reload to see the latest results.');
+    assert.equal(page.el['cu-04-surveys'].children.length, 0);   // the answered survey is not offered again
 });
 
 test('the helpers: the moments of the page and the checks of the forms', () => {
@@ -378,4 +379,37 @@ test('the helpers: the moments of the page and the checks of the forms', () => {
         ['Choose a rating for "Punctuality of the appointment".']);
     assert.deepEqual(validateSurvey({punctuality: 4, treatment: 5, information: 3, comment: 'x'.repeat(1001)}),
         ['The comment must not be longer than 1000 characters.']);
+});
+test('keeps the form hidden if the role check fails before identifying the patient', async () => {
+    const page = fixture();
+    await startFeedbackPage(page.document, async () => {
+        throw Object.assign(new Error('Temporary session error'), {status: 500});
+    });
+    assert.equal(page.content.hidden, true);
+    assert.equal(page.status.textContent, 'Temporary session error');
+});
+
+test('preserves both save confirmations if refreshing fails', async () => {
+    const page = fixture();
+    const demo = createDemoRequest();
+    let failRefresh = false;
+    const request = async (path, options) => {
+        if (failRefresh && path === '/api/feedback/incidents') {
+            throw Object.assign(new Error('Temporary refresh error'), {status: 500});
+        }
+        const answer = await demo(path, options);
+        if (options?.method === 'POST') failRefresh = true;
+        return answer;
+    };
+    await startFeedbackPage(page.document, request);
+
+    page.fill({description: 'Test incident'});
+    await page.submit();
+    assert.match(page.status.textContent, /^Your incident was sent\. The page could not refresh/);
+
+    const survey = page.survey();
+    survey.selects.forEach(select => { select.value = '4'; });
+    await page.sendSurvey();
+    assert.match(page.status.textContent, /^Your answer was sent\. The page could not refresh/);
+    assert.equal(page.el['cu-04-surveys'].children.length, 0);
 });
