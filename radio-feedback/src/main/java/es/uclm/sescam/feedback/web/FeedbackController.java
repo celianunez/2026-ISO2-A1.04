@@ -8,6 +8,7 @@ import es.uclm.sescam.feedback.api.SurveyAlreadyAnsweredException;
 import es.uclm.sescam.feedback.api.SurveyAnswersDto;
 import es.uclm.sescam.feedback.api.SurveyDto;
 import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.scheduling.api.AppointmentDto;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -76,6 +77,17 @@ public class FeedbackController {
     @GetMapping("/tests-awaiting-survey")
     public List<RequestDto> testsAwaitingSurvey() {
         return feedback.getTestsAwaitingSurvey();
+    }
+
+    /**
+     * Every appointment of the patient of the session, in any status (past, future and cancelled), newest first: the
+     * appointments an incident can be about (D-64, D-69).
+     *
+     * @return the appointments of the patient, or an empty list
+     */
+    @GetMapping("/appointments")
+    public List<AppointmentDto> appointments() {
+        return feedback.getMyAppointments();
     }
 
     /**

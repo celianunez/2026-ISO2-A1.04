@@ -15,14 +15,15 @@ import es.uclm.sescam.feedback.api.SurveyAlreadyAnsweredException;
 import es.uclm.sescam.feedback.api.SurveyAnswersDto;
 import es.uclm.sescam.feedback.api.SurveyDto;
 import es.uclm.sescam.feedback.domain.FeedbackIncident;
-import es.uclm.sescam.feedback.domain.Survey;
+import es.uclm.sescam.feedback.domain.FeedbackSurvey;
 import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
-import es.uclm.sescam.feedback.infrastructure.SurveyRepository;
+import es.uclm.sescam.feedback.infrastructure.FeedbackSurveyRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
+import es.uclm.sescam.scheduling.api.AppointmentOwnershipDto;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,7 +62,7 @@ public class FeedbackService implements IFeedbackService {
             .thenComparing(Comparator.comparingLong(RequestDto::id).reversed());
 
     private final FeedbackIncidentRepository incidents;
-    private final SurveyRepository surveys;
+    private final FeedbackSurveyRepository surveys;
     private final IRequestService requests;
     private final ISchedulingService scheduling;
     private final IAuditService audit;
@@ -79,8 +80,8 @@ public class FeedbackService implements IFeedbackService {
      * @param clocks      provider of the application's clock, if any
      */
     @Autowired
-    public FeedbackService(FeedbackIncidentRepository incidents, SurveyRepository surveys, IRequestService requests,
-            ISchedulingService scheduling, IAuditService audit, ObjectProvider<Clock> clocks) {
+    public FeedbackService(FeedbackIncidentRepository incidents, FeedbackSurveyRepository surveys,
+            IRequestService requests, ISchedulingService scheduling, IAuditService audit, ObjectProvider<Clock> clocks) {
         this(incidents, surveys, requests, scheduling, audit, clocks.getIfUnique(Clock::systemUTC));
     }
 
@@ -94,7 +95,7 @@ public class FeedbackService implements IFeedbackService {
      * @param audit      the audit log (D-10)
      * @param clock      source of the timestamps
      */
-    FeedbackService(FeedbackIncidentRepository incidents, SurveyRepository surveys, IRequestService requests,
+    FeedbackService(FeedbackIncidentRepository incidents, FeedbackSurveyRepository surveys, IRequestService requests,
             ISchedulingService scheduling, IAuditService audit, Clock clock) {
         this.incidents = incidents;
         this.surveys = surveys;
@@ -144,6 +145,13 @@ public class FeedbackService implements IFeedbackService {
     }
 
     @Override
+    @PreAuthorize("hasRole('PATIENT')")
+    public List<AppointmentDto> getMyAppointments() {
+        UserRef actor = patient();
+        return scheduling.getPatientAppointmentsInAnyStatus(actor.id());
+    }
+
+    @Override
     @Transactional
     @PreAuthorize("hasRole('PATIENT')")
     public SurveyDto submitSurvey(long requestId, SurveyAnswersDto answers) {
@@ -171,9 +179,10 @@ public class FeedbackService implements IFeedbackService {
             audit.record(actor, CREATE, resource, AuditResult.FAILURE);
             throw new SurveyAlreadyAnsweredException(requestId);
         }
-        Survey stored;
+        FeedbackSurvey stored;
         try {
-            stored = surveys.saveAndFlush(Survey.answer(requestId, actor.id(), input, comment, clock.instant()));
+            stored = surveys.saveAndFlush(
+                    FeedbackSurvey.answer(requestId, actor.id(), input, comment, clock.instant()));
         } catch (DataIntegrityViolationException concurrentAnswer) {
             // Two answers of the same test arrived at the same time: the unique constraint of request_id decides.
             audit.record(actor, CREATE, resource, AuditResult.FAILURE);
@@ -187,13 +196,18 @@ public class FeedbackService implements IFeedbackService {
      * Checks that the appointment of an incident belongs to the patient of the session. It may be any appointment of
      * the patient, past or future and in any status (D-64); an appointment that does not exist and one of another
      * patient get the same answer, so the existence of another patient's appointment is not revealed (E1).
+     *
+     * <p>The ownership is checked with the unaudited lookup of the scheduling module (D-69, as D-67 for the
+     * requests): the appointment of another patient is never read, so a denied access leaves no successful {@code READ}
+     * of it in the audit log (D-10). This module records the access it denies, as a failure.
      */
     private void checkAppointment(UserRef actor, long appointmentId) {
-        AppointmentDto appointment = scheduling.findAppointmentById(appointmentId).orElse(null);
-        if (appointment != null && actor.id().equals(appointment.patientId())) {
+        AppointmentOwnershipDto ownership = scheduling.findAppointmentOwnership(appointmentId).orElse(null);
+        if (ownership != null && actor.id().equals(ownership.patientId())) {
+            audit.recordInCurrentTransaction(actor, READ, appointmentResource(actor.id(), appointmentId));
             return;
         }
-        String owner = appointment == null ? actor.id() : appointment.patientId();
+        String owner = ownership == null ? actor.id() : ownership.patientId();
         audit.record(actor, READ, appointmentResource(owner, appointmentId), AuditResult.FAILURE);
         throw new InvalidFeedbackException("appointmentId", "The appointment does not belong to the patient");
     }

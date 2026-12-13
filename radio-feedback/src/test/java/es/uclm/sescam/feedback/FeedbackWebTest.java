@@ -1,14 +1,19 @@
 package es.uclm.sescam.feedback;
 
 import es.uclm.sescam.audit.api.IAuditService;
+import es.uclm.sescam.common.api.UserRef;
 import es.uclm.sescam.feedback.domain.FeedbackIncident;
 import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
-import es.uclm.sescam.feedback.infrastructure.SurveyRepository;
+import es.uclm.sescam.feedback.infrastructure.FeedbackSurveyRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
+import es.uclm.sescam.scheduling.api.AppointmentDto;
+import es.uclm.sescam.scheduling.api.AppointmentOwnershipDto;
+import es.uclm.sescam.scheduling.api.AppointmentStatus;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
+import es.uclm.sescam.scheduling.api.SlotDto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,9 +24,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -48,7 +60,7 @@ class FeedbackWebTest {
     @Autowired
     private FeedbackIncidentRepository incidents;
     @Autowired
-    private SurveyRepository surveys;
+    private FeedbackSurveyRepository surveys;
     @MockitoBean
     private IRequestService requests;
     @MockitoBean
@@ -141,6 +153,59 @@ class FeedbackWebTest {
                         .contentType(MediaType.APPLICATION_JSON).content(answers))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("survey_already_answered"));
+    }
+
+    @Test
+    @DisplayName("GET /api/feedback/appointments: every appointment of the patient, in any status")
+    void listsTheAppointmentsInAnyStatus() throws Exception {
+        when(scheduling.getPatientAppointmentsInAnyStatus(PATIENT)).thenReturn(List.of(
+                new AppointmentDto(31L, 1L, PATIENT, "RX",
+                        new SlotDto("R-1", LocalDateTime.of(2026, 11, 2, 9, 0),
+                                LocalDateTime.of(2026, 11, 2, 9, 30)),
+                        FeedbackTestApplication.NOW, AppointmentStatus.CANCELLED, Optional.empty()),
+                new AppointmentDto(32L, 2L, PATIENT, "RX",
+                        new SlotDto("R-1", LocalDateTime.of(2026, 12, 15, 9, 0),
+                                LocalDateTime.of(2026, 12, 15, 9, 30)),
+                        FeedbackTestApplication.NOW, AppointmentStatus.BOOKED, Optional.empty())));
+
+        mvc.perform(get("/api/feedback/appointments").with(user(PATIENT).roles("PATIENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(31))
+                .andExpect(jsonPath("$[0].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[1].id").value(32));
+    }
+
+    @Test
+    @DisplayName("E1: an incident about an appointment of another patient is rejected with the same answer")
+    void rejectsAnAppointmentOfAnotherPatient() throws Exception {
+        when(scheduling.findAppointmentOwnership(55L)).thenReturn(Optional.of(
+                new AppointmentOwnershipDto(55L, "DEMO-PATIENT-OTHER", AppointmentStatus.BOOKED)));
+
+        mvc.perform(post("/api/feedback/incidents").with(user(PATIENT).roles("PATIENT")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\": \"The room was dirty\", \"appointmentId\": 55}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("bad_request"))
+                .andExpect(jsonPath("$.field").value("appointmentId"))
+                .andExpect(jsonPath("$.message").value("The appointment does not belong to the patient"));
+
+        // The denied access leaves no successful read of the appointment of the other patient (D-10, D-69).
+        verify(audit, never()).record(any(UserRef.class), eq("READ"), anyString());
+        verify(scheduling, never()).findAppointmentById(anyLong());
+    }
+
+    @Test
+    @DisplayName("E1: an incident about an appointment that does not exist gets the same answer")
+    void rejectsAnAppointmentThatDoesNotExist() throws Exception {
+        when(scheduling.findAppointmentOwnership(55L)).thenReturn(Optional.empty());
+
+        mvc.perform(post("/api/feedback/incidents").with(user(PATIENT).roles("PATIENT")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\": \"The room was dirty\", \"appointmentId\": 55}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("appointmentId"))
+                .andExpect(jsonPath("$.message").value("The appointment does not belong to the patient"));
     }
 
     @Test

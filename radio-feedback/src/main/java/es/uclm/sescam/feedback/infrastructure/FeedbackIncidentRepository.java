@@ -7,6 +7,10 @@ import java.util.List;
 
 /**
  * Store of the incidents of the patients (CU-04).
+ *
+ * <p>The name of the store carries the module because {@code radio-execution} already has an
+ * {@code IncidentRepository} (the incidents of an execution), and Spring Data names the bean of a repository after its
+ * interface: two stores with the same name would not start together in {@code radio-app}.
  */
 public interface FeedbackIncidentRepository extends JpaRepository<FeedbackIncident, Long> {
 

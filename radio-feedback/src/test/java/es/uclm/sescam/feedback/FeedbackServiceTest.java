@@ -16,12 +16,13 @@ import es.uclm.sescam.feedback.api.SurveyAnswersDto;
 import es.uclm.sescam.feedback.api.SurveyDto;
 import es.uclm.sescam.feedback.domain.FeedbackIncident;
 import es.uclm.sescam.feedback.infrastructure.FeedbackIncidentRepository;
-import es.uclm.sescam.feedback.infrastructure.SurveyRepository;
+import es.uclm.sescam.feedback.infrastructure.FeedbackSurveyRepository;
 import es.uclm.sescam.request.api.IRequestService;
 import es.uclm.sescam.request.api.RequestDto;
 import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
+import es.uclm.sescam.scheduling.api.AppointmentOwnershipDto;
 import es.uclm.sescam.scheduling.api.AppointmentStatus;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
 import es.uclm.sescam.scheduling.api.SlotDto;
@@ -45,6 +46,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -70,7 +76,7 @@ class FeedbackServiceTest {
     @Autowired
     private FeedbackIncidentRepository incidents;
     @Autowired
-    private SurveyRepository surveys;
+    private FeedbackSurveyRepository surveys;
     @MockitoBean
     private IRequestService requests;
     @MockitoBean
@@ -95,7 +101,7 @@ class FeedbackServiceTest {
     @Test
     @DisplayName("1: an incident of the patient is stored open and appears in their list")
     void storesTheIncidentAsOpenAndListsIt() {
-        when(scheduling.findAppointmentById(APPOINTMENT)).thenReturn(Optional.of(appointment(APPOINTMENT, PATIENT)));
+        when(scheduling.findAppointmentOwnership(APPOINTMENT)).thenReturn(Optional.of(ownership(APPOINTMENT, PATIENT)));
 
         IncidentDto stored = feedback.submitIncident(
                 new NewIncidentDto("  The room was dirty  ", Optional.of(APPOINTMENT)));
@@ -108,6 +114,7 @@ class FeedbackServiceTest {
         assertThat(stored.createdAt()).isEqualTo(FeedbackTestApplication.NOW);
         assertThat(feedback.getMyIncidents()).extracting(IncidentDto::id).containsExactly(stored.id());
         verify(audit).recordInCurrentTransaction(ACTOR, "CREATE", "patient/" + PATIENT + "/incident/" + stored.id());
+        verify(audit).recordInCurrentTransaction(ACTOR, "READ", "patient/" + PATIENT + "/appointment/" + APPOINTMENT);
     }
 
     @Test
@@ -145,7 +152,7 @@ class FeedbackServiceTest {
     @Test
     @DisplayName("E1: an appointment of another patient is rejected and the attempt is audited")
     void rejectsAnAppointmentOfAnotherPatient() {
-        when(scheduling.findAppointmentById(APPOINTMENT)).thenReturn(Optional.of(appointment(APPOINTMENT, OTHER_PATIENT)));
+        when(scheduling.findAppointmentOwnership(APPOINTMENT)).thenReturn(Optional.of(ownership(APPOINTMENT, OTHER_PATIENT)));
 
         assertThatExceptionOfType(InvalidFeedbackException.class)
                 .isThrownBy(() -> feedback.submitIncident(new NewIncidentDto("The room was dirty",
@@ -155,14 +162,17 @@ class FeedbackServiceTest {
         assertThat(incidents.findAll()).isEmpty();
         verify(audit).record(ACTOR, "READ", "patient/" + OTHER_PATIENT + "/appointment/" + APPOINTMENT,
                 AuditResult.FAILURE);
+        // The appointment of another patient is never read: a denied access leaves no successful read (D-10, D-69).
+        verify(audit, never()).record(any(UserRef.class), eq("READ"), anyString());
+        verify(scheduling, never()).findAppointmentById(anyLong());
     }
 
     @Test
     @DisplayName("E1: an appointment that does not exist gets the same answer as one of another patient")
     void rejectsAnAppointmentThatDoesNotExist() {
-        when(scheduling.findAppointmentById(APPOINTMENT)).thenReturn(Optional.empty());
-        when(scheduling.findAppointmentById(APPOINTMENT + 1))
-                .thenReturn(Optional.of(appointment(APPOINTMENT + 1, OTHER_PATIENT)));
+        when(scheduling.findAppointmentOwnership(APPOINTMENT)).thenReturn(Optional.empty());
+        when(scheduling.findAppointmentOwnership(APPOINTMENT + 1))
+                .thenReturn(Optional.of(ownership(APPOINTMENT + 1, OTHER_PATIENT)));
 
         Throwable missing = catchFailure(() -> feedback.submitIncident(
                 new NewIncidentDto("The room was dirty", Optional.of(APPOINTMENT))));
@@ -171,6 +181,7 @@ class FeedbackServiceTest {
 
         assertThat(missing.getMessage()).isEqualTo(foreign.getMessage());
         assertThat(incidents.findAll()).isEmpty();
+        verify(audit, never()).record(any(UserRef.class), eq("READ"), anyString());
     }
 
     @Test
@@ -182,6 +193,16 @@ class FeedbackServiceTest {
 
         assertThat(feedback.getMyIncidents()).extracting(IncidentDto::description)
                 .containsExactly("My incident");
+    }
+
+    @Test
+    @DisplayName("the appointments of the patient are offered in any status, for the incident picker (D-69)")
+    void listsTheAppointmentsOfThePatientInAnyStatus() {
+        when(scheduling.getPatientAppointmentsInAnyStatus(PATIENT)).thenReturn(List.of(
+                appointment(31L, PATIENT, AppointmentStatus.CANCELLED),
+                appointment(32L, PATIENT, AppointmentStatus.BOOKED)));
+
+        assertThat(feedback.getMyAppointments()).extracting(AppointmentDto::id).containsExactly(31L, 32L);
     }
 
     // ----- Surveys (alternative A1 of CU-04) -----
@@ -339,9 +360,13 @@ class FeedbackServiceTest {
         return new RequestOwnershipDto(id, patientId, PHYSICIAN, status);
     }
 
-    private static AppointmentDto appointment(long id, String patientId) {
+    private static AppointmentOwnershipDto ownership(long id, String patientId) {
+        return new AppointmentOwnershipDto(id, patientId, AppointmentStatus.BOOKED);
+    }
+
+    private static AppointmentDto appointment(long id, String patientId, AppointmentStatus status) {
         return new AppointmentDto(id, 1L, patientId, "RX",
                 new SlotDto("R-1", LocalDateTime.of(2026, 12, 15, 9, 0), LocalDateTime.of(2026, 12, 15, 9, 30)),
-                FeedbackTestApplication.NOW, AppointmentStatus.BOOKED, Optional.empty());
+                FeedbackTestApplication.NOW, status, Optional.empty());
     }
 }

@@ -1,8 +1,10 @@
 package es.uclm.sescam.feedback.api;
 
 import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.scheduling.api.AppointmentDto;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Public contract of the incidents and the satisfaction surveys of the patients (CU-04, iteration 6 contracts, D-64).
@@ -58,6 +60,20 @@ public interface IFeedbackService {
      * @throws org.springframework.security.access.AccessDeniedException if the caller does not have the patient role
      */
     List<RequestDto> getTestsAwaitingSurvey();
+
+    /**
+     * Returns every appointment of the patient of the session, in any status: the past ones, the future ones and the
+     * cancelled ones, newest first (D-69). The patient chooses the appointment an incident is about from this list,
+     * so it must offer the same appointments the server accepts (D-64); the agenda of {@code GET
+     * /api/appointments/mine} only has the future ones that are not cancelled.
+     *
+     * <p>Every appointment returned is audited as a {@code READ} of the patient's own data (D-10), by the module that
+     * owns the appointments.
+     *
+     * @return the appointments of the patient, or an empty list if they have none
+     * @throws org.springframework.security.access.AccessDeniedException if the caller does not have the patient role
+     */
+    List<AppointmentDto> getMyAppointments();
 
     /**
      * Stores the answers of the survey of a completed test of the patient of the session (A1 of CU-04) and audits

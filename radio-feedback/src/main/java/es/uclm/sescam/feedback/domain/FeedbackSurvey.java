@@ -19,10 +19,13 @@ import java.util.Optional;
  *
  * <p>There is at most one survey per request: the unique constraint of {@code request_id} is the last line of defence
  * when two answers of the same test arrive at the same time.
+ *
+ * <p>The name of the entity carries the module, like the incident, so the entity names of a persistence unit are
+ * always distinct.
  */
 @Entity
 @Table(name = "feedback_surveys", uniqueConstraints = @UniqueConstraint(columnNames = {"request_id"}))
-public class Survey {
+public class FeedbackSurvey {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,11 +53,11 @@ public class Survey {
     @Column(nullable = false, updatable = false)
     private Instant answeredAt;
 
-    protected Survey() {
+    protected FeedbackSurvey() {
     }
 
-    private Survey(long requestId, String patientId, int punctuality, int treatment, int information, String comment,
-            Instant answeredAt) {
+    private FeedbackSurvey(long requestId, String patientId, int punctuality, int treatment, int information,
+            String comment, Instant answeredAt) {
         this.requestId = requestId;
         this.patientId = patientId;
         this.punctuality = punctuality;
@@ -73,9 +76,9 @@ public class Survey {
      * @param answeredAt when it was answered
      * @return the survey to store
      */
-    public static Survey answer(long requestId, String patientId, SurveyAnswersDto answers, String comment,
+    public static FeedbackSurvey answer(long requestId, String patientId, SurveyAnswersDto answers, String comment,
             Instant answeredAt) {
-        return new Survey(requestId, patientId, answers.punctuality(), answers.treatment(), answers.information(),
+        return new FeedbackSurvey(requestId, patientId, answers.punctuality(), answers.treatment(), answers.information(),
                 comment, answeredAt);
     }
 

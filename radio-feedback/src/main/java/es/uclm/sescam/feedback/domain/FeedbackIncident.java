@@ -22,6 +22,10 @@ import java.util.Optional;
  * <p>It is created {@link IncidentStatus#OPEN} and, in {@code 1.0.0}, no screen of the staff changes its status. The
  * description is the text of the patient, already trimmed and validated by the service; the appointment is optional
  * and may be any appointment of the patient, past or future and in any status.
+ *
+ * <p>The name of the entity carries the module because {@code radio-execution} already has an {@code Incident} entity
+ * (the incidents of an execution), and the entity names of a persistence unit must be distinct: with the same name the
+ * context of {@code radio-app} did not start.
  */
 @Entity
 @Table(name = "feedback_incidents", indexes = {
