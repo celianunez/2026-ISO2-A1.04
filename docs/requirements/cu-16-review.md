@@ -15,7 +15,7 @@
 
 ## Specification
 
-**Draft** · Revised after [David’s review](https://github.com/celianunez/2026-ISO2-A1.04/issues/259#issuecomment-7677568773), pending sign-off under D-35 and D-36. Aligned with [#269](https://github.com/celianunez/2026-ISO2-A1.04/issues/269) and the shared engine [#276](https://github.com/celianunez/2026-ISO2-A1.04/issues/276).
+[Specification reviewed by David](https://github.com/celianunez/2026-ISO2-A1.04/issues/259#issuecomment-7678557755) (D-35, D-36). Aligned with #269 and the shared engine #276.
 
 - **Goal:** Let admissions staff generate reports on occupancy, waits and cancellations, so that they can evaluate how the service works
 - **Primary actor / secondary actors:** Admissions staff / –
@@ -55,6 +55,10 @@
 - **Interfaces (`api` package):** `IMetricsService.operationalReport(OperationalReportFilter)` and `exportOperationalReport(OperationalReportFilter, ExportFormat)` ([#249](https://github.com/celianunez/2026-ISO2-A1.04/issues/249), [#269](https://github.com/celianunez/2026-ISO2-A1.04/issues/269)). The shared engine ([#276](https://github.com/celianunez/2026-ISO2-A1.04/issues/276)) uses read-only SQL and `IAuditService` (D-63).
 - **Input / output:** `MetricsPeriod(from, to)` plus optional `testTypeCode` and `priority` → `OperationalReportDto` or `ExportedFile` (UTF-8 CSV with one header row).
 - **Errors and exceptions:** 400 for invalid filters, 401 without a session and 403 without the Admissions role.
+
+## CSV layout
+
+Use the CU-22 header `Kind,Metric,Scope,Value`. Each room has three rows with its code as scope and kind `Room` (BookedMinutes, OpenMinutes, OccupancyPercentage). The four `Report` rows have empty scope (AverageWaitDays, Appointments, Cancelled, CancellationRate). All percentages are on a 0–100 scale.
 
 ## Acceptance evidence
 
