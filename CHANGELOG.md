@@ -33,11 +33,16 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 ### radio-app
 - CU-22-C (#263): `static/cu-22/` *Global statistics* for administrators (menu entry): a period of up to 366 days (the last 30 days when the page opens), the totals of active users, requests, appointments and performed tests, the breakdown by test type and by role, and an *Export CSV* link that downloads the same figures; empty periods and the messages of the server, a 403 hides the page; `?demo=admin` runs it without a server. UI tests with `node --test` against a stub.
 - CU-05-C (#254): `static/cu-05/` *Guides and follow-ups* for patients (menu entry): the follow-up calendar of the session (each active series with the test type and its planned dates still to come, marking the ones whose request already exists) and the clinical guides of a test type chosen from the catalogue or from the calendar; empty states and the messages of the server, a 403 hides the page; `?demo=patient` runs it without a server. UI tests with `node --test` against a stub.
+- CU-11-C (#257): `static/cu-11/` *My metrics* for physicians (menu entry): a period of up to 366 days (when the page opens, the server chooses the last 30 days in Europe/Madrid and the page fills the fields with it), the average wait by priority level, the tests performed by room or equipment and modality, and the follow-up compliance (due dates, performed on time, percentage); a missing average or percentage shows "–", an empty period says so (A1), the messages of the server are shown, a 403 hides the page and any other failure of the first load keeps the form to retry. The page sends only the period: the server takes the physician from the session (D-47). `?demo=physician` runs it without a server. UI tests with `node --test` against a stub.
+
+### radio-execution
+- Check request ownership for execution and incident operations and patient execution-date reads without auditing a full request read (D-67, #241).
 
 ### Documentation
 - D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
 - D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
 - D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
+- Architecture proposal v1.5, the Beta baseline: real REST paths, `IRequestService.cancel` out of scope for `1.0.0` (D-68), dependency table checked again against the POMs (#265).
 - D-69: the ownership lookup of an appointment and the complete list of the appointments of the patient (asked in the review of #282).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
