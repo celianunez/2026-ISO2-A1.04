@@ -13,7 +13,7 @@ import es.uclm.sescam.execution.api.IncidentData;
 import es.uclm.sescam.execution.api.IncidentType;
 import es.uclm.sescam.execution.api.InvalidExecutionException;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.AppointmentDto;
 import es.uclm.sescam.scheduling.api.AppointmentStatus;
@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -180,6 +181,8 @@ class ExecutionServiceContractTest {
                 .isInstanceOf(ForbiddenOperationException.class);
         assertThatThrownBy(() -> executions.getExecution(id)).isInstanceOf(ForbiddenOperationException.class);
 
+        verify(requests, never()).findById(id);
+
         long unknown = 9999;
         assertThatThrownBy(() -> executions.registerExecution(unknown, DATA)).isInstanceOf(NotFoundException.class);
         givenAppointment(unknown, AppointmentStatus.BOOKED, START);
@@ -200,6 +203,7 @@ class ExecutionServiceContractTest {
         assertThat(executions.getPerformedOnForPatient(own)).isEmpty();
         assertThatThrownBy(() -> executions.getPerformedOnForPatient(foreign))
                 .isInstanceOf(ForbiddenOperationException.class);
+        verify(requests, never()).findById(foreign);
         verify(audit).record(new UserRef(PATIENT, PATIENT, Role.PATIENT), "READ",
                 "patient/" + OTHER_PATIENT + "/request/" + foreign + "/execution", AuditResult.FAILURE);
         assertThatThrownBy(() -> executions.getPerformedOnForPatient(9999)).isInstanceOf(NotFoundException.class);
@@ -228,9 +232,7 @@ class ExecutionServiceContractTest {
     }
 
     private void givenRequest(long id, RequestStatus status, String physicianId, String patientId) {
-        when(requests.findById(id)).thenReturn(Optional.of(new RequestDto(id, patientId, "RX-THORAX",
-                "Fictitious reason", "Fictitious indication", "ROUTINE", status, physicianId,
-                Instant.parse("2026-12-01T08:00:00Z"))));
+        when(requests.findOwnership(id)).thenReturn(Optional.of(new RequestOwnershipDto(id, patientId, physicianId, status)));
     }
 
     private void givenAppointment(long id, AppointmentStatus status, LocalDateTime startsAt) {
