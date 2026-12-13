@@ -1,76 +1,61 @@
 # CU-16 – Generate operational reports
 
-**Draft for requirements review · Iteration 6 · CFG-06 · 0.7.0-beta.1**
+[Specification and D-35 review](https://github.com/celianunez/2026-ISO2-A1.04/issues/259) · [Client](https://github.com/celianunez/2026-ISO2-A1.04/issues/260) · [Server](https://github.com/celianunez/2026-ISO2-A1.04/issues/261) · [Iteration 6](https://github.com/celianunez/2026-ISO2-A1.04/wiki/Iteration-06)
 
 | Field | Value |
 |---|---|
-| Traceability | Adm·5 → HU-16 / FR-16 → CU-16-C and CU-16-S |
-| Primary actor | Admissions staff (ADMISSIONS) |
-| Owner | Celia · 5 SP · estimates of 14 h without AI and 7 h with AI |
-| Dependencies | CU-13 appointments, CU-15 priorities, CU-17 schedules and CU-19 audit |
-| Architecture | C11, shared read-only metrics engine for CU-11, CU-16 and CU-22 (D-06, D-11) |
-| Status | Awaiting the CU-16 issues, the iteration 6 contract (D-26) and the CU-11 engine. No implementation or review claimed. |
+| Use case | CU-16 – Generate operational reports |
+| User story / FR | HU-16 / FR-16 |
+| Assignment bullet | Adm·5 |
+| Iteration / configuration | Iteration 6 · CFG-06 `0.7.0-beta.1` (**Beta**) |
+| Server module | `radio-metrics` (David's module): engine of CU-11 (D-11) |
+| Minutes / decisions | D-06, D-10, D-11, D-23, D-24, D-26, D-35, D-36, D-62, D-63 |
+| Sub-issues | Client `CU-16-C`: [#260](https://github.com/celianunez/2026-ISO2-A1.04/issues/260) · Server `CU-16-S`: [#261](https://github.com/celianunez/2026-ISO2-A1.04/issues/261) |
+| Owners (D-29) | Client: Celia · Server: Celia |
 
-[HU-16](https://github.com/celianunez/2026-ISO2-A1.04/wiki/01%29-Requirements) · [Use case catalogue](https://github.com/celianunez/2026-ISO2-A1.04/wiki/02%29-Use-Cases) · [Iteration 6](https://github.com/celianunez/2026-ISO2-A1.04/wiki/Iteration-06) · [Quality plan](../plans/sqa-plan.md) · [Decisions](../../DECISIONS.md)
+## Specification
 
-## Confirmed scope
+**Draft** · Revised after [David’s review](https://github.com/celianunez/2026-ISO2-A1.04/issues/259#issuecomment-7677568773), pending sign-off under D-35 and D-36. Aligned with [#269](https://github.com/celianunez/2026-ISO2-A1.04/issues/269) and the shared engine [#276](https://github.com/celianunez/2026-ISO2-A1.04/issues/276).
 
-Admissions evaluates service performance through occupancy by room or equipment, average waiting time and cancellation rate. HU-16 requires period, test type and priority filters and an export. The delivery plan also calls for room selection and CSV. CU-11 covers a physician's requests and CU-22 covers system-wide administrator statistics. Neither role alone grants CU-16 access.
+- **Goal:** Let admissions staff generate reports on occupancy, waits and cancellations, so that they can evaluate how the service works
+- **Primary actor / secondary actors:** Admissions staff / –
+- **Preconditions:** The user is authenticated (CU-20) with the admissions role (CU-18). The opening hours of the rooms come from CU-17.
+- **Trigger:** Admissions opens *Operational report*
+- **Main flow:**
+  1. Admissions chooses a period and, optionally, a test type and a priority.
+  2. The server computes, with the metrics engine of CU-11: the occupancy of each room or equipment (booked time over opening time), the average waiting time and the cancellation rate.
+  3. The system shows the report.
+  4. Admissions exports it (CSV, as agreed in the contracts).
+- **Alternative flows:**
+  - A1 (step 3): no data for the filters; show the empty state and retain the configured room rows and their capacity.
+- **Exceptions:**
+  - E1 (step 1): invalid period, unknown test type or priority; the server rejects it (400). Report `testTypeCode` if the code is absent from the catalogue. Inactive types remain valid for historical reports. Report `priority` if the level is not configured today in Europe/Madrid, as in CU-11.
+  - E2 (any step): without a session the server returns 401; a user without the admissions role receives 403.
+- **Postconditions:** Nothing changes: the report is a read-only query (D-06).
+- **Business rules / NFR:** Same metrics engine as CU-11 and CU-22 (D-11). The formulas (HU-16-T1) are written in the specification before coding. The export holds the same data as the screen. The access is audited (D-10).
 
-## Proposed specification
+## Indicator definitions (HU-16-T1)
 
-**Preconditions.** The user has authenticated through CU-20 and has the Admissions role. The shared engine can read appointment, request and capacity data.
+- **Period.** Both dates are included in Europe/Madrid, maximum 366 days. The default end is today in Madrid and the default start is 29 days before the end. Use the half-open interval from the first midnight to the midnight after the last date. Combine optional test type and current request priority by AND.
+- **Occupancy by room or equipment.** List each room with a CU-17 schedule and any additional room with a matching appointment, once each, in ascending room code order. For matching appointments starting in the period, exclude cancelled slots from booked time. A past booking without an execution (no-show) still counts. Count only the intersection of booked intervals with opening hours, counting each minute once. Outside hours contribute zero and occupancy cannot exceed 100%. Use the CU-17 timetable effective on each day. Occupancy (%) = 100 × booked minutes / open minutes. The filters restrict bookings, not capacity. Show the room code and both counts. A room with open minutes and no matching bookings shows 0%. A room with bookings but no opening hours shows zero open and booked minutes and an undefined percentage.
+- **Average wait.** Follow CU-11. For each matching request whose first execution starts in the period, take elapsed seconds from prescription to actual start divided by 86,400. Average those durations once per request. No performed tests means no average.
+- **Cancellation rate.** Count all matching appointments by scheduled start in the period, including cancelled ones. CU-26 reschedules move the existing appointment in place (`Appointment.moveTo`), so they add no cancellation or extra appointment. Rate (%) = 100 × cancelled / total. With no appointments the rate is undefined. Display both counts.
+- **Presentation and export.** Round final averages and percentages half up to two decimals. Preserve real zeroes. Show unavailable values as a dash and leave their CSV fields blank. Show an empty state when neither appointments nor performed tests match. Export the same aggregates for the same filters and unchanged data. No individual patient data. Audit each READ separately using `metrics/operational/{from}/{to}` for consultation and `metrics/operational/export/{from}/{to}` for download.
+- **Recovery.** Keep the form usable after a failed query, including the first load. Disable export until a report loads successfully and whenever the filters change.
 
-**Trigger.** Admissions opens *Operational reports*.
+## Client and server parts
 
-1. Admissions chooses the reporting dates and optionally narrows the report by room, test type and priority.
-2. The server verifies the role and filter values, then applies the same selection to all indicators.
-3. The page shows the applied filters, occupancy per room or equipment, average waiting time in days and cancellation rate. Show the underlying counts and units so the percentages can be checked.
-4. Admissions can download the displayed aggregates as CSV. Export uses the filters of the last successful report. Do not mix unsaved filter edits with earlier results.
-
-### Alternative flows
-
-- **A1 (step 1).** Omitting an optional filter includes all permitted values for that dimension. Combine selected filters with AND.
-- **A2 (step 3).** No matching appointments. Show an empty state and retain the selection. Distinguish a known zero from an undefined rate.
-- **A3 (step 3).** An indicator has no denominator. Show “Not available” for that indicator and leave its CSV field empty. Other available indicators remain visible.
-- **A4 (step 4).** Admissions changes filters. Mark the previous report as stale and generate a new report before exporting those filters.
-
-### Exceptions
-
-- **E1 (steps 1–2).** Missing dates, reversed dates or invalid filter values. Explain which field to correct. The server repeats validation.
-- **E2 (steps 2 and 4).** Reject unauthenticated and forbidden requests, including direct export attempts. Return no report data (401 or 403).
-- **E3 (step 3).** A query fails. Preserve the filters and offer a retry. Never present an error as zero activity.
-- **E4 (step 4).** Export fails. Show an error and retain the last successful report.
-
-**Postconditions.** Reporting changes no appointments, requests or schedules. Follow CU-19 for access auditing. The screen and CSV contain aggregates only, with no patient identifiers, free-text clinical fields or individual records.
-
-## Indicator decisions for review
-
-These are candidate definitions for US-16-T1. Confirm them with the shared metrics contract before coding.
-
-| Indicator | Candidate calculation | Decision to confirm |
+| Part | Responsibility | Sub-issue |
 |---|---|---|
-| Occupancy by room | 100 × minutes occupied by matching BOOKED or CONFIRMED slots within opening hours ÷ scheduled open minutes in the period. Count overlapping minutes once per room. | Confirm reserved capacity versus actual utilisation. With a priority or test filter, keep total room capacity as the denominator. Confirm how equipment maps to rooms. |
-| Mean wait | Mean elapsed time from request creation to scheduled start in days for matching non-cancelled appointments. | Confirm scheduled start versus booking or execution. This differs from the current age of a pending CU-15 request. |
-| Cancellation rate | 100 × CANCELLED appointments ÷ all matching appointments, including cancellations, grouped by scheduled start. | Confirm how rescheduling and replacement appointments count. A cancellation timestamp cannot be inferred from the current status. |
+| Client `CU-16-C` | Page *Operational report* for admissions: filters (period, test type, priority), occupancy by room or equipment, average wait, cancellation rate, export button, empty state and error messages. | [#260](https://github.com/celianunez/2026-ISO2-A1.04/issues/260) |
+| Server `CU-16-S` | `operationalReport` and the export in `radio-metrics`, on the engine of CU-11-S (David), REST endpoints, permission check and audit. | [#261](https://github.com/celianunez/2026-ISO2-A1.04/issues/261) |
 
-- Interpret inclusive dates in Europe/Madrid using the half-open interval from the first local midnight to the midnight after the last date. Convert instants consistently before calculating durations.
-- Use the schedule in force on each date for capacity. Confirm whether the priority filter uses current priority or priority at booking.
-- Agree the precision, CSV encoding and column names with the engine owner. Round only for display and export. A zero denominator must never yield a fabricated percentage.
+## Contracts and interfaces
 
-## Delivery split
+- **Interfaces (`api` package):** `IMetricsService.operationalReport(OperationalReportFilter)` and `exportOperationalReport(OperationalReportFilter, ExportFormat)` ([#249](https://github.com/celianunez/2026-ISO2-A1.04/issues/249), [#269](https://github.com/celianunez/2026-ISO2-A1.04/issues/269)). The shared engine ([#276](https://github.com/celianunez/2026-ISO2-A1.04/issues/276)) uses read-only SQL and `IAuditService` (D-63).
+- **Input / output:** `MetricsPeriod(from, to)` plus optional `testTypeCode` and `priority` → `OperationalReportDto` or `ExportedFile` (UTF-8 CSV with one header row).
+- **Errors and exceptions:** 400 for invalid filters, 401 without a session and 403 without the Admissions role.
 
-| Part | Responsibility | Dependency |
-|---|---|---|
-| CU-16-C | Filters, report view, empty and error states, CSV action and UI tests in radio-app | Approved report and export payloads |
-| CU-16-S | Authorisation, validation, read-only aggregation through radio-metrics, audit and export | Alejandro's IMetricsService contract and David's CU-11 engine |
+## Acceptance evidence
 
-The architecture proposes /api/metrics. Routes, DTOs and method signatures remain open until D-26. Reuse the shared engine and avoid parallel calculations in JavaScript.
-
-## Acceptance and evidence
-
-- [ ] US-16-T1 · Confirm the three definitions, scope and units with the team.
-- [ ] US-16-T2 · Verify the shared queries against an independently calculated dataset under the agreed filters.
-- [ ] US-16-T3 · Implement generation and CSV export. Verify that export matches the report, including empty values, and omits identifying data.
-- [ ] US-16-T4 · Record the human-designed input values and expected results, including the boundary and permission cases, before implementing the automated checks.
-- [ ] Link the parent and both parts to FR-16. Record an independent specification review in the parent issue (D-35, D-36) before analysis.
+Use an independently calculated two-room example to verify occupancy, average wait and cancellation rate. Check combined filters, empty results, undefined values, permissions and parity between screen and CSV. Record the results and links to tests in [#259](https://github.com/celianunez/2026-ISO2-A1.04/issues/259) and the [traceability matrix](https://github.com/celianunez/2026-ISO2-A1.04/wiki/Requirements-Traceability-Matrix).
