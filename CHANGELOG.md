@@ -7,6 +7,13 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### Documentation
+- D-70: plan of iteration 7, with the release candidate `1.0.0-rc.1` on 14/12 and the final release `1.0.0` on 15/12 (#294 to #304).
+
+## [0.7.0-beta.1] - 2026-12-14 — CFG-06 · Iteration 6 (Beta candidate)
+
+Candidate for the Beta baseline. Includes patient incidents and surveys (CU-04), clinical guides and follow-up calendar (CU-05), physician metrics (CU-11), operational reports (CU-16) and global statistics (CU-22). The CFG-06 gate passed on 14 December 2026 ([#267](https://github.com/celianunez/2026-ISO2-A1.04/issues/267#issuecomment-7685883652)).
+
 ### radio-feedback
 - New module (iteration 6 contracts, #249): `IFeedbackService` for CU-04 (`submitIncident`, `getMyIncidents`, `getTestsAwaitingSurvey`, `submitSurvey`), with `NewIncidentDto`, `IncidentDto`, `IncidentStatus`, `SurveyAnswersDto`, `SurveyDto`, `InvalidFeedbackException` and `SurveyAlreadyAnsweredException`; depends on `radio-scheduling`, `radio-request` and `radio-audit` (D-64). Contract and skeleton; the code is CU-04-S (#252).
 - `IFeedbackService` is extended with `getMyAppointments()`, the operation of the endpoint `GET /api/feedback/appointments`: every appointment of the patient of the session, past, future and cancelled, so the page offers the same appointments that the server accepts (D-64, D-69, asked in the review of #250). The operations of #249 keep their signatures and their behaviour; the extension waits for the same review and agreement as D-69.
@@ -49,6 +56,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 - Architecture proposal v1.5, the Beta baseline: real REST paths, `IRequestService.cancel` out of scope for `1.0.0` (D-68), dependency table checked again against the POMs (#265).
 - Architecture proposal v1.6, the Beta candidate: C10 and C11 implemented with their REST paths, D-69 in §4.1 and §4.5 (`ISchedulingService.findAppointmentOwnership`, `getPatientAppointmentsInAnyStatus`, `IFeedbackService.getMyAppointments`), dependency table checked again on the develop commit with CU-04 and CU-16 (#265).
 - D-69: the ownership lookup of an appointment and the complete list of the appointments of the patient (asked in the review of #282).
+- [Database restore runbook](docs/testing/restore-rehearsal.md) for the demo H2 database (#268).
+- [Beta deployment guide](docs/releases/DEPLOY-0.7.0-beta.1.md) for CFG-06, including the build, smoke checks and rollback.
+- CU-16 specification review and analysis and design diagrams (#281).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 
@@ -312,7 +322,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter06...develop
+[0.7.0-beta.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...cfg-iter06
 [0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
 [0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
 [0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03
