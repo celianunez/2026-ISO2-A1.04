@@ -38,7 +38,7 @@ class Element {
 
 async function fixture({ userRole = 'ADMINISTRATOR', rejectUpdate } = {}) {
     const names = ['status', 'lookup', 'editor', 'group', 'room', 'date', 'fields', 'valid-from',
-        'add', 'room-fields', 'heading', 'cancel', 'admin'];
+        'add', 'room-fields', 'heading', 'cancel', 'admin', 'save-error'];
     const el = Object.fromEntries(names.map(name => [name, new Element('div')]));
     el.admin.hidden = el.editor.hidden = true;
     el.group.value = 'room-schedules';
@@ -141,4 +141,53 @@ test('converts the policy and priorities and validates the reminder format', () 
     assert.deepEqual(parameterValue('priority-levels', [{ code: 'URGENT', name: 'Urgent', rank: '1' }]),
         [{ code: 'URGENT', name: 'Urgent', rank: 1 }]);
     assert.throws(() => parameterValue('reminder-lead-time', '-PT1H'), /positive duration/);
+});
+
+for (const [entered, expected] of [['48', 'PT48H'], ['PT30M', 'PT30M']]) {
+    test('saves reminder lead time ' + entered + ' as ' + expected, async () => {
+        const page = await fixture();
+        page.el.group.value = 'reminder-lead-time';
+        page.el.group.events.change();
+        await page.submit('lookup');
+        assert.match(page.inputs()[0].parentNode.textContent, /48.*PT48H/);
+        page.inputs()[0].value = entered;
+        await page.submit('editor');
+        assert.deepEqual(page.calls[1], ['/api/config/reminder-lead-time', {
+            method: 'PUT', body: { value: expected, validFrom: today },
+        }]);
+    });
+}
+
+test('invalid reminders show an error by Save without sending a request and allow correction', async () => {
+    const html = await readFile(new URL('index.html', file), 'utf8');
+    assert.match(html, /id="cu-17-save-error"[^>]*><\/p>\s*<div class="actions">\s*<button type="submit">Save/);
+    const page = await fixture();
+    page.el.group.value = 'reminder-lead-time';
+    page.el.group.events.change();
+    await page.submit('lookup');
+    for (const invalid of ['0', 'invalid', 'PT0H', '1.5', '-2', '']) {
+        page.inputs()[0].value = invalid;
+        await page.submit('editor');
+        assert.equal(page.calls.length, 1);
+        assert.equal(page.el.editor.hidden, false);
+        assert.match(page.el['save-error'].textContent, /positive duration/);
+    }
+    page.inputs()[0].value = '48';
+    await page.submit('editor');
+    assert.equal(page.el['save-error'].textContent, '');
+    assert.equal(page.calls.length, 2);
+});
+
+test('a rejected reminder shows the server message by Save until the user edits the field', async () => {
+    const rejectUpdate = Object.assign(new Error('Invalid reminder duration.'), { status: 400 });
+    const page = await fixture({ rejectUpdate });
+    page.el.group.value = 'reminder-lead-time';
+    page.el.group.events.change();
+    await page.submit('lookup');
+    page.inputs()[0].value = '48';
+    await page.submit('editor');
+    assert.equal(page.el['save-error'].textContent, rejectUpdate.message);
+    assert.equal(page.inputs()[0].value, '48');
+    page.inputs()[0].events.input();
+    assert.equal(page.el['save-error'].textContent, '');
 });
