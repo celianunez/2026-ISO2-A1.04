@@ -7,6 +7,17 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15 — CFG-07 · Iteration 7 (final release)
+
+Product baseline of the project, cut from `develop` on 14 December 2026, ahead of the 12:00 of 15 December planned in D-70, because the documentation of the repository planned before the cut (#297, #299, #300) was done. No new functionality since the release candidate `1.0.0-rc.1`: one fix of CU-04 and documentation. The coverage gate keeps the release-candidate values (`sqa-plan.md` §5.2.1): 75 % lines and 60 % branches in `domain` + `application`. The final gate is #298.
+
+### radio-app
+- CU-04 (#311, #313): the status of *Incidents and surveys* no longer stays at *Loading…* once the page has loaded.
+
+### Documentation
+- `DEPLOY-1.0.0-rc.1.md`: the result of the RC gate is PASS ([#298](https://github.com/celianunez/2026-ISO2-A1.04/issues/298#issuecomment-7704355020)).
+- Final review of `DECISIONS.md` (#300, #314): the 28 decisions still *Proposed* (D-41 to D-61, D-63 to D-69) are accepted, each with the pull request that merged it and its reviewer, and checked against `1.0.0-rc.1`. No decision is left *Proposed*.
+
 ## [1.0.0-rc.1] - 2026-12-14 — CFG-07 · Iteration 7 (release candidate)
 
 Release candidate of the product baseline, cut from `develop` at the code freeze of 14 December 2026 (D-70). No new functionality since the Beta: one fix of CU-17, tests and documentation. The coverage gate rises to the release-candidate values (`sqa-plan.md` §5.2.1): 75 % lines and 60 % branches in `domain` + `application`. The RC gate is #298.
