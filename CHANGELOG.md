@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### Documentation
+- D-70: plan of iteration 7, with the release candidate `1.0.0-rc.1` on 14/12 and the final release `1.0.0` on 15/12 (#294 to #304).
+
 ## [0.7.0-beta.1] - 2026-12-14 — CFG-06 · Iteration 6 (Beta candidate)
 
 Candidate for the Beta baseline. Includes patient incidents and surveys (CU-04), clinical guides and follow-up calendar (CU-05), physician metrics (CU-11), operational reports (CU-16) and global statistics (CU-22). The CFG-06 gate passed on 14 December 2026 ([#267](https://github.com/celianunez/2026-ISO2-A1.04/issues/267#issuecomment-7685883652)).
