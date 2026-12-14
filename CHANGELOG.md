@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### radio-app
+- CU-17-C (#294): the reminder lead time accepts whole hours (`48`) and sends `PT48H`. ISO 8601 durations still pass through unchanged. Invalid input and HTTP 400 errors are explained next to **Save**.
+
 ### Documentation
 - D-70: plan of iteration 7, with the release candidate `1.0.0-rc.1` on 14/12 and the final release `1.0.0` on 15/12 (#294 to #304).
 
