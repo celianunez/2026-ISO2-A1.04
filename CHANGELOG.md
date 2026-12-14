@@ -7,8 +7,20 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-14 — CFG-07 · Iteration 7 (release candidate)
+
+Release candidate of the product baseline, cut from `develop` at the code freeze of 14 December 2026 (D-70). No new functionality since the Beta: one fix of CU-17, tests and documentation. The coverage gate rises to the release-candidate values (`sqa-plan.md` §5.2.1): 75 % lines and 60 % branches in `domain` + `application`. The RC gate is #298.
+
+### radio-app
+- CU-17 (#294, #308): the reminder lead time accepts a positive whole number of hours (`48` is saved as `PT48H`) as well as an ISO 8601 duration (`PT48H`, `PT30M`); the field explains both formats, and a rejected value shows its message next to *Save* until the field is edited.
+
+### radio-feedback
+- Tests of the getters of `FeedbackSurvey` and `FeedbackIncident`, so `feedback.domain` meets the release-candidate coverage gate (#304, #307).
+
 ### Documentation
 - D-70: plan of iteration 7, with the release candidate `1.0.0-rc.1` on 14/12 and the final release `1.0.0` on 15/12 (#294 to #304).
+- [User guide](docs/user-guide.md) for the four demo roles, linked from the README: sign-in with the simulated SSO, startup, common messages and the main workflow of every use case (#297, #306).
+- Iteration 6 use case diagram for the client and server parts, in PlantUML, PNG and XMI (#290).
 
 ## [0.7.0-beta.1] - 2026-12-14 — CFG-06 · Iteration 6 (Beta candidate)
 
@@ -322,7 +334,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter06...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v1.0.0-rc.1...develop
+[1.0.0-rc.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter06...v1.0.0-rc.1
 [0.7.0-beta.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...cfg-iter06
 [0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
 [0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
