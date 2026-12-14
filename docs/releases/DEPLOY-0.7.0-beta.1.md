@@ -132,8 +132,7 @@ Verified on 14/12/2026 on a clean worktree of `release/0.7.0-beta.1` at `14b94e4
 `ArchitectureTest` 2 rules, 0 violations; enforcer passes; JaCoCo `check` passes with the thresholds
 `0.70` / `0.55` in every module with `domain` or `application` code, with no rule violated (lowest
 packages: `feedback.domain`, lines 0.74; `configuration.application`, branches 0.64). Client tests
-(`node --test radio-app/src/test/js/`): **343 / 343** in CI (Node 22) on `0ffa4ba`, whose JavaScript
-is the same as `14b94e4`; on Node 18, `cu-15.test.mjs` fails to load for a Node version reason only.
+(`node --test radio-app/src/test/js/*.test.mjs`): **351 / 351** in [the release PR's CI](https://github.com/celianunez/2026-ISO2-A1.04/actions/runs/49200846790) (Node 22). The client code is unchanged from the audited candidate `7bbef31`.
 Produces `radio-app/target/radio-app-0.7.0-beta.1.jar`. Carlos built the same candidate with
 Java 17 (983 tests) in #266.
 
@@ -141,8 +140,9 @@ The `demo` profile keeps the data in `./data/radio.mv.db`, so it survives a rest
 first start, stop the application and back up the database as `cfg-iter06` with the runbook
 [`docs/testing/restore-rehearsal.md`](../testing/restore-rehearsal.md) (*Back up and restore*: copy,
 SHA-256 checksum and manifest in `sescam-configuration-backups/cfg-iter06/<run>/`). That is the copy a
-rollback to CFG-06 restores. The restore was rehearsed on this candidate (#266: PASS on `fdd2541`,
-which differs from `14b94e4` only in two test files).
+rollback to CFG-06 restores. The restore passed on `fdd2541` and in both documented runs on the
+final candidate `7bbef31`: the [rerun](https://github.com/celianunez/2026-ISO2-A1.04/issues/266#issuecomment-7684697828)
+and the [second requested run](https://github.com/celianunez/2026-ISO2-A1.04/issues/266#issuecomment-7685618191).
 
 **Smoke test and walkthrough with the 4 roles** (simulated SSO tokens `token-<user>`), the
 use cases new in CFG-06:

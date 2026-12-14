@@ -9,7 +9,7 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [0.7.0-beta.1] - 2026-12-14 — CFG-06 · Iteration 6 (Beta candidate)
 
-Candidate for the Beta baseline. Includes patient incidents and surveys (CU-04), clinical guides and follow-up calendar (CU-05), physician metrics (CU-11), operational reports (CU-16) and global statistics (CU-22). Publication depends on the CFG-06 gate (#267).
+Candidate for the Beta baseline. Includes patient incidents and surveys (CU-04), clinical guides and follow-up calendar (CU-05), physician metrics (CU-11), operational reports (CU-16) and global statistics (CU-22). The CFG-06 gate passed on 14 December 2026 ([#267](https://github.com/celianunez/2026-ISO2-A1.04/issues/267#issuecomment-7685883652)).
 
 ### radio-feedback
 - New module (iteration 6 contracts, #249): `IFeedbackService` for CU-04 (`submitIncident`, `getMyIncidents`, `getTestsAwaitingSurvey`, `submitSurvey`), with `NewIncidentDto`, `IncidentDto`, `IncidentStatus`, `SurveyAnswersDto`, `SurveyDto`, `InvalidFeedbackException` and `SurveyAlreadyAnsweredException`; depends on `radio-scheduling`, `radio-request` and `radio-audit` (D-64). Contract and skeleton; the code is CU-04-S (#252).
@@ -53,6 +53,9 @@ Candidate for the Beta baseline. Includes patient incidents and surveys (CU-04),
 - Architecture proposal v1.5, the Beta baseline: real REST paths, `IRequestService.cancel` out of scope for `1.0.0` (D-68), dependency table checked again against the POMs (#265).
 - Architecture proposal v1.6, the Beta candidate: C10 and C11 implemented with their REST paths, D-69 in §4.1 and §4.5 (`ISchedulingService.findAppointmentOwnership`, `getPatientAppointmentsInAnyStatus`, `IFeedbackService.getMyAppointments`), dependency table checked again on the develop commit with CU-04 and CU-16 (#265).
 - D-69: the ownership lookup of an appointment and the complete list of the appointments of the patient (asked in the review of #282).
+- [Database restore runbook](docs/testing/restore-rehearsal.md) for the demo H2 database (#268).
+- [Beta deployment guide](docs/releases/DEPLOY-0.7.0-beta.1.md) for CFG-06, including the build, smoke checks and rollback.
+- CU-16 specification review and analysis and design diagrams (#281).
 
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 
