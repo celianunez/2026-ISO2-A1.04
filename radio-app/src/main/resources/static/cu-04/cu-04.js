@@ -369,6 +369,7 @@ export async function startFeedbackPage(document, request, options = {}) {
 
     try {
         await load();
+        show('');
         content.hidden = false;
     } catch (error) {
         showError(error);
