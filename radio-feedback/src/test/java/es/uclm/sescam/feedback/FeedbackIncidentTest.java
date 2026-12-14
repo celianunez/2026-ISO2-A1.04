@@ -18,6 +18,10 @@ class FeedbackIncidentTest {
         FeedbackIncident incident = FeedbackIncident.create(
                 "DEMO-PATIENT-001", "The waiting room was full", null, createdAt);
 
+        assertThat(incident.getId()).isNull();
+        assertThat(incident.getAppointmentId()).isNull();
+        assertThat(incident.getStatus()).isEqualTo(IncidentStatus.OPEN);
+        assertThat(incident.getCreatedAt()).isEqualTo(createdAt);
         assertThat(incident.toDto()).isEqualTo(new IncidentDto(
                 0L, "DEMO-PATIENT-001", "The waiting room was full", Optional.empty(),
                 IncidentStatus.OPEN, createdAt));
