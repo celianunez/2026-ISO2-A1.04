@@ -7,6 +7,9 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+### Documentation
+- Final review of `DECISIONS.md` (#300): the 28 decisions still *Proposed* (D-41 to D-61, D-63 to D-69) are accepted, each with the pull request that merged it and its reviewer, and checked against `1.0.0-rc.1`. No decision is left *Proposed*.
+
 ## [1.0.0-rc.1] - 2026-12-14 — CFG-07 · Iteration 7 (release candidate)
 
 Release candidate of the product baseline, cut from `develop` at the code freeze of 14 December 2026 (D-70). No new functionality since the Beta: one fix of CU-17, tests and documentation. The coverage gate rises to the release-candidate values (`sqa-plan.md` §5.2.1): 75 % lines and 60 % branches in `domain` + `application`. The RC gate is #298.
