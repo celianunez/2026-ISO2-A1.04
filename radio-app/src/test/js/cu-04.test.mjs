@@ -101,6 +101,7 @@ test('the patient opens the page and sees their incidents and the pending survey
     await startFeedbackPage(page.document, request);
 
     assert.equal(page.content.hidden, false);
+    assert.equal(page.status.textContent, '');
     assert.deepEqual(requests, [
         'GET /api/auth/me',
         'GET /api/feedback/incidents',
