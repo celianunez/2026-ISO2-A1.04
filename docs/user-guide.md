@@ -26,7 +26,7 @@ To see the full workflow, start in **Patients** as Admissions, then prescribe a 
 
 ### System parameters (CU-17)
 
-Select the parameter group and parameter, then choose **Load current value**. Enter the new value and its validity date and select **Save**. Use **Add priority level** to add one. For **Reminder lead time**, `PT48H` means 48 hours. If a value is rejected, check the message and resubmit after correcting the value or date.
+Select the parameter group and parameter, then choose **Load current value**. Enter the new value and its validity date and select **Save**. Use **Add priority level** to add one. For **Reminder lead time**, enter a positive whole number of hours such as `48`, or an ISO 8601 duration such as `PT48H` or `PT30M`. If the duration is rejected, read the message next to **Save**, correct the value and submit again.
 
 ### Roles and permissions (CU-18)
 
