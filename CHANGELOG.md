@@ -7,6 +7,56 @@ Entries are grouped by module. Each version corresponds to one configuration `CF
 
 ## [Unreleased]
 
+## [0.7.0-beta.1] - 2026-12-14 — CFG-06 · Iteration 6 (Beta candidate)
+
+Candidate for the Beta baseline. Includes patient incidents and surveys (CU-04), clinical guides and follow-up calendar (CU-05), physician metrics (CU-11), operational reports (CU-16) and global statistics (CU-22). The CFG-06 gate passed on 14 December 2026 ([#267](https://github.com/celianunez/2026-ISO2-A1.04/issues/267#issuecomment-7685883652)).
+
+### radio-feedback
+- New module (iteration 6 contracts, #249): `IFeedbackService` for CU-04 (`submitIncident`, `getMyIncidents`, `getTestsAwaitingSurvey`, `submitSurvey`), with `NewIncidentDto`, `IncidentDto`, `IncidentStatus`, `SurveyAnswersDto`, `SurveyDto`, `InvalidFeedbackException` and `SurveyAlreadyAnsweredException`; depends on `radio-scheduling`, `radio-request` and `radio-audit` (D-64). Contract and skeleton; the code is CU-04-S (#252).
+- `IFeedbackService` is extended with `getMyAppointments()`, the operation of the endpoint `GET /api/feedback/appointments`: every appointment of the patient of the session, past, future and cancelled, so the page offers the same appointments that the server accepts (D-64, D-69, asked in the review of #250). The operations of #249 keep their signatures and their behaviour; the extension waits for the same review and agreement as D-69.
+- CU-04-S (#252): the incidents and the satisfaction surveys of the patient of the session (health card number, D-44). `submitIncident` stores an incident `OPEN` with its description (mandatory, at most 1,000 characters after trimming) and, optionally, one of the appointments of the patient (any status, past or future); an appointment that does not exist and one of another patient get the same answer, a 400 on the field `appointmentId`, so the existence of another patient's appointment is not revealed (E1). The ownership of the appointment is checked with the unaudited lookup of `radio-scheduling` (`findAppointmentOwnership`, D-69, as D-67 for the requests), so a denied access leaves no successful `READ` of the appointment of the other patient; the access allowed and the access denied are audited by this module (D-10). `getMyIncidents` returns the incidents of the patient, newest first. `getTestsAwaitingSurvey` returns the completed tests of the patient (`PERFORMED` or `REPORTED`) whose survey is not answered yet, newest first. `submitSurvey` stores the three ratings (1 to 5) and the optional comment of a completed test of the patient: there is one survey per test (a second answer is a 409), a test of another patient is denied (403) and a test that is not completed is rejected (400 on the field `requestId`). Patient role only (D-09); every incident and survey written or read is audited (D-10), the denied accesses as failures. Tables `feedback_incidents` and `feedback_surveys`; endpoints `GET` and `POST /api/feedback/incidents`, `GET /api/feedback/tests-awaiting-survey`, `GET /api/feedback/appointments` and `POST /api/feedback/surveys/{requestId}`.
+
+### radio-metrics
+- CU-16-S (#261) adds admissions-only operational reports and CSV downloads with daily room capacity, average wait, cancellation rate and separate audit entries.
+- New module (iteration 6 contracts, #249): `IMetricsService`, the one metrics engine of CU-11, CU-16 and CU-22 (D-11): `physicianMetrics`, `operationalReport`, `globalStatistics`, `exportOperationalReport` and `exportGlobalStatistics` (CSV), with their period, filter, result and export types and `InvalidMetricsFilterException`; read-only queries on the other modules' tables, depends only on `radio-audit` (D-63, D-66). Contract and skeleton; the code is CU-11-S (#258), CU-16-S (#261) and CU-22-S (#264).
+- CU-22-S (#264): `globalStatistics` counts, for a period of at most 366 days, the active users (distinct user ids with an audit entry recorded with a role, successful or failed; `anonymous` and the `system` timer excluded, D-66), the requests prescribed, the appointments booked and the tests performed, with the breakdown by test type and by role; totals are the sums of the breakdown (A1). `exportGlobalStatistics` returns the same figures as a CSV in long format (UTF-8, one header row) through `GET /api/metrics/global/export`, and `GET /api/metrics/global` returns the JSON; administrators only, every read audited (D-10) with the resource `metrics/global/<from>/<to>` for the consultation and `metrics/global/export/<from>/<to>` for the download.
+- CU-11-S (#258): the metrics engine. `MetricsQueries` holds the shared read-only `SELECT`s (performed requests with their first execution, follow-up dates, priority levels in force) and `MetricsService` implements `physicianMetrics` for the physician of the session (D-47): average wait from prescription to performance by priority level, tests by room or equipment and modality, and follow-up dates performed on time (up to 7 days after the planned date; a date of an active series that the timer has not generated yet counts as late once its 7 days are over, D-60, and the dates a suspended series never generated do not count). A period is checked by `PeriodBounds` (both days included, Europe/Madrid, at most 366 days, 400 on the field). Each consultation is audited (`READ`, `metrics/physician/<from>/<to>`). The other four operations already check their role and wait for CU-16-S and CU-22-S. Endpoint `GET /api/metrics/physician?from=&to=` (by default the last 30 days).
+
+### radio-scheduling
+- `ISchedulingService` adds `findAppointmentOwnership(appointmentId)`: the id, the patient and the status of an appointment, not audited, for the access checks of the other modules; and `getPatientAppointmentsInAnyStatus(patientId)`: every appointment of the patient, past, future and cancelled, newest first, audited (D-69, asked in the review of #282).
+
+### radio-catalogue
+- CU-05-S (#255): the clinical guides of a test type (`ICatalogueService.getGuides`) are now demo/seed content, without real medical content: demo guides for `RX-THORAX`, `US-ABD`, `CT-HEAD` and `MR-KNEE`, and an empty list for a known test type without guides, an unknown code or a malformed code. The endpoint `GET /api/catalogue/test-types/{code}/guides` is unchanged (D-65).
+
+### radio-report
+- Check request ownership before reporting operations without recording a full request read (D-67, #241).
+
+### radio-request
+- `IRequestService` adds `getFollowUpCalendar()` for CU-05, the active follow-up series of the patient of the session, with `FollowUpCalendarEntryDto`, as a default method until CU-05-S (#255) (D-57, D-65; iteration 6 contracts, #249).
+- `IRequestService.findOwnership(requestId)`: the patient, physician and status of a request, not audited, for the access checks of other modules; `findById` audits a read by the patient of the request with the `PATIENT` role. `radio-image` checks the access with it, so a denied access no longer leaves a successful `READ` (D-67, #241).
+- CU-05-S (#255): `getFollowUpCalendar()` implemented: the `ACTIVE` follow-up series of the patient of the session, oldest first, each with the planned dates still to come and the request already generated for the dates that came (D-51). Only the patient role (D-09); every series returned is audited (D-10). Endpoint `GET /api/requests/follow-up/calendar`.
+
+### radio-app
+- CU-04-C (#251): `static/cu-04/` *Incidents and surveys* for patients (menu entry): the form of an incident (what happened and, optionally, one of their appointments, the past, the future and the cancelled ones, the same ones the server accepts, D-64), the list of their incidents with their status, and the survey of every completed test without an answer (three ratings and an optional comment); the messages of the server, a 403 hides the page, the form stays hidden until the server has confirmed the patient role of the session, and a write that the server has confirmed is announced as saved even when the list cannot be refreshed (so it is not sent twice); `?demo=patient` runs it without a server. UI tests with `node --test` against a stub.
+- CU-16-C (#260) adds the operational report page for admissions with date, test type and priority filters, room occupancy, wait and cancellation figures and CSV download.
+- CU-22-C (#263): `static/cu-22/` *Global statistics* for administrators (menu entry): a period of up to 366 days (the last 30 days when the page opens), the totals of active users, requests, appointments and performed tests, the breakdown by test type and by role, and an *Export CSV* link that downloads the same figures; empty periods and the messages of the server, a 403 hides the page; `?demo=admin` runs it without a server. UI tests with `node --test` against a stub.
+- CU-05-C (#254): `static/cu-05/` *Guides and follow-ups* for patients (menu entry): the follow-up calendar of the session (each active series with the test type and its planned dates still to come, marking the ones whose request already exists) and the clinical guides of a test type chosen from the catalogue or from the calendar; empty states and the messages of the server, a 403 hides the page; `?demo=patient` runs it without a server. UI tests with `node --test` against a stub.
+- CU-11-C (#257): `static/cu-11/` *My metrics* for physicians (menu entry): a period of up to 366 days (when the page opens, the server chooses the last 30 days in Europe/Madrid and the page fills the fields with it), the average wait by priority level, the tests performed by room or equipment and modality, and the follow-up compliance (due dates, performed on time, percentage); a missing average or percentage shows "–", an empty period says so (A1), the messages of the server are shown, a 403 hides the page and any other failure of the first load keeps the form to retry. The page sends only the period: the server takes the physician from the session (D-47). `?demo=physician` runs it without a server. UI tests with `node --test` against a stub.
+
+### radio-execution
+- Check request ownership for execution and incident operations and patient execution-date reads without auditing a full request read (D-67, #241).
+
+### Documentation
+- D-62: calendar of iterations 6 (13/12) and 7 (14/12); the delivery stays on 15/12.
+- D-63 to D-66 (iteration 6 contracts); architecture proposal v1.4, §4.5 (#249).
+- D-67: the ownership lookup of a request and the role of the reads of the patient (#241).
+- Architecture proposal v1.5, the Beta baseline: real REST paths, `IRequestService.cancel` out of scope for `1.0.0` (D-68), dependency table checked again against the POMs (#265).
+- Architecture proposal v1.6, the Beta candidate: C10 and C11 implemented with their REST paths, D-69 in §4.1 and §4.5 (`ISchedulingService.findAppointmentOwnership`, `getPatientAppointmentsInAnyStatus`, `IFeedbackService.getMyAppointments`), dependency table checked again on the develop commit with CU-04 and CU-16 (#265).
+- D-69: the ownership lookup of an appointment and the complete list of the appointments of the patient (asked in the review of #282).
+- [Database restore runbook](docs/testing/restore-rehearsal.md) for the demo H2 database (#268).
+- [Beta deployment guide](docs/releases/DEPLOY-0.7.0-beta.1.md) for CFG-06, including the build, smoke checks and rollback.
+- CU-16 specification review and analysis and design diagrams (#281).
+
 ## [0.6.0] - 2026-12-12 — CFG-05 · Iteration 5 (internal)
 
 Internal configuration of iteration 5 (Construction, D-40), on top of CFG-04. Five use cases, each with its client and server parts: periodic follow-up series with a daily timer (CU-07), the physician's requests with a read-only agenda (CU-08), the patient's test history and signed reports (CU-03), daily worklists with reassignment (CU-14), and waiting lists with justified priority changes and freed-slot proposals (CU-15). No new modules: `radio-request`, `radio-scheduling`, `radio-report`, `radio-execution`, `radio-jobs` and `radio-app` change. Known open defect: #241, a denied read of a request is also audited as a successful `READ`, planned for CFG-06.
@@ -269,7 +319,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter06...develop
+[0.7.0-beta.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...cfg-iter06
 [0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
 [0.5.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter03...cfg-iter04
 [0.4.0-alpha.2]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter02...cfg-iter03

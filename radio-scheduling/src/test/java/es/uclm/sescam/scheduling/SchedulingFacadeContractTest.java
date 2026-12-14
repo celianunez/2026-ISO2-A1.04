@@ -55,11 +55,13 @@ class SchedulingFacadeContractTest {
     @WithMockUser(roles = "PATIENT")
     void patientOperationsUseThePatientServiceAndCannotUseAdmissionsOperations() {
         scheduling.getPatientAppointments(PATIENT_ID);
+        scheduling.getPatientAppointmentsInAnyStatus(PATIENT_ID);
         scheduling.confirm(17L);
         scheduling.cancel(17L, "Unavailable");
         scheduling.requestChange(17L, "Prefer an afternoon");
 
         verify(patients).getPatientAppointments(PATIENT_ID);
+        verify(patients).getPatientAppointmentsInAnyStatus(PATIENT_ID);
         verify(patients).confirm(17L);
         verify(patients).cancel(17L, "Unavailable");
         verify(patients).requestChange(17L, "Prefer an afternoon");
@@ -115,6 +117,7 @@ class SchedulingFacadeContractTest {
     @WithMockUser(roles = "PHYSICIAN")
     void otherRolesCannotReadOrCancelAppointments() {
         assertThrows(AccessDeniedException.class, () -> scheduling.getPatientAppointments(PATIENT_ID));
+        assertThrows(AccessDeniedException.class, () -> scheduling.getPatientAppointmentsInAnyStatus(PATIENT_ID));
         assertThrows(AccessDeniedException.class, () -> scheduling.cancel(17L, null));
         assertThrows(AccessDeniedException.class, () -> scheduling.getDailyWorklist(DATE, WorklistFilter.all()));
         assertThrows(AccessDeniedException.class, () -> scheduling.reassign(17L, new ReassignmentDto(ROOM, null)));
@@ -140,6 +143,15 @@ class SchedulingFacadeContractTest {
         verify(lookups).findCurrentByRequestId(42L);
         verify(lookups).findById(17L);
         verify(lookups).findForUpdate(18L);
+        verifyNoInteractions(booking, patients, admissions);
+    }
+
+    @Test
+    @WithMockUser(roles = "PHYSICIAN")
+    void theOwnershipLookupOfD68DelegatesWithoutARoleCheckOfItsOwn() {
+        scheduling.findAppointmentOwnership(17L);
+
+        verify(lookups).findOwnership(17L);
         verifyNoInteractions(booking, patients, admissions);
     }
 

@@ -19,7 +19,7 @@ import es.uclm.sescam.report.infrastructure.ReportVersionRepository;
 import es.uclm.sescam.report.web.PatientHistoryController;
 import es.uclm.sescam.report.web.ReportController;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -292,9 +292,8 @@ class ReportServiceTest {
     }
 
     private void requestIs(RequestStatus status) {
-        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(new RequestDto(REQUEST_ID, PATIENT,
-                "RX-THORAX", "Fictitious indication", "Fictitious justification", "ROUTINE", status,
-                PHYSICIAN, Instant.parse("2026-12-06T09:00:00Z"))));
+        when(requests.findOwnership(REQUEST_ID)).thenReturn(Optional.of(
+                new RequestOwnershipDto(REQUEST_ID, PATIENT, PHYSICIAN, status)));
     }
 
     private static void signInAs(String physician) {

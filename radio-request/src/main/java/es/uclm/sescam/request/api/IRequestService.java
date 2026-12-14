@@ -52,12 +52,27 @@ public interface IRequestService {
      * Finds a request by its id. Other modules use it under their own authorization, for example CU-13 to read the
      * patient and the test type of the request that admissions is booking. It is not exposed over REST: it returns the
      * clinical indication and the justification, so an endpoint that shows its result must check the permission like
-     * {@link #find} (HU-08).
+     * {@link #find} (HU-08). The request returned is audited as a successful {@code READ} (D-10), so a module that
+     * checks who the request belongs to calls {@link #findOwnership} first and this only once the access is allowed
+     * (D-67). A read by the patient of the request is recorded with the {@code PATIENT} role, also in a session that has
+     * other roles (as D-59).
      *
      * @param requestId identifier of the request
      * @return the request, or empty if no request has that id
      */
     Optional<RequestDto> findById(long requestId);
+
+    /**
+     * Finds who a request belongs to, to check an access before reading it (D-67). It returns no clinical text and is
+     * not audited: the caller records the access it allows or denies. A module that checks the patient or the
+     * physician of a request calls this first and {@link #findById} only once the access is allowed, so a denied
+     * access never leaves a successful {@code READ} of the request (D-10).
+     *
+     * @param requestId identifier of the request
+     * @return the identifier, patient, prescribing physician and status of the request, or empty if no request has
+     *         that id
+     */
+    Optional<RequestOwnershipDto> findOwnership(long requestId);
 
     /**
      * Moves a request from {@link RequestStatus#PENDING_APPOINTMENT} to {@link RequestStatus#SCHEDULED} because an
@@ -204,5 +219,20 @@ public interface IRequestService {
      */
     default int generateDueFollowUps() {
         throw new UnsupportedOperationException("Not implemented yet: CU-07-S (#197)");
+    }
+
+    // ----- Follow-up calendar (CU-05, iteration 6 contracts, D-65). Implemented by CU-05-S (#255). -----
+
+    /**
+     * Returns the follow-up calendar of the patient of the session (CU-05): their {@link SeriesStatus#ACTIVE} series,
+     * oldest first, each with its planned dates and the requests already generated. The patient is the one of the
+     * session (health card number, D-44), never a parameter, so another patient's calendar cannot be asked for. Every
+     * series returned is audited (D-10).
+     *
+     * @return the active series of the patient, or an empty list if there are none
+     * @throws org.springframework.security.access.AccessDeniedException if the caller does not have the patient role
+     */
+    default List<FollowUpCalendarEntryDto> getFollowUpCalendar() {
+        throw new UnsupportedOperationException("Not implemented yet: CU-05-S (#255)");
     }
 }

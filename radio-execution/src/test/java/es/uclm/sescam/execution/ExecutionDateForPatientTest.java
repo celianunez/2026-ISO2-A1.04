@@ -11,7 +11,7 @@ import es.uclm.sescam.execution.domain.Execution;
 import es.uclm.sescam.execution.infrastructure.ExecutionRepository;
 import es.uclm.sescam.execution.infrastructure.IncidentRepository;
 import es.uclm.sescam.request.api.IRequestService;
-import es.uclm.sescam.request.api.RequestDto;
+import es.uclm.sescam.request.api.RequestOwnershipDto;
 import es.uclm.sescam.request.api.RequestStatus;
 import es.uclm.sescam.scheduling.api.ISchedulingService;
 import org.junit.jupiter.api.AfterEach;
@@ -68,9 +68,8 @@ class ExecutionDateForPatientTest {
     void ownRequest() {
         incidents.deleteAll();
         executions.deleteAll();
-        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(new RequestDto(REQUEST_ID, PATIENT, "RX-THORAX",
-                "Persistent cough", "Rule out pneumonia", "ROUTINE", RequestStatus.PERFORMED, "DEMO-PHYSICIAN-01",
-                Instant.parse("2026-12-01T08:00:00Z"))));
+        when(requests.findOwnership(REQUEST_ID)).thenReturn(Optional.of(new RequestOwnershipDto(
+                REQUEST_ID, PATIENT, "DEMO-PHYSICIAN-01", RequestStatus.PERFORMED)));
     }
 
     @AfterEach
@@ -115,6 +114,7 @@ class ExecutionDateForPatientTest {
 
         assertThatThrownBy(() -> service.getPerformedOnForPatient(REQUEST_ID))
                 .isInstanceOf(ForbiddenOperationException.class);
+        verify(requests, never()).findById(REQUEST_ID);
         verify(audit).record(new UserRef(OTHER_PATIENT, OTHER_PATIENT, Role.PATIENT), "READ", RESOURCE,
                 AuditResult.FAILURE);
     }

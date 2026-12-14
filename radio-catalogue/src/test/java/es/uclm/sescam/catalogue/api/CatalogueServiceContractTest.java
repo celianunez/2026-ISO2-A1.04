@@ -194,8 +194,24 @@ class CatalogueServiceContractTest {
     }
 
     @Test
-    void guidesAreEmptyUntilTheSixthIteration() {
-        assertThat(catalogue.getGuides("RX-THORAX")).isEmpty();
+    void guidesAreReturnedForAKnownTestTypeWithGuides() {
+        catalogue.create("US-ABD", valid("Abdominal ultrasound"));
+
+        assertThat(catalogue.getGuides("US-ABD"))
+                .isNotEmpty()
+                .allSatisfy(guide -> assertThat(guide.testTypeCode()).isEqualTo("US-ABD"));
+    }
+
+    @Test
+    void guidesAreEmptyForAKnownTestTypeWithoutGuides() {
+        catalogue.create("MG-BREAST", valid("Mammography"));
+
+        assertThat(catalogue.getGuides("MG-BREAST")).isEmpty();
+    }
+
+    @Test
+    void guidesAreEmptyForAnUnknownCode() {
+        assertThat(catalogue.getGuides("UNKNOWN")).isEmpty();
     }
 
     @Test

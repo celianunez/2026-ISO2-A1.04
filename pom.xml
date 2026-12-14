@@ -6,7 +6,7 @@
 
     <groupId>es.uclm.sescam</groupId>
     <artifactId>sescam-parent</artifactId>
-    <version>0.6.0</version>
+    <version>0.7.0-beta.1</version>
     <packaging>pom</packaging>
     <name>SESCAM Radiodiagnostics - parent</name>
 
@@ -34,6 +34,9 @@
         <module>radio-image</module>
         <module>radio-execution</module>
         <module>radio-report</module>
+        <!-- Iteration 6 (CFG-06): created by the iteration 6 contracts (#249). -->
+        <module>radio-feedback</module>
+        <module>radio-metrics</module>
         <module>radio-app</module>
     </modules>
 
@@ -56,8 +59,8 @@
 
         <!-- Quality gates per release (sqa-plan.md 5.2.1, D-17). Report-only (0.00) until the
              first gate; each release/* branch raises them to the value of its row in the table. -->
-        <coverage.line.minimum>0.60</coverage.line.minimum>
-        <coverage.branch.minimum>0.45</coverage.branch.minimum>
+        <coverage.line.minimum>0.70</coverage.line.minimum>
+        <coverage.branch.minimum>0.55</coverage.branch.minimum>
     </properties>
 
     <dependencyManagement>
@@ -161,6 +164,16 @@
             <dependency>
                 <groupId>es.uclm.sescam</groupId>
                 <artifactId>radio-report</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-feedback</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>es.uclm.sescam</groupId>
+                <artifactId>radio-metrics</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

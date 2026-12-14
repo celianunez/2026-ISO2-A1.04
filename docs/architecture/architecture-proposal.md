@@ -4,8 +4,8 @@
 |---|---|
 | **Author** | Alejandro Aceña |
 | **Group** | ISO II – 3A1.04 |
-| **Status** | v1.3 – architecture baseline of Alpha 2 (CFG-03 `0.4.0-alpha.2`, #143) plus the contracts of iterations 4 (#167) and 5 (#194, #209) |
-| **Date** | 04/12/2026 |
+| **Status** | v1.6 – architecture baseline of the Beta (CFG-06 `0.7.0-beta.1`, #265): the 19 Maven modules on `develop` with the contracts of iterations 4 (#167), 5 (#194, #209) and 6 (#249, D-69) |
+| **Date** | 14/12/2026 |
 | **Inputs** | `user_stories.xlsx` (26 user stories, 45 use cases), Pablo's feedback on the Maven structure (02/11/2026), the code on `develop` after the iteration 3 contracts (#116) |
 
 ### History
@@ -17,6 +17,9 @@
 | v1.1 | 06/12/2026 | A. Aceña | Iteration 4 contracts (#167): the modules `radio-pacs-adapter`, `radio-image`, `radio-execution` and `radio-report` (17 Maven modules: 15 components, `radio-common` and `radio-app`), their contracts in §4.3, the additions to `IRequestService` and `ISchedulingService` (D-49), the assigned physician (D-47) and their dependencies (D-48) in §5. Also the four fixes of #159: diagram caption, package rule, number of modules in §2 and §7. |
 | v1.2 | 08/12/2026 | A. Aceña | Iteration 5 contracts (#194): the operations added to `IRequestService`, `ISchedulingService`, `IReportService` and `IExecutionService` for CU-07, CU-08, CU-14, CU-15 and CU-03 (§4.4, D-51 to D-58). No module and no dependency changes. |
 | v1.3 | 10/12/2026 | A. Aceña | `IRequestService.findMyRequestsAsPatient()` for CU-03, asked in #209 (§4.4, D-59). |
+| v1.4 | 12/12/2026 | D. Villanueva, A. Aceña | Iteration 6 contracts (#249): the modules `radio-feedback` and `radio-metrics` (19 Maven modules: 17 components, `radio-common` and `radio-app`), their contracts in §4.5 instead of the drafts of §4.2, `IRequestService.getFollowUpCalendar()` and their dependencies in §5 and §7 (D-63 to D-66). The review for the Beta baseline is #265. |
+| v1.5 | 13/12/2026 | A. Aceña | Beta baseline (#265): §3 with the real REST paths and the modules of iterations 4 and 5 implemented, `radio-jobs` with `FollowUpJob`; §4.1 *Used by* of `IRequestService`; §4.2 `IRequestService.cancel` out of scope for `1.0.0` (D-68); §4.5 `getFollowUpCalendar` and `findOwnership` implemented; CU-11 and CU-22 endpoints recorded; §5 checked again against the POMs, and `ArchitectureTest` covers the new modules. |
+| v1.6 | 14/12/2026 | D. Villanueva | Beta candidate (#265), after CU-04 and CU-16 were merged: §3 C10 and C11 implemented with their REST paths; §4.1 and §4.5 the ownership lookup of an appointment and the complete list of the appointments of a patient in `ISchedulingService`, and `IFeedbackService.getMyAppointments()` (D-69, #282); §5 checked again against the POMs. |
 
 ## 1. Purpose
 
@@ -43,7 +46,7 @@ Version 1.0 is the architecture review of Alpha 2 (#143): the proposal now descr
 
 ## 2. Architectural style and technology
 
-- **Style:** a modular monolith. There are 17 planned component modules, deployed together as **one Spring Boot application** (`radio-app`); 15 of them are on `develop` after the iteration 4 contracts (§3).
+- **Style:** a modular monolith. There are 17 component modules, deployed together as **one Spring Boot application** (`radio-app`); all of them are on `develop` after the iteration 6 contracts (§3).
 - **Inside each module:** the packages are `api` (public interfaces, DTO records and `api` exceptions — the only package other modules may import), `web` (REST controllers), `domain`, `application` and `infrastructure` (D-20, P-10). The shared kernel `radio-common` (`Role`, `UserRef`, `CurrentUser`, `DomainException` and its subclasses) may be used by every module (P-09).
 - **Module communication:** modules communicate only through the other module's `api` interfaces. A module never uses another module's classes or tables directly (D-03, D-06; checked by `ArchitectureTest`, D-14).
 - **External systems:** each one (SSO, HCE/admission, PACS) has its own adapter module with a **simulator**, as HU-20, HU-21 and HU-24 require. In CFG-03 only the simulators exist, and they are registered in every profile (D-08).
@@ -51,7 +54,7 @@ Version 1.0 is the architecture review of Alpha 2 (#143): the proposal now descr
 
 ## 3. Components (= Maven modules)
 
-The parent POM has **17 Maven modules** after the iteration 4 contracts (#167): the 15 components marked ✅ below, `radio-common` and `radio-app` (CFG-03 had 13: 11 components). The four modules of iteration 4 start as a contract and a skeleton. *On `develop`*: ✅ the module exists in CFG-03; ⏳ planned (draft interface in §4.2). The REST paths are the ones of the controllers on `develop`; a planned path is in italics.
+The parent POM has **19 Maven modules** after the iteration 6 contracts (#249): the 17 components below, `radio-common` and `radio-app` (CFG-03 had 13: 11 components; the iteration 4 contracts, #167, made them 17). The modules of iterations 4 and 6 start as a contract and a skeleton. *On `develop`*: ✅ the module exists in CFG-03; ✅ contract: its contract and skeleton exist, the code comes with its use cases. The REST paths are the ones of the controllers on `develop`; a planned path is in italics.
 
 | ID | Maven module | Component | Responsibility | Provides | REST api | User stories | On `develop` |
 |----|--------------|-----------|----------------|----------|----------|--------------|:---:|
@@ -59,19 +62,19 @@ The parent POM has **17 Maven modules** after the iteration 4 contracts (#167): 
 | C2 | `radio-configuration` | Configuration | Room schedules, appointment policies, priority levels, reminder lead time. Changes apply only from their validity date. | `IConfigurationService` | `/api/config` | HU-17 | ✅ |
 | C3 | `radio-catalogue` | Test Catalogue & Guides | Test types and their attributes (modality, room/equipment, duration, preparation, contrast/consent, restrictions, follow-up suitability). Clinical guides. Logical deactivation. | `ICatalogueService` | `/api/catalogue/test-types` | HU-23, HU-05 | ✅ |
 | C4 | `radio-patient` | Patients | Register, update and deactivate patients (logical deactivation, no duplicates). Gets data from HCE/admission. | `IPatientService` | `/api/patients` | HU-12, HU-21 | ✅ |
-| C5 | `radio-request` | Diagnostic Requests | Prescribing tests, follow-up series, priority changes, filters, follow-up calendar. **Owns the request status.** | `IRequestService` | `/api/requests` | HU-06, HU-07, HU-08, HU-05, HU-15 | ✅ |
-| C6 | `radio-scheduling` | Scheduling | Agenda and free slots, booking without overlaps, confirm/cancel/reschedule, change requests, daily worklists, waiting list, proposing freed slots. | `ISchedulingService` | `/api/appointments` (CU-13, CU-01, CU-26) | HU-01, HU-13, HU-26, HU-14, HU-15, HU-08 | ✅ |
-| C7 | `radio-execution` | Exam Execution | Records how the exam was performed (actual time, room/equipment, notes) and its incidents. | `IExecutionService` | *`/api/executions`* (CU-10) | HU-10 | ✅ contract |
-| C8 | `radio-report` | Diagnostic Reports | Draft, edit, review and sign reports. Signed reports are versioned and never overwritten. Patient's test history. | `IReportService` | *`/api/reports`* (CU-09) | HU-09, HU-03 | ✅ contract |
-| C9 | `radio-image` | Image Access | Opens the DICOM web viewer from the report, applies the image access policy, shows a clear message if the PACS is down. | `IImageService` | *`/api/images`* (CU-25) | HU-25, HU-24 | ✅ contract |
-| C10 | `radio-feedback` | Incidents & Surveys | Patient incidents, and a satisfaction survey only once per completed test. | `IFeedbackService` | *`/api/feedback`* | HU-04 | ⏳ |
-| C11 | `radio-metrics` | Metrics & Statistics | One metrics engine for physician metrics, operational reports and global statistics. Filters by period and export. | `IMetricsService` | *`/api/metrics`* | HU-11, HU-16, HU-22 | ⏳ |
+| C5 | `radio-request` | Diagnostic Requests | Prescribing tests, follow-up series, priority changes, filters, follow-up calendar. **Owns the request status.** | `IRequestService` | `/api/requests`, `/api/requests/series` (CU-07), `/api/requests/follow-up/calendar` (CU-05) | HU-06, HU-07, HU-08, HU-05, HU-15 | ✅ |
+| C6 | `radio-scheduling` | Scheduling | Agenda and free slots, booking without overlaps, confirm/cancel/reschedule, change requests, daily worklists, waiting list, proposing freed slots. | `ISchedulingService` | `/api/appointments` (CU-13, CU-01, CU-26), `/api/appointments/admissions` (CU-15), `/api/appointments/physician` (CU-08), `/api/worklists` (CU-14) | HU-01, HU-13, HU-26, HU-14, HU-15, HU-08 | ✅ |
+| C7 | `radio-execution` | Exam Execution | Records how the exam was performed (actual time, room/equipment, notes) and its incidents. | `IExecutionService` | `/api/executions` (CU-10) | HU-10 | ✅ |
+| C8 | `radio-report` | Diagnostic Reports | Draft, edit, review and sign reports. Signed reports are versioned and never overwritten. Patient's test history. | `IReportService` | `/api/reports` (CU-09), `/api/reports/patient/history` (CU-03) | HU-09, HU-03 | ✅ |
+| C9 | `radio-image` | Image Access | Opens the DICOM web viewer from the report, applies the image access policy, shows a clear message if the PACS is down. | `IImageService` | `/api/images` (CU-25) | HU-25, HU-24 | ✅ |
+| C10 | `radio-feedback` | Incidents & Surveys | Patient incidents, and a satisfaction survey only once per completed test. | `IFeedbackService` | `/api/feedback/incidents`, `/api/feedback/tests-awaiting-survey`, `/api/feedback/appointments`, `/api/feedback/surveys/{requestId}` (CU-04) | HU-04 | ✅ |
+| C11 | `radio-metrics` | Metrics & Statistics | One metrics engine for physician metrics (CU-11), operational reports with CSV (CU-16) and global statistics with CSV (CU-22). | `IMetricsService` | `/api/metrics/physician`, `/api/metrics/operational`, `/api/metrics/operational/export`, `/api/metrics/global`, `/api/metrics/global/export` | HU-11, HU-16, HU-22 | ✅ |
 | C12 | `radio-notification` | Notifications | Notifications, reminders, preparation instructions, patient inbox. Contains the email/push channel (a stub at first). | `INotificationService` | `/api/notifications` (patient inbox, CU-02) | HU-02 | ✅ |
 | C13 | `radio-audit` | Audit | Records user, date, action and resource for every access to clinical data, and lets the administrator query it. Records cannot be edited or deleted. | `IAuditService` | `/api/audit` | HU-19 | ✅ |
-| C14 | `radio-jobs` | Job Scheduler | The "timer" actor: sends due reminders (`ReminderJob`, CU-02) and, later, generates follow-up requests. | – | – | HU-02, HU-07 | ✅ |
+| C14 | `radio-jobs` | Job Scheduler | The "timer" actor: sends due reminders (`ReminderJob`, CU-02) and generates the due follow-up requests (`FollowUpJob`, CU-07, #243). | – | – | HU-02, HU-07 | ✅ |
 | C15 | `radio-sso-adapter` | SSO Adapter | Connection to the corporate SSO, plus a simulator. | `ISsoGateway` | – | HU-20 | ✅ simulator |
 | C16 | `radio-hce-adapter` | HCE / Admission Adapter | FHIR/HL7 connection to HCE and admission, plus a simulator. | `IHceGateway` | `/api/hce` (status page of CU-21) | HU-21 | ✅ simulator |
-| C17 | `radio-pacs-adapter` | RIS/PACS Adapter | DICOM query and retrieve, plus a simulator. Images are never copied. | `IPacsGateway` | *status page* (CU-24) | HU-24 | ✅ contract |
+| C17 | `radio-pacs-adapter` | RIS/PACS Adapter | DICOM query and retrieve, plus a simulator. Images are never copied. | `IPacsGateway` | `/api/pacs` (status page of CU-24) | HU-24 | ✅ simulator |
 | – | `radio-common` | *(shared kernel, not a component)* | `Role`, `UserRef`, `CurrentUser`, `DomainException`, `NotFoundException`, `ForbiddenOperationException` (P-09). Every module may use it. | – | – | – | ✅ |
 | – | `radio-app` | *(not a component)* | `@SpringBootApplication`, `ApiExceptionHandler`, `application.yml` with the `dev`, `test` and `demo` profiles, `ArchitectureTest`, static web pages of the UI. Depends on every module and builds the executable jar. | – | – | – | ✅ |
 
@@ -90,8 +93,8 @@ These are the interfaces on `develop` for Alpha 2. From CFG-03 on, changing one 
 | `IConfigurationService` | C2 configuration | C5, C6, C12 | `getRoomSchedule(room, date)`, `getAppointmentPolicy()`, `getPriorityLevels()`, `getReminderLeadTime()`, `updateRoomSchedule(room, schedule, validFrom)`, `updateAppointmentPolicy(policy, validFrom)`, `updatePriorityLevels(levels, validFrom)`, `updateReminderLeadTime(leadTime, validFrom)` | `AppointmentPolicyDto`, `OpeningHoursDto`, `PriorityLevelDto`, `InvalidParameterException` |
 | `ICatalogueService` | C3 catalogue | C5, C6, C12 | `findTestType(code)`, `listActiveTestTypes()`, `isRequestable(code)`, `getGuides(testTypeCode)`, `create(code, data)`, `update(code, data)`, `deactivate(code)` | `TestTypeDto`, `TestTypeData`, `Modality`, `ClinicalGuideDto`, `DuplicateTestTypeException`, `InvalidTestTypeException` |
 | `IPatientService` | C4 patient | C5, C6 | `lookUp(identifier)`, `register(identifier, data)`, `update(identifier, data)`, `deactivate(identifier)`, `findById(identifier)`, `search(criteria)` | `PatientDto`, `PatientDataDto`, `PatientLookupDto`, `LookupOutcome`, `PatientSearchCriteria`, `Sex`, `DuplicatePatientException`, `InvalidPatientException` |
-| `IRequestService` | C5 request | C6; later *C14* (follow-up requests) | `create(request)`, `find(filters)`, `getPendingForScheduling()`, `findById(requestId)`, `markScheduled(requestId)`, `markUnscheduled(requestId)`. `markPerformed` and `markReported` arrive with the contracts of iteration 4 (D-26) | `NewRequestDto`, `RequestDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException`, `IllegalStatusTransitionException` |
-| `ISchedulingService` | C6 scheduling | UI (`/api/appointments`), through the services of CU-13, CU-01 and CU-26 that the shared facade implementing it delegates to (*#156*, CU-13); later C7, C10 | `findFreeSlots(testTypeCode, from, to)`, `book(requestId, roomCode, startsAt)`, `getPatientAppointments(patientId)`, `confirm(appointmentId)`, `cancel(appointmentId, reason)`, `requestChange(appointmentId, reason)`, `reschedule(appointmentId, roomCode, startsAt)`, `getPendingChangeRequests()`, `acceptChange(changeRequestId, roomCode, startsAt)`, `rejectChange(changeRequestId, answer)`. Worklists (CU-14) and the waiting list (CU-15) come in iteration 5 | `SlotDto`, `AppointmentDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException` |
+| `IRequestService` | C5 request | C6, C7, C8, C9, C10, C14 | `create(request)`, `find(filters)`, `getPendingForScheduling()`, `findById(requestId)`, `findOwnership(requestId)` (added in D-67, §4.5), `markScheduled(requestId)`, `markUnscheduled(requestId)`. `markPerformed` and `markReported` arrive with the contracts of iteration 4 (D-26) | `NewRequestDto`, `RequestDto`, `RequestOwnershipDto`, `RequestFilter`, `RequestStatus`, `InvalidRequestException`, `IllegalStatusTransitionException` |
+| `ISchedulingService` | C6 scheduling | UI (`/api/appointments`), through the services of CU-13, CU-01 and CU-26 that the shared facade implementing it delegates to (*#156*, CU-13); C7, C10 | `findFreeSlots(testTypeCode, from, to)`, `book(requestId, roomCode, startsAt)`, `getPatientAppointments(patientId)`, `getPatientAppointmentsInAnyStatus(patientId)` and `findAppointmentOwnership(appointmentId)` (added in D-69, §4.5), `confirm(appointmentId)`, `cancel(appointmentId, reason)`, `requestChange(appointmentId, reason)`, `reschedule(appointmentId, roomCode, startsAt)`, `getPendingChangeRequests()`, `acceptChange(changeRequestId, roomCode, startsAt)`, `rejectChange(changeRequestId, answer)`. Worklists (CU-14) and the waiting list (CU-15) come in iteration 5 | `SlotDto`, `AppointmentDto`, `AppointmentOwnershipDto`, `AppointmentStatus`, `ChangeRequestDto`, `ChangeRequestStatus`, `InvalidSlotSearchException`, `BookingRejectedException`, `AppointmentChangeRejectedException` |
 | `INotificationService` | C12 notification | C6, C14 | `notify(patientId, type, text)`, `scheduleReminder(appointmentId, patientId, testTypeCode, startsAt)`, `cancelReminder(appointmentId)`, `sendDueReminders()`, `getInbox(patientId)` (the first three join the transaction of the caller, D-43) | `NotificationDto`, `NotificationType` |
 | `IAuditService` | C13 audit | C1, C2, C3, C4, C5, C6 (D-42), C12 (D-46) | `record(user, action, resource)`, `record(user, action, resource, result)`, `recordInCurrentTransaction(user, action, resource)` (D-45), `query(filters)`; constants `MAX_RESOURCE_LENGTH` (D-37) and `ANONYMOUS_USER_ID`. There is no update or delete (D-10) | `AuditEntryDto`, `AuditQuery`, `AuditResult`, `InvalidAuditQueryException` |
 | `ISsoGateway` | C15 sso-adapter | C1 | `authenticate(token)`, `getCorporateIdentity(token)` | `CorporateIdentityDto`, `InvalidSsoTokenException`, `SsoUnavailableException` |
@@ -99,14 +102,9 @@ These are the interfaces on `develop` for Alpha 2. From CFG-03 on, changing one 
 
 `radio-common` (`Role`, `UserRef`, `CurrentUser` and the domain exceptions) is used by every module and is frozen with the same rule.
 
-### 4.2 Planned interfaces (draft, not frozen)
+### 4.2 Planned interfaces
 
-| Interface | Module | Will be used by | Main operations (draft) |
-|-----------|--------|-----------------|-------------------------|
-| `IFeedbackService` | C10 feedback | UI (REST) | `submitIncident(...)`, `getMyIncidents(patient)`, `submitSurvey(requestId, answers)` |
-| `IMetricsService` | C11 metrics | UI (REST) | `physicianMetrics(physician, period)`, `operationalReport(filters)`, `globalStatistics(filters)`, `export(report, format)` |
-
-The operations of `IRequestService` that are not in 4.1, 4.3 or 4.4 (`cancel`, `getFollowUpCalendar`) are still planned; they are added by the contracts of the iteration that needs them (D-26).
+None since the iteration 6 contracts (#249): the drafts of `IFeedbackService` and `IMetricsService` are now the contracts of §4.5, and `IRequestService.getFollowUpCalendar()` is in §4.5 too. The only planned operation left, `IRequestService.cancel`, is **out of scope for `1.0.0`** (D-68, review for the Beta baseline #265): no use case of iterations 6 and 7 needs it and no code sets a request to `CANCELLED`; the value stays in the frozen `RequestStatus` and the cancellations of the use cases are of appointments (CU-01, CU-26), which send the request back to the pending list (`markUnscheduled`). No operation is planned any more.
 
 ### 4.3 Contracts of iteration 4 (CFG-04, #167)
 
@@ -134,6 +132,20 @@ Operations added by the iteration 5 contracts, with no new module, no new depend
 | `IExecutionService` | C8 (CU-03) | `getPerformedOnForPatient(requestId)` (the day only, patient of the session, implemented, D-58) | – |
 | `IRequestService` | C8 (CU-03) | `findMyRequestsAsPatient()` (patient of the session, whoever prescribed, implemented, D-59) | – |
 
+### 4.5 Contracts of iteration 6 (CFG-06, #249)
+
+Added by the iteration 6 contracts; the full contract is the Javadoc of each interface. The two new modules start as a contract and a skeleton, and the operations added to a frozen interface are default methods until their use case implements them (D-57).
+
+| Interface | Module | Used by | Operations | New `api` types |
+|-----------|--------|---------|------------|-----------------|
+| `IFeedbackService` | C10 feedback | UI (CU-04) | `submitIncident(incident)`, `getMyIncidents()`, `getTestsAwaitingSurvey()`, `getMyAppointments()` (added in D-69), `submitSurvey(requestId, answers)`; patient of the session, one survey per completed test (D-64). The appointment of an incident is any appointment of the patient, in any status, checked with `ISchedulingService.findAppointmentOwnership` (D-69); implemented by CU-04-S (#282) | `NewIncidentDto`, `IncidentDto`, `IncidentStatus`, `SurveyAnswersDto`, `SurveyDto`, `InvalidFeedbackException`, `SurveyAlreadyAnsweredException` |
+| `IMetricsService` | C11 metrics | UI (CU-11, CU-16, CU-22) | `physicianMetrics(period)`, `operationalReport(filter)`, `globalStatistics(period)`, `exportOperationalReport(filter, format)`, `exportGlobalStatistics(period, format)`; read-only queries, CSV export (D-63), active users from the audit (D-66). All five operations are implemented: `physicianMetrics` (#276), the two global statistics operations (#278) and the operational report with its export (#284) | `MetricsPeriod`, `OperationalReportFilter`, `PhysicianMetricsDto`, `WaitByPriorityDto`, `ResourceUseDto`, `FollowUpComplianceDto`, `OperationalReportDto`, `RoomOccupancyDto`, `GlobalStatisticsDto`, `CountByTestTypeDto`, `CountByRoleDto`, `ExportFormat`, `ExportedFile`, `InvalidMetricsFilterException` |
+| `IRequestService` | C5 request | UI (CU-05) | `getFollowUpCalendar()` (active series of the patient of the session, D-65; implemented by CU-05-S, #274); the guides are `ICatalogueService.getGuides` as it is | `FollowUpCalendarEntryDto` |
+| `IRequestService` | C5 request | C7 execution, C8 report, C9 image | `findOwnership(requestId)` (D-67, #271) returns the request id, patient, prescribing physician and status without an audit entry. The caller audits its access decision and calls `findById` only after authorizing access if it needs the clinical request. Image, report and execution use the lookup (#271, #273 and #272). | `RequestOwnershipDto` |
+| `ISchedulingService` | C6 scheduling | C10 feedback | `findAppointmentOwnership(appointmentId)` (D-69, #282) returns the appointment id, patient and status, without the test type, room or slot and without an audit entry; the caller audits its access decision and reads the appointment only once the access is allowed (as D-67). `getPatientAppointmentsInAnyStatus(patientId)` (D-69) returns every appointment of the patient of the session, past, future and cancelled, newest first, each audited as a `READ`; the agenda `getPatientAppointments` keeps only the future appointments that are not cancelled (CU-01). Both are implemented in `SchedulingFacade`, not default methods. | `AppointmentOwnershipDto` |
+
+The draft `export(report, format)` became two typed operations, one per report, so that each checks its own role.
+
 ## 5. Dependencies between modules
 
 This table is the list of `<dependency>` entries between our modules in each `pom.xml` on `develop` (compile scope; every module also depends on `radio-common`, which is left out). A module depends on another one because it uses that module's interface. The rows of the planned modules (⏳) are the dependencies they are allowed to have.
@@ -150,8 +162,8 @@ This table is the list of `<dependency>` entries between our modules in each `po
 | C7 `radio-execution` | scheduling (D-49), request, audit (D-48) | `ISchedulingService`, `IRequestService`, `IAuditService` | ✅ |
 | C8 `radio-report` | request, execution, image, notification, audit | `IRequestService`, `IExecutionService`, `IImageService`, `INotificationService`, `IAuditService` | ✅ |
 | C9 `radio-image` | pacs-adapter, request (D-48), audit | `IPacsGateway`, `IRequestService`, `IAuditService` | ✅ |
-| C10 `radio-feedback` | scheduling | `ISchedulingService` | ⏳ |
-| C11 `radio-metrics` | – | read-only queries (decision D-06) | ⏳ |
+| C10 `radio-feedback` | scheduling, request, audit (D-64) | `ISchedulingService`, `IRequestService`, `IAuditService` | ✅ |
+| C11 `radio-metrics` | audit (D-63) | `IAuditService`; read-only queries on the tables of the other modules (D-06) | ✅ |
 | C12 `radio-notification` | configuration, catalogue, audit (D-46) | `IConfigurationService`, `ICatalogueService`, `IAuditService` | ✅ |
 | C13 `radio-audit` | – | – | ✅ |
 | C14 `radio-jobs` | notification, request | `INotificationService`, `IRequestService` | ✅ |
@@ -159,15 +171,15 @@ This table is the list of `<dependency>` entries between our modules in each `po
 | C17 `radio-pacs-adapter` | – | – | ✅ |
 | `radio-app` | every module | – | ✅ |
 
-The dependencies of the POMs on `develop` are exactly the ones of this table: none is missing and there is no other one (checked for #143 on 04/12/2026, with the iteration 3 PRs merged by then: #146, #147, #148, #151, #145 and #152). The only one that was not in v0.3, `radio-notification` → `radio-audit` (#146, the reads of the inbox are audited, D-10), is recorded as D-46; `radio-notification` stays at level 2. The four modules of iteration 4 declare the dependencies of their rows (#167); the two that were not in v1.0, `radio-execution` → `radio-audit` and `radio-image` → `radio-request`, are recorded as D-48.
+The dependencies of the POMs on `develop` are exactly the ones of this table: none is missing and there is no other one (checked for #143 on 04/12/2026, with the iteration 3 PRs merged by then: #146, #147, #148, #151, #145 and #152). The only one that was not in v0.3, `radio-notification` → `radio-audit` (#146, the reads of the inbox are audited, D-10), is recorded as D-46; `radio-notification` stays at level 2. The four modules of iteration 4 declare the dependencies of their rows (#167); the two that were not in v1.0, `radio-execution` → `radio-audit` and `radio-image` → `radio-request`, are recorded as D-48. The two modules of iteration 6 declare the dependencies of their rows (#249); `radio-feedback` → `radio-request` and `radio-audit` and `radio-metrics` → `radio-audit` were not in v1.0 and are recorded as D-64 and D-63. **Checked again for the Beta baseline (#265)** on 13/12/2026 against the 19 module POMs at develop commit `bfc43aa3c29001c77cae13b396a2afca05a1fc70` (includes CU-05, CU-11 and CU-22): the table matches one to one, and `ArchitectureTest` groups the modules by package (`es.uclm.sescam.(*)`), so it already covers `radio-feedback` and `radio-metrics` with no change. The POMs and this test are unchanged at develop commit `3796f8296448f4f9157b69d33abb1d20de3d93bf`, which also includes CU-11-C and the merged execution ownership follow-up, and still unchanged at develop commit `20faeb5984136e5a60795feb3fbc4c3abfb1cf52`, which includes CU-04 (#282, #283) and CU-16 (#281, #284, #285): D-69 adds operations to existing interfaces but no dependency (`radio-feedback` → `radio-scheduling` is already D-64).
 
 **There are no cycles.** Ordering the modules by levels shows it: each module only depends on modules of lower levels. This is also a valid build order.
 
 | Level | Modules |
 |:-----:|---------|
 | – | common (shared kernel, used by every level) |
-| 0 | audit, metrics, sso-adapter, hce-adapter, pacs-adapter |
-| 1 | auth, catalogue, configuration, patient |
+| 0 | audit, sso-adapter, hce-adapter, pacs-adapter |
+| 1 | auth, catalogue, configuration, patient, metrics |
 | 2 | request, notification |
 | 3 | scheduling, jobs, image (it uses `IRequestService`, D-48) |
 | 4 | execution, feedback |
@@ -219,7 +231,7 @@ The dependencies of the POMs on `develop` are exactly the ones of this table: no
 flowchart TB
     UI["Web UI - browser<br/>one view per role"]
 
-    subgraph APP["radio-app - one Spring Boot application with 17 planned component modules, 15 on develop"]
+    subgraph APP["radio-app - one Spring Boot application with 17 component modules"]
         subgraph BUS["Business modules"]
             AUTH["C1 radio-auth<br/>IAuthenticationService<br/>IAuthorizationService"]
             CONF["C2 radio-configuration<br/>IConfigurationService"]
@@ -270,6 +282,8 @@ flowchart TB
     REP -.->|IImageService| IMG
     REP -.->|INotificationService| NOT
     FBK -.->|ISchedulingService| SCH
+    FBK -.->|IRequestService| REQ
+    MET -.->|"read-only SQL (D-06)"| DB
     NOT -.->|IConfigurationService| CONF
     NOT -.->|ICatalogueService| CAT
     NOT -.->|IAuditService| AUD
@@ -288,11 +302,11 @@ flowchart TB
     NOT -->|"SMTP / push - stub"| MAIL
 ```
 
-*Dashed arrow = Maven dependency: the module uses the interface named on the arrow. Solid arrow = communication protocol. `IAuditService` is used by C1, C2, C3, C4, C5, C6 (D-42), C7 (D-48), C8, C9 and C12 (D-46); the diagram shows it as one arrow from the business modules and one from C12. C10 and C11 are planned (§3); the adapters only have their simulators (D-08). Every module also uses `radio-common`, which is not drawn.*
+*Dashed arrow = Maven dependency: the module uses the interface named on the arrow. Solid arrow = communication protocol. `IAuditService` is used by C1, C2, C3, C4, C5, C6 (D-42), C7 (D-48), C8, C9, C10 (D-64), C11 (D-63) and C12 (D-46); the diagram shows it as one arrow from the business modules and one from C12. C11 reads the tables of the other modules with read-only queries (D-06, D-63), drawn as its arrow to the database; the adapters only have their simulators (D-08). Every module also uses `radio-common`, which is not drawn.*
 
 ## 8. Maven project structure
 
-The structure matches the parent `pom.xml` (`sescam-parent`). The modules after the iteration 4 contracts, in the order of the parent POM:
+The structure matches the parent `pom.xml` (`sescam-parent`). The modules after the iteration 6 contracts, in the order of the parent POM:
 
 ```
 sescam-parent (parent pom)
@@ -312,10 +326,10 @@ sescam-parent (parent pom)
 ├── radio-image
 ├── radio-execution
 ├── radio-report
+├── radio-feedback      (iteration 6, #249)
+├── radio-metrics
 └── radio-app             (Spring Boot application, not a component)
 ```
-
-Planned: `radio-feedback` and `radio-metrics`.
 
 Each module has the same packages inside (D-20, P-10), `<m>` = module name without `radio-` and without hyphens (`hce-adapter` → `hceadapter`, `pacs-adapter` → `pacsadapter`), because a hyphen is not valid in a Java package:
 

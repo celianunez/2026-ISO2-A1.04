@@ -2,6 +2,7 @@ package es.uclm.sescam.request;
 
 import es.uclm.sescam.request.application.FollowUpService;
 import es.uclm.sescam.request.application.RequestService;
+import es.uclm.sescam.request.web.FollowUpCalendarController;
 import es.uclm.sescam.request.web.FollowUpSeriesController;
 import es.uclm.sescam.request.web.RequestController;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -29,7 +30,7 @@ import java.time.Instant;
 @EntityScan(basePackages = {"es.uclm.sescam.request.domain", "es.uclm.sescam.audit.domain"})
 @EnableJpaRepositories(basePackages = {"es.uclm.sescam.request.infrastructure", "es.uclm.sescam.audit.infrastructure"})
 @ComponentScan(basePackages = "es.uclm.sescam.audit")
-@Import({RequestService.class, FollowUpService.class, RequestController.class, FollowUpSeriesController.class})
+@Import({RequestService.class, FollowUpService.class, RequestController.class, FollowUpSeriesController.class, FollowUpCalendarController.class})
 class RequestTestApplication {
 
     static final Instant NOW = Instant.parse("2026-12-02T09:00:00Z");
