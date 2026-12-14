@@ -64,15 +64,17 @@ export function parameterValue(group, fields) {
         }
         return levels;
     }
-    if (!DURATION.test(fields) || !/[1-9]/.test(fields)) {
-        throw new Error('Enter a positive duration such as PT24H (24 hours) or PT30M (30 minutes).');
+    const duration = /^\d+$/.test(fields) ? 'PT' + fields + 'H' : fields;
+    if (!DURATION.test(duration) || !/[1-9]/.test(duration)) {
+        throw new Error('Enter a positive duration in whole hours (48) or ISO 8601 format (PT48H or PT30M).');
     }
-    return fields;
+    return duration;
 }
 
 export async function startConfigurationPage(document, request, requireUser, today = todayInMadrid()) {
     const get = name => document.getElementById('cu-17-' + name);
     const status = get('status');
+    const saveError = get('save-error');
     const lookup = get('lookup');
     const editor = get('editor');
     const group = get('group');
@@ -86,6 +88,7 @@ export async function startConfigurationPage(document, request, requireUser, tod
     let busy = false;
 
     function show(message, error = false) {
+        saveError.textContent = '';
         status.setAttribute('role', error ? 'alert' : 'status');
         status.textContent = message;
     }
@@ -159,7 +162,9 @@ export async function startConfigurationPage(document, request, requireUser, tod
             };
             readFields = () => rows.filter(({ row }) => row.parentNode === fields).map(({ read }) => read());
         } else {
-            const duration = input(fields, 'Duration (e.g. PT24H)', value.value);
+            const duration = input(fields, 'Whole hours (48) or ISO 8601 duration (PT48H or PT30M)', value.value);
+            duration.setAttribute('aria-describedby', 'cu-17-save-error');
+            duration.addEventListener('input', () => { saveError.textContent = ''; });
             readFields = () => duration.value.trim();
         }
         const labels = {
@@ -224,6 +229,7 @@ export async function startConfigurationPage(document, request, requireUser, tod
             return;
         }
         try {
+            show('');
             const value = parameterValue(selection.group, readFields());
             const date = validFrom.value;
             setBusy(true);
@@ -231,7 +237,11 @@ export async function startConfigurationPage(document, request, requireUser, tod
             reset();
             show('Parameter saved. Effective from ' + date + '.');
         } catch (error) {
-            show(error.message, true);
+            if (selection.group === REMINDER && (error.status === undefined || error.status === 400)) {
+                saveError.textContent = error.message;
+            } else {
+                show(error.message, true);
+            }
         } finally {
             setBusy(false);
         }

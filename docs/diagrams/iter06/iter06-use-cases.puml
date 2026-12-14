@@ -1,0 +1,62 @@
+@startuml iter06-use-cases
+title Iteration 6  |  Patient feedback, guides and reporting
+left to right direction
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 15
+skinparam defaultFontColor #18334B
+skinparam ArrowColor #51687B
+skinparam ArrowThickness 1.2
+skinparam actorBorderColor #244961
+skinparam actorBackgroundColor #EAF3FA
+skinparam packageStyle rectangle
+skinparam packageFontSize 18
+skinparam packageBorderColor #AAC0D0
+skinparam usecaseBorderColor #467996
+skinparam nodesep 23
+skinparam ranksep 48
+skinparam titleFontSize 22
+actor "Patient" as PatientRole
+actor "Physician" as PhysicianRole
+actor "Admissions staff" as AdmissionsRole
+actor "Administrator" as AdministratorRole
+actor "Server\n<<system>>" as ServerRole
+actor "Client\n<<system>>" as ClientRole
+package "Client" as ClientPackage #F9FBFD {
+  usecase "<b>CU-05-C</b>\nView clinical guides and\nfollow-up calendar" as CU05C #E7F2FF
+  usecase "<b>CU-04-C</b>\nReport incidents and\nanswer surveys" as CU04C #E7F2FF
+  usecase "<b>CU-11-C</b>\nView metrics for my\nrequests" as CU11C #E7F2FF
+  usecase "<b>CU-16-C</b>\nGenerate and export\noperational reports" as CU16C #E7F2FF
+  usecase "<b>CU-22-C</b>\nView and export global\nstatistics" as CU22C #E7F2FF
+}
+package "Server" as ServerPackage #F9FBFD {
+  usecase "<b>CU-05-S</b>\nRetrieve guides and\npersonal follow-ups" as CU05S #E2F6F1
+  usecase "<b>CU-04-S</b>\nStore incidents and\nvalidate survey answers" as CU04S #E2F6F1
+  usecase "<b>CU-11-S</b>\nCalculate metrics for the\nsigned-in physician" as CU11S #E2F6F1
+  usecase "<b>CU-16-S</b>\nCalculate occupancy, waits\nand cancellations" as CU16S #E2F6F1
+  usecase "<b>CU-22-S</b>\nAggregate activity and\nsystem usage" as CU22S #E2F6F1
+}
+PatientRole --> CU05C
+CU05C --> ServerRole
+ClientRole --> CU05S
+PatientRole --> CU04C
+CU04C --> ServerRole
+ClientRole --> CU04S
+PhysicianRole --> CU11C
+CU11C --> ServerRole
+ClientRole --> CU11S
+AdmissionsRole --> CU16C
+CU16C --> ServerRole
+ClientRole --> CU16S
+AdministratorRole --> CU22C
+CU22C --> ServerRole
+ClientRole --> CU22S
+CU05C -[hidden]---> CU05S
+CU04C -[hidden]---> CU04S
+CU11C -[hidden]---> CU11S
+CU16C -[hidden]---> CU16S
+CU22C -[hidden]---> CU22S
+ServerRole -[hidden]right-> ClientRole
+caption CFG-06   /   Matching numbers identify the client and server parts of each use case.
+@enduml

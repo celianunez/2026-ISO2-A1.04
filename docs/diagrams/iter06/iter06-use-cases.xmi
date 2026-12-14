@@ -1,0 +1,83 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<xmi:XMI xmlns:uml="http://schema.omg.org/spec/UML/2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmi:version="2.1">
+  <uml:Model xmi:id="model_iter06" name="SESCAM Radiodiagnostics - Iteration 6">
+    <packagedElement xmi:type="uml:Actor" xmi:id="actor_Patient" name="Patient" />
+    <packagedElement xmi:type="uml:Actor" xmi:id="actor_Physician" name="Physician" />
+    <packagedElement xmi:type="uml:Actor" xmi:id="actor_Admissions" name="Admissions staff" />
+    <packagedElement xmi:type="uml:Actor" xmi:id="actor_Administrator" name="Administrator" />
+    <packagedElement xmi:type="uml:Actor" xmi:id="actor_Server" name="Server" />
+    <packagedElement xmi:type="uml:Actor" xmi:id="actor_Client" name="Client" />
+    <packagedElement xmi:type="uml:Component" xmi:id="sys_Client" name="Client" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU05C" subject="sys_Client" name="CU-05-C View clinical guides and follow-up calendar" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU04C" subject="sys_Client" name="CU-04-C Report incidents and answer surveys" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU11C" subject="sys_Client" name="CU-11-C View metrics for my requests" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU16C" subject="sys_Client" name="CU-16-C Generate and export operational reports" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU22C" subject="sys_Client" name="CU-22-C View and export global statistics" />
+    <packagedElement xmi:type="uml:Component" xmi:id="sys_Server" name="Server" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU05S" subject="sys_Server" name="CU-05-S Retrieve guides and personal follow-ups" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU04S" subject="sys_Server" name="CU-04-S Store incidents and validate survey answers" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU11S" subject="sys_Server" name="CU-11-S Calculate metrics for the signed-in physician" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU16S" subject="sys_Server" name="CU-16-S Calculate occupancy, waits and cancellations" />
+    <packagedElement xmi:type="uml:UseCase" xmi:id="CU22S" subject="sys_Server" name="CU-22-S Aggregate activity and system usage" />
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Patient_CU05C" memberEnd="assoc_actor_Patient_CU05C_a assoc_actor_Patient_CU05C_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Patient_CU05C_a" type="actor_Patient" association="assoc_actor_Patient_CU05C" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Patient_CU05C_b" type="CU05C" association="assoc_actor_Patient_CU05C" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_CU05C_actor_Server" memberEnd="assoc_CU05C_actor_Server_a assoc_CU05C_actor_Server_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU05C_actor_Server_a" type="CU05C" association="assoc_CU05C_actor_Server" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU05C_actor_Server_b" type="actor_Server" association="assoc_CU05C_actor_Server" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Client_CU05S" memberEnd="assoc_actor_Client_CU05S_a assoc_actor_Client_CU05S_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU05S_a" type="actor_Client" association="assoc_actor_Client_CU05S" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU05S_b" type="CU05S" association="assoc_actor_Client_CU05S" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Patient_CU04C" memberEnd="assoc_actor_Patient_CU04C_a assoc_actor_Patient_CU04C_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Patient_CU04C_a" type="actor_Patient" association="assoc_actor_Patient_CU04C" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Patient_CU04C_b" type="CU04C" association="assoc_actor_Patient_CU04C" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_CU04C_actor_Server" memberEnd="assoc_CU04C_actor_Server_a assoc_CU04C_actor_Server_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU04C_actor_Server_a" type="CU04C" association="assoc_CU04C_actor_Server" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU04C_actor_Server_b" type="actor_Server" association="assoc_CU04C_actor_Server" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Client_CU04S" memberEnd="assoc_actor_Client_CU04S_a assoc_actor_Client_CU04S_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU04S_a" type="actor_Client" association="assoc_actor_Client_CU04S" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU04S_b" type="CU04S" association="assoc_actor_Client_CU04S" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Physician_CU11C" memberEnd="assoc_actor_Physician_CU11C_a assoc_actor_Physician_CU11C_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Physician_CU11C_a" type="actor_Physician" association="assoc_actor_Physician_CU11C" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Physician_CU11C_b" type="CU11C" association="assoc_actor_Physician_CU11C" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_CU11C_actor_Server" memberEnd="assoc_CU11C_actor_Server_a assoc_CU11C_actor_Server_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU11C_actor_Server_a" type="CU11C" association="assoc_CU11C_actor_Server" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU11C_actor_Server_b" type="actor_Server" association="assoc_CU11C_actor_Server" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Client_CU11S" memberEnd="assoc_actor_Client_CU11S_a assoc_actor_Client_CU11S_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU11S_a" type="actor_Client" association="assoc_actor_Client_CU11S" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU11S_b" type="CU11S" association="assoc_actor_Client_CU11S" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Admissions_CU16C" memberEnd="assoc_actor_Admissions_CU16C_a assoc_actor_Admissions_CU16C_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Admissions_CU16C_a" type="actor_Admissions" association="assoc_actor_Admissions_CU16C" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Admissions_CU16C_b" type="CU16C" association="assoc_actor_Admissions_CU16C" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_CU16C_actor_Server" memberEnd="assoc_CU16C_actor_Server_a assoc_CU16C_actor_Server_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU16C_actor_Server_a" type="CU16C" association="assoc_CU16C_actor_Server" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU16C_actor_Server_b" type="actor_Server" association="assoc_CU16C_actor_Server" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Client_CU16S" memberEnd="assoc_actor_Client_CU16S_a assoc_actor_Client_CU16S_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU16S_a" type="actor_Client" association="assoc_actor_Client_CU16S" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU16S_b" type="CU16S" association="assoc_actor_Client_CU16S" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Administrator_CU22C" memberEnd="assoc_actor_Administrator_CU22C_a assoc_actor_Administrator_CU22C_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Administrator_CU22C_a" type="actor_Administrator" association="assoc_actor_Administrator_CU22C" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Administrator_CU22C_b" type="CU22C" association="assoc_actor_Administrator_CU22C" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_CU22C_actor_Server" memberEnd="assoc_CU22C_actor_Server_a assoc_CU22C_actor_Server_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU22C_actor_Server_a" type="CU22C" association="assoc_CU22C_actor_Server" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_CU22C_actor_Server_b" type="actor_Server" association="assoc_CU22C_actor_Server" />
+    </packagedElement>
+    <packagedElement xmi:type="uml:Association" xmi:id="assoc_actor_Client_CU22S" memberEnd="assoc_actor_Client_CU22S_a assoc_actor_Client_CU22S_b">
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU22S_a" type="actor_Client" association="assoc_actor_Client_CU22S" />
+      <ownedEnd xmi:type="uml:Property" xmi:id="assoc_actor_Client_CU22S_b" type="CU22S" association="assoc_actor_Client_CU22S" />
+    </packagedElement>
+  </uml:Model>
+</xmi:XMI>

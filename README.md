@@ -4,6 +4,7 @@ SESCAM Radiodiagnostics – Software Engineering II (ISO II), group 3A1.04.
 
 ## Documentation
 
+- [User guide for the four demo roles](docs/user-guide.md)
 - [Contributing: branches, commits and pull requests](CONTRIBUTING.md)
 - [Development workflow and configuration plan](docs/workflow/development-workflow.md)
 - [Decisions log](DECISIONS.md)
