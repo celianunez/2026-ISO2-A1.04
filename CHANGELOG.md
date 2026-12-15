@@ -345,7 +345,8 @@ First alpha (D-16): patient data from HCE and admissions (CU-21, CU-12) and the 
 - Project plan, SCM plan and SQA plan (`docs/plans/`), with the configuration map, release labels, quality gates per release, environments and rollback.
 - `DECISIONS.md` (D-01…D-21), architecture proposal v0.3, quality and testing strategy, user stories spreadsheet.
 
-[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v1.0.0-rc.1...develop
+[Unreleased]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v1.0.0...develop
+[1.0.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/v1.0.0-rc.1...v1.0.0
 [1.0.0-rc.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter06...v1.0.0-rc.1
 [0.7.0-beta.1]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter05...cfg-iter06
 [0.6.0]: https://github.com/celianunez/2026-ISO2-A1.04/compare/cfg-iter04...cfg-iter05
